@@ -10,13 +10,21 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  PYTHON_VERSION: "3.12"
+  # The version the backend image ships. The backend job also tests the minimum (3.12).
+  PYTHON_VERSION: "3.13"
   NODE_VERSION: "22"
   TEST_DATABASE_URL: postgresql://rai_user:rai_password@localhost:5432/rai_gateway_test
 
 jobs:
   backend:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 3.12 is the minimum in pyproject.toml; 3.13 is what the Docker image runs.
+        python: ["3.12", "3.13"]
+    env:
+      UV_PYTHON: ${{ matrix.python }}
     services:
       postgres:
         image: postgres:15
@@ -40,7 +48,7 @@ jobs:
           enable-cache: true
 
       - name: Set up Python
-        run: uv python install ${{ env.PYTHON_VERSION }}
+        run: uv python install ${{ matrix.python }}
 
       - name: Install backend dependencies
         run: uv sync --extra dev

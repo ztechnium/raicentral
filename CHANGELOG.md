@@ -12,6 +12,18 @@ and a vulnerability report as release assets. See the
 
 ## [Unreleased]
 
+### Security
+
+- The backend image runs Python 3.13 (`python:3.13-slim`) instead of 3.12, which includes
+  the fix for CVE-2025-13836 in the interpreter. It also no longer ships the base image's
+  `pip`, whose bundled `msgpack`, `urllib3` and `setuptools` were reported by image scans.
+  The app runs from the uv-managed `/app/.venv` and never used it.
+
+### Changed
+
+- CI tests the backend on Python 3.12 (the minimum supported) and 3.13 (what the image
+  runs).
+
 ## [1.0.1] - 2026-11-30
 
 Security and maintenance release. No API or database changes; upgrading from 1.0.0 needs
