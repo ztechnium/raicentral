@@ -19,10 +19,7 @@ export function Panel({
   const showHeader = Boolean(title || description || actions);
 
   return (
-    <section
-      className={cn("rai-report-card overflow-hidden", className)}
-      data-testid={dataTestId}
-    >
+    <section className={cn("rai-report-card overflow-hidden", className)} data-testid={dataTestId}>
       {showHeader && (
         <header className="flex min-h-11 flex-wrap items-center justify-between gap-3 border-b border-base-200 bg-surface-muted/60 px-4">
           <div>

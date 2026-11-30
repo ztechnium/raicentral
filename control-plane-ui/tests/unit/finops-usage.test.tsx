@@ -45,7 +45,8 @@ const page = (items = [item()], over: Record<string, unknown> = {}) =>
     },
   }) as never;
 
-const lastCall = () => vi.mocked(api.getFinOpsBreakdown).mock.calls.at(-1)?.[0] as Record<string, unknown>;
+const lastCall = () =>
+  vi.mocked(api.getFinOpsBreakdown).mock.calls.at(-1)?.[0] as Record<string, unknown>;
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -88,10 +89,19 @@ describe("Usage & Costs explorer", () => {
 
   it("asks for the selected group-by, sort and a bounded page from the server", async () => {
     nav.search = new URLSearchParams("dimension=model&sort=calls&order=asc&page=3&model=gpt");
-    vi.mocked(api.getFinOpsBreakdown).mockReturnValue(page([item({ label: "gpt-4o" })], { total: 80, offset: 50 }));
+    vi.mocked(api.getFinOpsBreakdown).mockReturnValue(
+      page([item({ label: "gpt-4o" })], { total: 80, offset: 50 }),
+    );
     render(<FinOpsUsagePage />);
     await screen.findByText("gpt-4o");
-    expect(lastCall()).toMatchObject({ dimension: "model", sort: "calls", order: "asc", limit: 25, offset: 50, model: "gpt" });
+    expect(lastCall()).toMatchObject({
+      dimension: "model",
+      sort: "calls",
+      order: "asc",
+      limit: 25,
+      offset: 50,
+      model: "gpt",
+    });
     expect(screen.getByText("Showing 51–75 of 80")).toBeInTheDocument();
     expect(screen.getByText("Page 3 of 4")).toBeInTheDocument();
   });
@@ -143,13 +153,26 @@ describe("Usage & Costs explorer", () => {
 
   it("hides cost columns for mixed currencies and lets the user choose one", async () => {
     vi.mocked(api.getFinOpsBreakdown).mockReturnValue(
-      page([item({ cost: null, billed_cost: null, estimated_cost: null, currency: "MIXED", avg_cost_per_call: null })], {
-        currency: "MIXED",
-        currencies: ["EUR", "USD"],
-      }),
+      page(
+        [
+          item({
+            cost: null,
+            billed_cost: null,
+            estimated_cost: null,
+            currency: "MIXED",
+            avg_cost_per_call: null,
+          }),
+        ],
+        {
+          currency: "MIXED",
+          currencies: ["EUR", "USD"],
+        },
+      ),
     );
     render(<FinOpsUsagePage />);
-    expect(await screen.findByText(/hidden because this data spans several currencies/i)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/hidden because this data spans several currencies/i),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Show EUR" }));
     expect(nav.replace.mock.calls.at(-1)?.[0]).toContain("currency=EUR");
   });
@@ -187,16 +210,27 @@ describe("Usage & Costs explorer", () => {
     vi.mocked(api.getFinOpsBreakdown).mockReturnValue(page());
     render(<FinOpsUsagePage />);
     await screen.findByText("Support Bot");
-    for (const term of ["Provider request", "Model call", "Tool call", "Governed action", "Trajectory", "Conversation"]) {
+    for (const term of [
+      "Provider request",
+      "Model call",
+      "Tool call",
+      "Governed action",
+      "Trajectory",
+      "Conversation",
+    ]) {
       expect(screen.getByText(term)).toBeInTheDocument();
     }
   });
 
   it("cannot drill into an unattributed row and says why", async () => {
-    vi.mocked(api.getFinOpsBreakdown).mockReturnValue(page([item({ key: null, label: "Unattributed", cost: null })]));
+    vi.mocked(api.getFinOpsBreakdown).mockReturnValue(
+      page([item({ key: null, label: "Unattributed", cost: null })]),
+    );
     render(<FinOpsUsagePage />);
     fireEvent.click(await screen.findByRole("button", { name: "Details for Unattributed" }));
-    expect(await screen.findByTestId("finops-drilldown")).toHaveTextContent(/nothing to filter on/i);
+    expect(await screen.findByTestId("finops-drilldown")).toHaveTextContent(
+      /nothing to filter on/i,
+    );
     expect(api.getFinOpsTrajectories).not.toHaveBeenCalled();
   });
 
@@ -206,7 +240,14 @@ describe("Usage & Costs explorer", () => {
     vi.mocked(api.getFinOpsTrajectories).mockReturnValue(
       Promise.resolve({
         data: {
-          items: [{ trajectory_id: "abcdef12-0000-4000-8000-000000000000", cost: 1.5, tokens: 900, started_at: null }],
+          items: [
+            {
+              trajectory_id: "abcdef12-0000-4000-8000-000000000000",
+              cost: 1.5,
+              tokens: 900,
+              started_at: null,
+            },
+          ],
           total: 4,
           limit: 10,
           offset: 0,
@@ -218,7 +259,10 @@ describe("Usage & Costs explorer", () => {
     fireEvent.click(button);
     expect(button).toHaveAttribute("aria-expanded", "true");
     const link = await screen.findByRole("link", { name: "abcdef12…" });
-    expect(link).toHaveAttribute("href", "/runtime/trajectories/abcdef12-0000-4000-8000-000000000000");
+    expect(link).toHaveAttribute(
+      "href",
+      "/runtime/trajectories/abcdef12-0000-4000-8000-000000000000",
+    );
     expect(api.getFinOpsTrajectories).toHaveBeenCalledWith(
       expect.objectContaining({ ai_system_id: "sys-1", provider: "openai", limit: 10 }),
     );
@@ -235,8 +279,13 @@ describe("Usage & Costs explorer", () => {
     vi.mocked(api.getFinOpsBreakdown).mockReturnValue(page());
     render(<FinOpsUsagePage />);
     await screen.findByText("Support Bot");
-    expect(screen.getByRole("button", { name: "AI system" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "AI system" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     expect(screen.getByRole("button", { name: "Model" })).toHaveAttribute("aria-pressed", "false");
-    await waitFor(() => expect(screen.getByRole("group", { name: "Group by" })).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole("group", { name: "Group by" })).toBeInTheDocument(),
+    );
   });
 });

@@ -18,7 +18,11 @@ from rai_gateway.provider_gateway.adapters.openai import (
     OpenAIStreamUsageCollector,
     _usage_from_openai,
 )
-from rai_gateway.provider_gateway.domain import ProviderCredential, ProxyRequest, UsageInfo
+from rai_gateway.provider_gateway.domain import (
+    ProviderCredential,
+    ProxyRequest,
+    UsageInfo,
+)
 from rai_gateway.runtime_enforcement.gateway_action import (
     GatewayAction,
     GatewayActionType,
@@ -102,7 +106,5 @@ class AzureOpenAIAdapter(ProviderProtocolAdapter):
         model = response_body.get("model")
         usage = response_body.get("usage")
         if isinstance(usage, dict):
-            return _usage_from_openai(
-                usage, model=str(model) if model else None
-            )
+            return _usage_from_openai(usage, model=str(model) if model else None)
         return None

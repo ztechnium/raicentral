@@ -146,11 +146,7 @@ class Access:
             manage and content and registry and policies and risk and org_governance
         )
         can_apply = (
-            manage
-            and content
-            and registry_write
-            and policies_write
-            and org_governance
+            manage and content and registry_write and policies_write and org_governance
         )
         return cls(
             can_read=read,
@@ -1562,11 +1558,15 @@ class IntakeService:
             "lifecycle": session.lifecycle,
             "session_kind": session.session_kind,
             "baseline_session_id": (
-                str(session.baseline_session_id) if session.baseline_session_id else None
+                str(session.baseline_session_id)
+                if session.baseline_session_id
+                else None
             ),
             "update_status": session.update_status,
             "confirmed_baseline_id": (
-                str(session.confirmed_baseline_id) if session.confirmed_baseline_id else None
+                str(session.confirmed_baseline_id)
+                if session.confirmed_baseline_id
+                else None
             ),
             "view": view_state,
             "row_version": session.row_version,

@@ -12,10 +12,10 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from rai_gateway.models.registry import (
-    AISystem,
     Agent,
     AgentVersion,
     AgentVersionDependency,
+    AISystem,
     DataSource,
     ExternalService,
     MCPServer,
@@ -258,7 +258,9 @@ def capture_snapshot(db: Session) -> RegistrySnapshot:
         dependencies,
     ):
         for row in bucket:
-            row["digest"] = _field_digest({k: v for k, v in row.items() if k != "digest"})
+            row["digest"] = _field_digest(
+                {k: v for k, v in row.items() if k != "digest"}
+            )
 
     from datetime import datetime, timezone
 

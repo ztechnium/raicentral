@@ -107,7 +107,12 @@ export function emptyDashboard(): FinOpsDashboard {
       avg_cost_per_conversation: null,
       avg_tokens_per_trajectory: null,
     }),
-    previous_totals: { total_cost: null, cost_state: "NO_DATA", currency: null, total_tokens: null },
+    previous_totals: {
+      total_cost: null,
+      cost_state: "NO_DATA",
+      currency: null,
+      total_tokens: null,
+    },
     comparison: {
       total_cost_change_pct: null,
       total_tokens_change_pct: null,
@@ -128,7 +133,14 @@ export function emptyDashboard(): FinOpsDashboard {
       system_attribution_pct: null,
       unattributed_pct: null,
     },
-    budget_pressure: { healthy: 0, warning: 0, exceeded: 0, unavailable: 0, no_active_window: 0, total: 0 },
+    budget_pressure: {
+      healthy: 0,
+      warning: 0,
+      exceeded: 0,
+      unavailable: 0,
+      no_active_window: 0,
+      total: 0,
+    },
     risk_associated_spend: 0,
     prevented_estimated_spend: 0,
   });
@@ -220,7 +232,12 @@ export function budget(over: Partial<FinOpsBudgetItem> = {}): FinOpsBudgetItem {
     enforcement_mode: "MANDATORY",
     blocking: true,
     enforcement_summary: "Configured to DENY; 12 checks recorded in the last 30 days.",
-    evidence: { lookback_days: 30, checks: 12, last_check_at: "2026-11-18T10:00:00Z", blocking_interventions: 1 },
+    evidence: {
+      lookback_days: 30,
+      checks: 12,
+      last_check_at: "2026-11-18T10:00:00Z",
+      blocking_interventions: 1,
+    },
     window: {
       start: "2026-11-18T00:00:00Z",
       end: "2026-11-19T00:00:00Z",

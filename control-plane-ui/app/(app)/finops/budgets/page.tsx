@@ -39,7 +39,9 @@ const STATUS_RANK: Record<string, number> = {
 function formatWhen(iso: string | null) {
   if (!iso) return "—";
   const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
+  return Number.isNaN(date.getTime())
+    ? "—"
+    : date.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
 }
 
 function statusVariant(status: string): "neutral" | "warn" | "danger" | "accent" {
@@ -86,7 +88,9 @@ function Utilization({ budget }: { budget: FinOpsBudgetItem }) {
 function Projection({ budget }: { budget: FinOpsBudgetItem }) {
   const projection = budget.projection;
   if (!budget.window || !projection) {
-    return <p className="text-xs text-ink-500">No active window, so there is nothing to project.</p>;
+    return (
+      <p className="text-xs text-ink-500">No active window, so there is nothing to project.</p>
+    );
   }
   if (projection.status !== "projected") {
     return (
@@ -100,22 +104,23 @@ function Projection({ budget }: { budget: FinOpsBudgetItem }) {
   return (
     <div className="space-y-1 text-xs text-ink-600" data-testid="projection">
       <p className="font-semibold text-ink-800">
-        Projected to use {formatUnitValue(Number(projection.projected_window_usage?.toFixed(4)), budget.unit)} (
+        Projected to use{" "}
+        {formatUnitValue(Number(projection.projected_window_usage?.toFixed(4)), budget.unit)} (
         {projection.projected_utilization_pct}% of limit) by {formatWhen(budget.window.end)}
       </p>
       <p>
         {budget.window.usage >= budget.limit_value
           ? "The limit has already been reached in this window."
           : exceeds
-          ? projection.projected_exhaustion_at
-            ? `At this pace the limit is reached around ${formatWhen(projection.projected_exhaustion_at)}, before the window resets.`
-            : "At this pace the limit would be passed before the window resets."
-          : "At this pace the limit is not reached before the window resets."}
+            ? projection.projected_exhaustion_at
+              ? `At this pace the limit is reached around ${formatWhen(projection.projected_exhaustion_at)}, before the window resets.`
+              : "At this pace the limit would be passed before the window resets."
+            : "At this pace the limit is not reached before the window resets."}
       </p>
       <p>Burn rate {formatBurnRate(projection.burn_rate_per_hour, budget.unit)}</p>
       <p className="text-ink-500">
-        Method: linear run-rate over {Math.round((projection.observation_seconds ?? 0) / 60)} minutes
-        observed in this window · confidence {projection.confidence}. {projection.reason}
+        Method: linear run-rate over {Math.round((projection.observation_seconds ?? 0) / 60)}{" "}
+        minutes observed in this window · confidence {projection.confidence}. {projection.reason}
       </p>
     </div>
   );
@@ -132,21 +137,29 @@ function BudgetCard({ budget }: { budget: FinOpsBudgetItem }) {
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <Link href={`/risk/budgets/${budget.budget_id}`} className="font-semibold text-accent-700">
+          <Link
+            href={`/risk/budgets/${budget.budget_id}`}
+            className="font-semibold text-accent-700"
+          >
             {budget.name}
           </Link>
           <p className="text-xs text-ink-500">
             {budget.ai_system_name ?? "Organization-wide"}
-            {budget.tool_name ? ` · tool ${budget.tool_name}` : ""} · {budget.scope_type.toLowerCase().replace(/_/g, " ")} scope
+            {budget.tool_name ? ` · tool ${budget.tool_name}` : ""} ·{" "}
+            {budget.scope_type.toLowerCase().replace(/_/g, " ")} scope
           </p>
         </div>
-        <Badge variant={statusVariant(budget.status)}>{BUDGET_STATUS_LABEL[budget.status] ?? budget.status}</Badge>
+        <Badge variant={statusVariant(budget.status)}>
+          {BUDGET_STATUS_LABEL[budget.status] ?? budget.status}
+        </Badge>
       </div>
 
       <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-xs sm:grid-cols-4">
         <div>
           <dt className="text-ink-500">Limit</dt>
-          <dd className="font-mono text-ink-900">{formatUnitValue(budget.limit_value, budget.unit)}</dd>
+          <dd className="font-mono text-ink-900">
+            {formatUnitValue(budget.limit_value, budget.unit)}
+          </dd>
         </div>
         <div>
           <dt className="text-ink-500">Used this window</dt>
@@ -164,13 +177,16 @@ function BudgetCard({ budget }: { budget: FinOpsBudgetItem }) {
           <dt className="text-ink-500">Window</dt>
           <dd className="text-ink-900">
             {formatWindow(budget.window_seconds)}
-            {window ? <span className="block text-ink-500">resets {formatWhen(window.end)}</span> : null}
+            {window ? (
+              <span className="block text-ink-500">resets {formatWhen(window.end)}</span>
+            ) : null}
           </dd>
         </div>
       </dl>
       {window && window.reserved > 0 ? (
         <p className="mt-1 text-[11px] text-ink-500">
-          Headroom already accounts for {formatUnitValue(window.reserved, budget.unit)} reserved by in-flight requests.
+          Headroom already accounts for {formatUnitValue(window.reserved, budget.unit)} reserved by
+          in-flight requests.
         </p>
       ) : null}
 
@@ -179,14 +195,20 @@ function BudgetCard({ budget }: { budget: FinOpsBudgetItem }) {
       <div className="mt-3 grid gap-3 border-t border-base-200 pt-3 sm:grid-cols-2">
         <div className="text-xs">
           <p className="font-semibold text-ink-800">
-            {ENFORCEMENT_LABEL[kind]} · on exceed: {EFFECT_LABEL[budget.effect_on_exceed] ?? budget.effect_on_exceed}
+            {ENFORCEMENT_LABEL[kind]} · on exceed:{" "}
+            {EFFECT_LABEL[budget.effect_on_exceed] ?? budget.effect_on_exceed}
           </p>
           <p className="text-ink-600">{budget.enforcement_summary}</p>
           <p className="mt-1 text-ink-500">
-            Mode {budget.enforcement_mode === "MANDATORY" ? "mandatory (fails closed)" : "best effort (may skip when unmeasurable)"} ·{" "}
-            {formatCount(budget.evidence.checks)} checks in {budget.evidence.lookback_days} days
-            {budget.evidence.last_check_at ? `, last ${formatWhen(budget.evidence.last_check_at)}` : ""} ·{" "}
-            {formatCount(budget.evidence.blocking_interventions)} blocking interventions
+            Mode{" "}
+            {budget.enforcement_mode === "MANDATORY"
+              ? "mandatory (fails closed)"
+              : "best effort (may skip when unmeasurable)"}{" "}
+            · {formatCount(budget.evidence.checks)} checks in {budget.evidence.lookback_days} days
+            {budget.evidence.last_check_at
+              ? `, last ${formatWhen(budget.evidence.last_check_at)}`
+              : ""}{" "}
+            · {formatCount(budget.evidence.blocking_interventions)} blocking interventions
           </p>
         </div>
         <Projection budget={budget} />
@@ -259,7 +281,8 @@ export default function FinOpsBudgetsPage() {
             return (
               <Panel title="No budgets">
                 <p className="text-sm text-ink-500">
-                  No enabled budgets{filters.ai_system_id ? " apply to this AI system" : " are configured"}.{" "}
+                  No enabled budgets
+                  {filters.ai_system_id ? " apply to this AI system" : " are configured"}.{" "}
                   <Link href="/risk/budgets" className="font-semibold text-accent-700">
                     Create one under Risk › Budgets
                   </Link>
@@ -276,9 +299,9 @@ export default function FinOpsBudgetsPage() {
           return (
             <div className="space-y-6">
               <p className="text-sm text-ink-600" data-testid="budget-summary">
-                {s.total} enabled budget{s.total === 1 ? "" : "s"}: {s.exceeded} exceeded · {s.warning} warning ·{" "}
-                {s.healthy} healthy · {s.unavailable} unmeasurable · {s.no_active_window} with no active window. As of{" "}
-                {formatWhen(data.as_of)}.
+                {s.total} enabled budget{s.total === 1 ? "" : "s"}: {s.exceeded} exceeded ·{" "}
+                {s.warning} warning · {s.healthy} healthy · {s.unavailable} unmeasurable ·{" "}
+                {s.no_active_window} with no active window. As of {formatWhen(data.as_of)}.
               </p>
               {Array.from(groups.entries()).map(([metric, items]) => (
                 <section key={metric} aria-labelledby={`metric-${metric}`} className="space-y-3">
@@ -290,7 +313,10 @@ export default function FinOpsBudgetsPage() {
                     {[...items]
                       .sort((a, b) => (STATUS_RANK[a.status] ?? 9) - (STATUS_RANK[b.status] ?? 9))
                       .map((item) => (
-                        <BudgetCard key={`${item.budget_id}:${item.window?.scope_id ?? ""}`} budget={item} />
+                        <BudgetCard
+                          key={`${item.budget_id}:${item.window?.scope_id ?? ""}`}
+                          budget={item}
+                        />
                       ))}
                   </ul>
                 </section>

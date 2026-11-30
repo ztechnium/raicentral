@@ -15,7 +15,9 @@ class GatewayNetworkRolloutMode(StrEnum):
 
 def gateway_network_rollout_mode(raw: str | None = None) -> GatewayNetworkRolloutMode:
     """Resolve rollout mode from env or explicit override; unknown values fail closed to ENFORCE."""
-    value = (raw if raw is not None else settings.gateway_enforcement_mode).strip().upper()
+    value = (
+        (raw if raw is not None else settings.gateway_enforcement_mode).strip().upper()
+    )
     try:
         return GatewayNetworkRolloutMode(value)
     except ValueError:

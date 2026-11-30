@@ -20,9 +20,12 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    op.add_column("content_evaluator_configs", sa.Column("location", sa.String(), nullable=True))
     op.add_column(
-        "content_evaluator_configs", sa.Column("gcp_project_id", sa.String(), nullable=True)
+        "content_evaluator_configs", sa.Column("location", sa.String(), nullable=True)
+    )
+    op.add_column(
+        "content_evaluator_configs",
+        sa.Column("gcp_project_id", sa.String(), nullable=True),
     )
     op.add_column(
         "content_evaluator_configs",

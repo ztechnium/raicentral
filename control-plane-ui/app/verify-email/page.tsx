@@ -57,7 +57,10 @@ function VerifyEmailInner() {
             <div className="rounded-lg border border-danger-600/20 bg-danger-100 p-3 text-sm text-danger-600">
               {message}
             </div>
-            <Link href="/login" className="text-sm font-medium text-accent-600 hover:text-accent-500">
+            <Link
+              href="/login"
+              className="text-sm font-medium text-accent-600 hover:text-accent-500"
+            >
               Back to sign in
             </Link>
           </div>

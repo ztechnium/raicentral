@@ -29,7 +29,8 @@ export default function OnboardingPage() {
           className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warn-600/30 bg-warn-50 p-3 text-sm text-warn-700"
         >
           <span>
-            Could not verify whether setup is complete. Onboarding remains available. {state.message}
+            Could not verify whether setup is complete. Onboarding remains available.{" "}
+            {state.message}
           </span>
           <Button variant="outline" size="sm" onClick={visibility.refresh}>
             Retry

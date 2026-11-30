@@ -22,7 +22,9 @@ def _redis_available() -> bool:
     try:
         import redis
 
-        client = redis.Redis.from_url(url, socket_connect_timeout=0.5, socket_timeout=0.5)
+        client = redis.Redis.from_url(
+            url, socket_connect_timeout=0.5, socket_timeout=0.5
+        )
         client.ping()
         client.flushdb()
         return True
@@ -56,7 +58,9 @@ def test_authoritative_expiration_not_extended_by_local_rehydrate(
     assert isolated_cache.get(PolicyCacheNamespace.AUTHORITY_SNAPSHOT, key) is None
 
 
-def test_epoch_invalidation_evicts_other_replica_view(isolated_cache: SharedPolicyCache) -> None:
+def test_epoch_invalidation_evicts_other_replica_view(
+    isolated_cache: SharedPolicyCache,
+) -> None:
     key = f"runtime-{uuid.uuid4().hex[:8]}"
     isolated_cache.put(
         PolicyCacheNamespace.RUNTIME_IDENTITY,

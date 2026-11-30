@@ -57,10 +57,12 @@ const ERROR_COPY: Record<string, string> = {
     "The AI connection changed after this analysis was planned. Review the plan and run it again.",
   AI_CREDENTIAL_UNAVAILABLE:
     "The server could not use the AI credential. Check RAI_AI_* in the environment and run an AI connection test.",
-  AI_AUTH_REJECTED: "The AI provider rejected the credential. Check the API key or service account.",
+  AI_AUTH_REJECTED:
+    "The AI provider rejected the credential. Check the API key or service account.",
   AI_MODEL_OR_ENDPOINT_NOT_FOUND:
     "The AI provider does not know this model or endpoint. Check RAI_AI_MODEL.",
-  AI_RATE_LIMITED: "The AI provider rate-limited the request. Wait a moment and run the analysis again.",
+  AI_RATE_LIMITED:
+    "The AI provider rate-limited the request. Wait a moment and run the analysis again.",
   AI_PROVIDER_ERROR: "The AI provider returned an error. Run the analysis again later.",
   AI_TRUNCATED_OUTPUT:
     "The AI reply was cut off. Raise RAI_AI_MAX_OUTPUT_TOKENS (up to 8192) or use fewer sources, then run again.",
@@ -70,7 +72,8 @@ const ERROR_COPY: Record<string, string> = {
   AI_TIMEOUT_AFTER_DISPATCH:
     "The AI provider did not answer in time. The request may have been processed; run the analysis again.",
   AI_CONNECT_FAILED: "The server could not reach the AI provider.",
-  TOO_MANY_PROPOSALS: "The sources produced more proposals than the review limit. Use fewer sources.",
+  TOO_MANY_PROPOSALS:
+    "The sources produced more proposals than the review limit. Use fewer sources.",
   PARSER_PROFILE_MISMATCH:
     "The worker uses a different parser configuration than the server. Ask an operator to align them, then extract again.",
 };
@@ -103,7 +106,10 @@ export function runStatus(run: RunSummary | null): { title: string; detail: stri
     case "FAILED":
       return {
         title: run.stage === "PREPARE_SOURCES" ? "Preparation failed" : "Analysis failed",
-        detail: (run.error_code && ERROR_COPY[run.error_code]) || run.stage === "PREPARE_SOURCES" ? "Preparation did not complete." : "The analysis did not complete.",
+        detail:
+          (run.error_code && ERROR_COPY[run.error_code]) || run.stage === "PREPARE_SOURCES"
+            ? "Preparation did not complete."
+            : "The analysis did not complete.",
       };
     case "CANCELLED":
       return { title: "Preparation cancelled", detail: "You can edit inputs or retry." };

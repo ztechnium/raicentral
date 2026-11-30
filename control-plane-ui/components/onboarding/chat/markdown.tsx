@@ -47,7 +47,8 @@ function inline(text: string, keyBase: string): ReactNode[] {
   });
 }
 
-const isTableRow = (l: string) => l.trim().startsWith("|") && l.trim().endsWith("|") && l.trim().length > 1;
+const isTableRow = (l: string) =>
+  l.trim().startsWith("|") && l.trim().endsWith("|") && l.trim().length > 1;
 const isDivider = (l: string) => /^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?$/.test(l.trim());
 const cells = (l: string) =>
   l

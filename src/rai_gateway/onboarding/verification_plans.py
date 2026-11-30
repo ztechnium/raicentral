@@ -20,8 +20,8 @@ from rai_gateway.models.onboarding import (
 from rai_gateway.models.productization import BackgroundJob
 from rai_gateway.onboarding.runtime_context import RuntimeContextService
 from rai_gateway.onboarding.service import (
-    VERIFY_JOB_TYPE,
     STAGE_VERIFY,
+    VERIFY_JOB_TYPE,
     Access,
     IntakeError,
     IntakeService,
@@ -53,7 +53,9 @@ class VerificationCoordinator:
         if not access.can_apply:
             raise IntakeError(403, "NOT_ALLOWED", "Missing apply permission")
         ctx_svc = RuntimeContextService(self.svc)
-        ctx = ctx_svc.require_context(session_id, expected_row_version=expected_row_version)
+        ctx = ctx_svc.require_context(
+            session_id, expected_row_version=expected_row_version
+        )
         activation = self.db.get(OnboardingActivationPlan, activation_plan_id)
         if activation is None or activation.session_id != session_id:
             raise IntakeError(404, "PLAN_NOT_FOUND", "Activation plan not found")
@@ -64,9 +66,13 @@ class VerificationCoordinator:
                 "Controls must be activated before verification",
             )
         if activation.runtime_context_id != ctx.id:
-            raise IntakeError(409, "CONTEXT_MISMATCH", "Activation plan context mismatch")
+            raise IntakeError(
+                409, "CONTEXT_MISMATCH", "Activation plan context mismatch"
+            )
         scenario_list = (
-            scenarios if scenarios is not None else default_verification_scenarios(ctx.selected or {})
+            scenarios
+            if scenarios is not None
+            else default_verification_scenarios(ctx.selected or {})
         )
         if len(scenario_list) > VERIFICATION_LIMITS["max_scenarios"]:
             raise IntakeError(422, "TOO_MANY_SCENARIOS", "Scenario limit exceeded")
@@ -79,7 +85,9 @@ class VerificationCoordinator:
         }
         raw = json.dumps(payload, sort_keys=True, separators=(",", ":"))
         if len(raw.encode("utf-8")) > VERIFICATION_LIMITS["max_payload_bytes"]:
-            raise IntakeError(422, "PAYLOAD_TOO_LARGE", "Verification payload too large")
+            raise IntakeError(
+                422, "PAYLOAD_TOO_LARGE", "Verification payload too large"
+            )
         digest = canonical_digest_obj(payload)
         plan = OnboardingVerificationPlan(
             session_id=session_id,
@@ -109,7 +117,9 @@ class VerificationCoordinator:
         ctx_svc = RuntimeContextService(self.svc)
         session = self.svc._get_session(session_id, lock=True)
         try:
-            ctx_svc.require_context(session_id, expected_row_version=expected_row_version)
+            ctx_svc.require_context(
+                session_id, expected_row_version=expected_row_version
+            )
             if self.svc._active_run(session_id) is not None:
                 raise IntakeError(409, "RUN_ACTIVE", "A session run is already active")
             plan = self.db.get(OnboardingVerificationPlan, plan_id)

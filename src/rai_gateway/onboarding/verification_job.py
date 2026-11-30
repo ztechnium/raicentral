@@ -9,8 +9,12 @@ from sqlalchemy.orm import Session
 
 from rai_gateway.models.onboarding import OnboardingRun, OnboardingVerificationAttempt
 from rai_gateway.models.productization import BackgroundJob
-from rai_gateway.onboarding.preparation import TerminalError, publish_failure, publish_success
-from rai_gateway.onboarding.service import VERIFY_JOB_TYPE, STAGE_VERIFY, IntakeService
+from rai_gateway.onboarding.preparation import (
+    TerminalError,
+    publish_failure,
+    publish_success,
+)
+from rai_gateway.onboarding.service import STAGE_VERIFY, VERIFY_JOB_TYPE, IntakeService
 from rai_gateway.onboarding.storage import OnboardingSourceStore, get_source_store
 from rai_gateway.onboarding.verification_plans import VerificationCoordinator
 
@@ -85,7 +89,9 @@ def process_verify_job(
     except Exception:
         db.rollback()
         db = session_factory()
-        ok = publish_failure(db, run_id, job_id, token, code="INTERNAL_ERROR", terminal=True)
+        ok = publish_failure(
+            db, run_id, job_id, token, code="INTERNAL_ERROR", terminal=True
+        )
         return "failed" if ok else "lost_ownership"
     finally:
         db.close()

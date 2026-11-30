@@ -24,21 +24,29 @@ def test_scope_options_are_limited_to_the_ai_system(db_session, runtime_stack):
     assert str(runtime_stack["agent"].id) in _values(agents)
     assert list_scope_options(db_session, scope_type="AGENT", ai_system_id=other) == []
 
-    versions = list_scope_options(db_session, scope_type="AGENT_VERSION", ai_system_id=system)
+    versions = list_scope_options(
+        db_session, scope_type="AGENT_VERSION", ai_system_id=system
+    )
     assert str(runtime_stack["version"].id) in _values(versions)
     assert versions[0]["label"].endswith(f"v{runtime_stack['version'].version_number}")
 
-    idents = list_scope_options(db_session, scope_type="RUNTIME_IDENTITY", ai_system_id=system)
+    idents = list_scope_options(
+        db_session, scope_type="RUNTIME_IDENTITY", ai_system_id=system
+    )
     assert str(runtime_stack["identity"].id) in _values(idents)
 
     deleg = list_scope_options(db_session, scope_type="DELEGATION", ai_system_id=system)
     assert str(runtime_stack["delegation"].id) in _values(deleg)
 
 
-def test_tool_options_carry_tool_name_and_unfiltered_lists_all(db_session, runtime_stack):
+def test_tool_options_carry_tool_name_and_unfiltered_lists_all(
+    db_session, runtime_stack
+):
     everything = list_scope_options(db_session, scope_type="TOOL")
     assert str(runtime_stack["submit_tool"].id) in _values(everything)
-    row = next(o for o in everything if o["value"] == str(runtime_stack["submit_tool"].id))
+    row = next(
+        o for o in everything if o["value"] == str(runtime_stack["submit_tool"].id)
+    )
     assert row["tool_name"] == runtime_stack["submit_tool"].name
 
 

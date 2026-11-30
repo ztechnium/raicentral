@@ -186,7 +186,9 @@ def prepare_request(
             ),
             structured_mode=mode,
             token_param=str(snapshot.get("token_param") or "max_tokens"),
-            schema_name=generation.schema_name if generation else "onboarding_connection_probe",
+            schema_name=generation.schema_name
+            if generation
+            else "onboarding_connection_probe",
             schema=generation.schema if generation else PROBE_SCHEMA,
         )
     except ai_provider.AIProviderError as exc:
@@ -242,7 +244,9 @@ def validate_response(
     if status >= 500:
         return _fail("PROVIDER_ERROR", started)
     try:
-        extracted = ai_provider.extract_response(provider, json.loads(raw.decode("utf-8")))
+        extracted = ai_provider.extract_response(
+            provider, json.loads(raw.decode("utf-8"))
+        )
     except (ValueError, ai_provider.AIProviderError):
         return _fail("INVALID_RESPONSE", started)
     usage = extracted.usage
@@ -255,7 +259,9 @@ def validate_response(
         return ProbeResult(OUTCOME_FAILED, "EMPTY_RESPONSE", latency, usage)
     text = content.strip()
     if text.startswith("```"):  # some models fence JSON when no JSON mode exists
-        text = text.removeprefix("```json").removeprefix("```").removesuffix("```").strip()
+        text = (
+            text.removeprefix("```json").removeprefix("```").removesuffix("```").strip()
+        )
     try:
         parsed = json.loads(text)
     except ValueError:
@@ -334,10 +340,14 @@ def _round_trip(
                 for chunk in response.iter_bytes():
                     size += len(chunk)
                     if size > max_bytes:
-                        return _RoundTrip(_fail("RESPONSE_TOO_LARGE", started), 0, b"", started)
+                        return _RoundTrip(
+                            _fail("RESPONSE_TOO_LARGE", started), 0, b"", started
+                        )
                     if time.monotonic() > deadline:
                         return _RoundTrip(
-                            ProbeResult(OUTCOME_UNKNOWN, "DEADLINE_EXCEEDED", None, None),
+                            ProbeResult(
+                                OUTCOME_UNKNOWN, "DEADLINE_EXCEEDED", None, None
+                            ),
                             0,
                             b"",
                             started,
@@ -351,7 +361,10 @@ def _round_trip(
         return _RoundTrip(_fail("CONNECT_FAILED", started), 0, b"", started)
     except httpx.TimeoutException:
         return _RoundTrip(
-            ProbeResult(OUTCOME_UNKNOWN, "TIMEOUT_AFTER_DISPATCH", None, None), 0, b"", started
+            ProbeResult(OUTCOME_UNKNOWN, "TIMEOUT_AFTER_DISPATCH", None, None),
+            0,
+            b"",
+            started,
         )
     except httpx.HTTPError:
         return _RoundTrip(
@@ -413,7 +426,11 @@ def send_text(
     if extracted.refused:
         return TextResult(OUTCOME_FAILED, "REFUSAL", None, extracted.usage, latency)
     if extracted.truncated:
-        return TextResult(OUTCOME_FAILED, "TRUNCATED_OUTPUT", None, extracted.usage, latency)
+        return TextResult(
+            OUTCOME_FAILED, "TRUNCATED_OUTPUT", None, extracted.usage, latency
+        )
     if not extracted.text or not extracted.text.strip():
-        return TextResult(OUTCOME_FAILED, "EMPTY_RESPONSE", None, extracted.usage, latency)
+        return TextResult(
+            OUTCOME_FAILED, "EMPTY_RESPONSE", None, extracted.usage, latency
+        )
     return TextResult(OUTCOME_PASSED, None, extracted.text, extracted.usage, latency)

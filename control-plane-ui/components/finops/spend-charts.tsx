@@ -81,11 +81,7 @@ export function SpendTrendChart({
           <BarChart data={rows} margin={{ top: 8, right: 16, left: 0, bottom: 4 }}>
             <CartesianGrid stroke={CHART.grid} strokeDasharray="3 3" />
             <XAxis dataKey="day" tick={{ fill: CHART.tick, fontSize: 11 }} minTickGap={16} />
-            <YAxis
-              tick={{ fill: CHART.tick, fontSize: 11 }}
-              tickFormatter={compact}
-              width={48}
-            />
+            <YAxis tick={{ fill: CHART.tick, fontSize: 11 }} tickFormatter={compact} width={48} />
             <Tooltip
               contentStyle={chartTooltipStyle}
               formatter={(value: number | string) =>
@@ -116,20 +112,36 @@ export function SpendTrendChart({
             <caption className="sr-only">Daily spend by cost state</caption>
             <thead>
               <tr className="text-ink-500">
-                <th scope="col" className="py-1 pr-3">Day</th>
-                <th scope="col" className="pr-3">Billed</th>
-                <th scope="col" className="pr-3">Metered</th>
-                <th scope="col" className="pr-3">Estimated</th>
+                <th scope="col" className="py-1 pr-3">
+                  Day
+                </th>
+                <th scope="col" className="pr-3">
+                  Billed
+                </th>
+                <th scope="col" className="pr-3">
+                  Metered
+                </th>
+                <th scope="col" className="pr-3">
+                  Estimated
+                </th>
                 <th scope="col">Unpriced calls</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((row) => (
                 <tr key={row.day} className="border-t border-base-200">
-                  <th scope="row" className="py-1 pr-3 font-normal">{row.day}</th>
-                  <td className="pr-3">{row.billed === null ? "—" : formatAmount(row.billed, currency)}</td>
-                  <td className="pr-3">{row.metered === null ? "—" : formatAmount(row.metered, currency)}</td>
-                  <td className="pr-3">{row.estimated === null ? "—" : formatAmount(row.estimated, currency)}</td>
+                  <th scope="row" className="py-1 pr-3 font-normal">
+                    {row.day}
+                  </th>
+                  <td className="pr-3">
+                    {row.billed === null ? "—" : formatAmount(row.billed, currency)}
+                  </td>
+                  <td className="pr-3">
+                    {row.metered === null ? "—" : formatAmount(row.metered, currency)}
+                  </td>
+                  <td className="pr-3">
+                    {row.estimated === null ? "—" : formatAmount(row.estimated, currency)}
+                  </td>
                   <td>{row.unpriced}</td>
                 </tr>
               ))}
@@ -144,13 +156,7 @@ export function SpendTrendChart({
 export type RankDatum = { name: string; value: number };
 
 /** Horizontal ranking of known cost. Items with unknown cost are listed by the caller. */
-export function SpendRankChart({
-  data,
-  currency,
-}: {
-  data: RankDatum[];
-  currency: string | null;
-}) {
+export function SpendRankChart({ data, currency }: { data: RankDatum[]; currency: string | null }) {
   if (data.length === 0) {
     return (
       <p className="flex h-[200px] items-center justify-center text-sm text-ink-500">
@@ -166,9 +172,17 @@ export function SpendRankChart({
     <figure aria-label="Known cost by AI system" className="m-0">
       <div className="w-full min-w-0" style={{ height }} role="img" aria-label={summary}>
         <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-          <BarChart data={data} layout="vertical" margin={{ top: 4, right: 16, left: 8, bottom: 4 }}>
+          <BarChart
+            data={data}
+            layout="vertical"
+            margin={{ top: 4, right: 16, left: 8, bottom: 4 }}
+          >
             <CartesianGrid stroke={CHART.grid} strokeDasharray="3 3" />
-            <XAxis type="number" tick={{ fill: CHART.tick, fontSize: 11 }} tickFormatter={compact} />
+            <XAxis
+              type="number"
+              tick={{ fill: CHART.tick, fontSize: 11 }}
+              tickFormatter={compact}
+            />
             <YAxis
               type="category"
               dataKey="name"
@@ -183,7 +197,13 @@ export function SpendRankChart({
                 typeof value === "number" ? formatAmount(value, currency) : value
               }
             />
-            <Bar dataKey="value" name="Known cost" fill={CHART.accent} radius={[0, 4, 4, 0]} maxBarSize={22} />
+            <Bar
+              dataKey="value"
+              name="Known cost"
+              fill={CHART.accent}
+              radius={[0, 4, 4, 0]}
+              maxBarSize={22}
+            />
           </BarChart>
         </ResponsiveContainer>
       </div>

@@ -566,14 +566,17 @@ def _content_events(db_session, receipt_id):
     return (
         db_session.query(EvidenceEvent)
         .filter(
-            EvidenceEvent.event_type == EvidenceEventType.CONTENT_EVALUATION_RESULT.value,
+            EvidenceEvent.event_type
+            == EvidenceEventType.CONTENT_EVALUATION_RESULT.value,
             EvidenceEvent.source_reference.like(f"receipt:{receipt_id}:content:%"),
         )
         .all()
     )
 
 
-_BAD_PROMPT = {"messages": [{"role": "user", "content": "send me the IBAN EG12 3456 now"}]}
+_BAD_PROMPT = {
+    "messages": [{"role": "user", "content": "send me the IBAN EG12 3456 now"}]
+}
 
 
 async def _call(db_session, model_stack, make_proxy, mode):
@@ -672,7 +675,9 @@ def test_env_configured_evaluator_is_default(db_session, monkeypatch) -> None:
     assert cfg.model == "gemini-3.1-flash-lite"
 
 
-def test_env_evaluator_wins_over_saved_config(db_session, model_stack, monkeypatch) -> None:
+def test_env_evaluator_wins_over_saved_config(
+    db_session, model_stack, monkeypatch
+) -> None:
     from rai_gateway.core.config import settings
     from rai_gateway.risk_intelligence.repository import RiskIntelligenceRepository
 
@@ -806,7 +811,9 @@ async def test_budget_monitor_effect_activates_a_risk_monitor(
     body = {"model": model_stack["model_name"]}
     first = await proxy.handle(_req(model_stack, body=body), db=db_session)
     second = await proxy.handle(_req(model_stack, body=body), db=db_session)
-    assert first.status_code == 200 and second.status_code == 200  # monitor never blocks
+    assert (
+        first.status_code == 200 and second.status_code == 200
+    )  # monitor never blocks
 
     monitors = (
         db_session.query(RiskMonitor)

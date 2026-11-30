@@ -20,10 +20,13 @@ from rai_gateway.onboarding.ai_configuration import (
     current_effective,
     snapshot_fingerprint,
 )
-from rai_gateway.onboarding.service import STAGE_EXTRACT
 from rai_gateway.onboarding.extraction import configured_limits
 from rai_gateway.onboarding.registry_snapshot import capture_snapshot
-from rai_gateway.onboarding.service import canonical_digest_obj, sha256_hex
+from rai_gateway.onboarding.service import (
+    STAGE_EXTRACT,
+    canonical_digest_obj,
+    sha256_hex,
+)
 from rai_gateway.sdk.domain import BackgroundJobStatus
 
 PLAN_VERSION = 1

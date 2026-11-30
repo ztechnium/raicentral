@@ -497,7 +497,10 @@ class TestGatewayContentCapture:
         svc.record_gateway_content(receipt_id, prompt="hello", response="world")
         db_session.commit()
         traj = svc.project_receipt(receipt_id)
-        assert self._events(db_session, traj, EvidenceEventType.PROMPT_OBSERVED.value) == []
+        assert (
+            self._events(db_session, traj, EvidenceEventType.PROMPT_OBSERVED.value)
+            == []
+        )
 
     def test_opt_in_stores_prompt_and_response(
         self, db_session, runtime_stack, fake_adapter
@@ -524,13 +527,17 @@ class TestGatewayContentCapture:
         )
         db_session.commit()
         traj = svc.project_receipt(receipt_id)
-        prompt_ev = self._events(db_session, traj, EvidenceEventType.PROMPT_OBSERVED.value)
+        prompt_ev = self._events(
+            db_session, traj, EvidenceEventType.PROMPT_OBSERVED.value
+        )
         resp_ev = self._events(
             db_session, traj, EvidenceEventType.MODEL_RESPONSE_OBSERVED.value
         )
         assert len(prompt_ev) == 1 and len(resp_ev) == 1
         assert "what is RAI?" in prompt_ev[0].payload["prompt"]
-        assert "sk-abcdefghijklmnopqrstuvwxyz123456" not in prompt_ev[0].payload["prompt"]
+        assert (
+            "sk-abcdefghijklmnopqrstuvwxyz123456" not in prompt_ev[0].payload["prompt"]
+        )
         assert resp_ev[0].payload["output"] == "A governance gateway."
         assert resp_ev[0].content_handling_mode == "FULL"
 
@@ -584,13 +591,25 @@ class TestGatewayContentCapture:
 
         _record_content(
             receipt_id,
-            {"prompt": "[user] hi", "response": "hello", "model": "m", "provider": "vertex"},
+            {
+                "prompt": "[user] hi",
+                "response": "hello",
+                "model": "m",
+                "provider": "vertex",
+            },
             scope,
         )
         assert commits, "helper must commit; default_session_scope does not"
         traj = TrajectoryService(db_session).project_receipt(receipt_id)
-        assert len(self._events(db_session, traj, EvidenceEventType.PROMPT_OBSERVED.value)) == 1
         assert (
-            len(self._events(db_session, traj, EvidenceEventType.MODEL_RESPONSE_OBSERVED.value))
+            len(self._events(db_session, traj, EvidenceEventType.PROMPT_OBSERVED.value))
+            == 1
+        )
+        assert (
+            len(
+                self._events(
+                    db_session, traj, EvidenceEventType.MODEL_RESPONSE_OBSERVED.value
+                )
+            )
             == 1
         )

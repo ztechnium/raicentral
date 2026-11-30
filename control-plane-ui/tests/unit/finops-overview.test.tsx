@@ -39,14 +39,31 @@ const ok = <T,>(data: T) => Promise.resolve({ data }) as never;
 const budgetsOf = (items = [budget()]) => ({
   as_of: "2026-11-18T10:00:00Z",
   items,
-  summary: { total: items.length, exceeded: 0, warning: 1, healthy: 0, unavailable: 0, no_active_window: 0 },
+  summary: {
+    total: items.length,
+    exceeded: 0,
+    warning: 1,
+    healthy: 0,
+    unavailable: 0,
+    no_active_window: 0,
+  },
 });
 
 function mockAll(overrides: { dash?: unknown; budgets?: unknown } = {}) {
   vi.mocked(api.getFinOpsDashboard).mockReturnValue((overrides.dash ?? ok(dashboard())) as never);
   vi.mocked(api.getFinOpsTimeseries).mockReturnValue(ok(timeseries()));
   vi.mocked(api.getFinOpsBreakdown).mockReturnValue(
-    ok({ dimension: "ai_system", items: [item()], total: 1, limit: 8, offset: 0, sort: "cost", order: "desc", currency: "USD", currencies: ["USD"] }),
+    ok({
+      dimension: "ai_system",
+      items: [item()],
+      total: 1,
+      limit: 8,
+      offset: 0,
+      sort: "cost",
+      order: "desc",
+      currency: "USD",
+      currencies: ["USD"],
+    }),
   );
   vi.mocked(api.getFinOpsBudgets).mockReturnValue((overrides.budgets ?? ok(budgetsOf())) as never);
 }
@@ -73,7 +90,14 @@ describe("FinOps overview", () => {
     mockAll({
       dash: ok(
         dashboard({
-          totals: totals({ cost_state: "BILLED", total_cost: 0, billed_cost: 0, metered_cost: null, actual_cost: 0, estimated_cost: null }),
+          totals: totals({
+            cost_state: "BILLED",
+            total_cost: 0,
+            billed_cost: 0,
+            metered_cost: null,
+            actual_cost: 0,
+            estimated_cost: null,
+          }),
         }),
       ),
     });
@@ -98,13 +122,19 @@ describe("FinOps overview", () => {
     mockAll({
       dash: ok(
         dashboard({
-          totals: totals({ cost_complete: false, unavailable_cost_count: 3, span_counts: { total: 20, billed: 10, metered: 5, estimated: 2, unavailable: 3 } }),
+          totals: totals({
+            cost_complete: false,
+            unavailable_cost_count: 3,
+            span_counts: { total: 20, billed: 10, metered: 5, estimated: 2, unavailable: 3 },
+          }),
           coverage: { ...dashboard().coverage, unavailable_pct: 15, cost_coverage_pct: 85 },
         }),
       ),
     });
     render(<FinOpsOverviewPage />);
-    expect(await screen.findByText(/3 calls have no price, so this is a floor/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/3 calls have no price, so this is a floor/),
+    ).toBeInTheDocument();
     // Needs-attention links the gap to the filtered, unpriced usage.
     const link = await screen.findByRole("link", { name: "See unpriced usage" });
     expect(link).toHaveAttribute("href", expect.stringContaining("cost_state=UNAVAILABLE"));
@@ -124,7 +154,9 @@ describe("FinOps overview", () => {
     await screen.findByTestId("risk-spend");
     expect(screen.getByText(/correlated cost, not a measure of loss/i)).toBeInTheDocument();
     expect(screen.getByTestId("prevented-spend")).toHaveTextContent("≈ $0.75");
-    expect(screen.getByText(/not realized savings and no invoice was reduced/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/not realized savings and no invoice was reduced/i),
+    ).toBeInTheDocument();
   });
 
   it("does not combine currencies and lists each separately", async () => {
@@ -137,8 +169,24 @@ describe("FinOps overview", () => {
             total_cost: null,
             billed_cost: null,
             by_currency: [
-              { currency: "EUR", total_cost: 3, billed_cost: null, metered_cost: 3, estimated_cost: null, cost_state: "METERED", spans: 4 },
-              { currency: "USD", total_cost: 1, billed_cost: null, metered_cost: 1, estimated_cost: null, cost_state: "METERED", spans: 2 },
+              {
+                currency: "EUR",
+                total_cost: 3,
+                billed_cost: null,
+                metered_cost: 3,
+                estimated_cost: null,
+                cost_state: "METERED",
+                spans: 4,
+              },
+              {
+                currency: "USD",
+                total_cost: 1,
+                billed_cost: null,
+                metered_cost: 1,
+                estimated_cost: null,
+                cost_state: "METERED",
+                spans: 2,
+              },
             ],
           }),
         }),
@@ -147,23 +195,33 @@ describe("FinOps overview", () => {
     render(<FinOpsOverviewPage />);
     expect(await screen.findByText(/priced in more than one currency/i)).toBeInTheDocument();
     expect(screen.getByText(/EUR: .*3\.00 known across 4 calls/)).toBeInTheDocument();
-    expect(within(screen.getByTestId("card-known-spend")).getByText("Mixed currencies")).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId("card-known-spend")).getByText("Mixed currencies"),
+    ).toBeInTheDocument();
   });
 
   it("survives a partial failure: a 403 on budgets does not blank the page", async () => {
-    mockAll({ budgets: Promise.reject(new (api.ApiError as never as new (m: string, s: number) => Error)("denied", 403)) });
+    mockAll({
+      budgets: Promise.reject(
+        new (api.ApiError as never as new (m: string, s: number) => Error)("denied", 403),
+      ),
+    });
     render(<FinOpsOverviewPage />);
     expect(await screen.findByTestId("card-known-spend")).toBeInTheDocument();
     expect(await screen.findByText(/does not have access to budget health/i)).toBeInTheDocument();
     // The attention list says it may be incomplete rather than claiming all is well.
-    await waitFor(() => expect(screen.getByTestId("attention-empty")).toHaveTextContent(/may be incomplete/i));
+    await waitFor(() =>
+      expect(screen.getByTestId("attention-empty")).toHaveTextContent(/may be incomplete/i),
+    );
   });
 
   it("shows an error with retry when the summary fails, while other widgets still load", async () => {
     mockAll({ dash: Promise.reject(new Error("boom")) });
     render(<FinOpsOverviewPage />);
     const alerts = await screen.findAllByRole("alert");
-    expect(alerts.some((a) => /unable to load spend summary/i.test(a.textContent ?? ""))).toBe(true);
+    expect(alerts.some((a) => /unable to load spend summary/i.test(a.textContent ?? ""))).toBe(
+      true,
+    );
     expect(screen.getAllByRole("button", { name: "Retry" }).length).toBeGreaterThan(0);
     expect(await screen.findByRole("img", { name: /known spend/i })).toBeInTheDocument();
   });

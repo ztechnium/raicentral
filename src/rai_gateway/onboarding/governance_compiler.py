@@ -11,9 +11,7 @@ _EGP_REFUND = re.compile(
     r"refunds?\s+above\s+EGP\s+([\d,]+)\s+require\s+Finance\s+approval",
     re.IGNORECASE,
 )
-_CALENDAR_BUDGET = re.compile(
-    r"USD\s+([\d,]+)\s+per\s+calendar\s+month", re.IGNORECASE
-)
+_CALENDAR_BUDGET = re.compile(r"USD\s+([\d,]+)\s+per\s+calendar\s+month", re.IGNORECASE)
 _STREAM_REDACT = re.compile(
     r"redact\s+personal\s+data\s+before\s+.*streamed\s+output", re.IGNORECASE
 )

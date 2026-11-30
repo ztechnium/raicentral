@@ -147,7 +147,8 @@ export type SpendKpi = {
  */
 export function spendKpi(dashboard: FinOpsDashboard | null | undefined): SpendKpi {
   const totals = dashboard?.totals;
-  if (!totals) return { value: "Unavailable", detail: "Spend data could not be loaded.", available: false };
+  if (!totals)
+    return { value: "Unavailable", detail: "Spend data could not be loaded.", available: false };
   const currency = totals.currency;
   if (currency === "MIXED") {
     return {
@@ -178,7 +179,13 @@ export function spendKpi(dashboard: FinOpsDashboard | null | undefined): SpendKp
   if (settled !== null) {
     const billed = totals.billed_cost ?? null;
     const metered = totals.metered_cost ?? null;
-    parts.push(billed !== null && metered !== null ? "billed + metered" : billed !== null ? "billed" : "metered");
+    parts.push(
+      billed !== null && metered !== null
+        ? "billed + metered"
+        : billed !== null
+          ? "billed"
+          : "metered",
+    );
   }
   if (settled !== null && estimated !== null) {
     parts.push(`+ ≈ ${formatMoney(estimated, currency ?? undefined)} estimated`);

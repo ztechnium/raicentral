@@ -12,10 +12,17 @@ from sqlalchemy.orm import Session
 from rai_gateway.governance.service import GovernanceService
 from rai_gateway.models.governance import AIIncident
 from rai_gateway.models.identity import AgentRuntimeIdentity
-from rai_gateway.models.network_bypass import ObservedConnectionEvent, RuntimeAttestationState
+from rai_gateway.models.network_bypass import (
+    ObservedConnectionEvent,
+    RuntimeAttestationState,
+)
 from rai_gateway.models.registry import Agent
-from rai_gateway.network_enforcement.attestation import compute_runtime_attestation_status
-from rai_gateway.network_enforcement.authorized_providers import authorized_providers_for_runtime
+from rai_gateway.network_enforcement.attestation import (
+    compute_runtime_attestation_status,
+)
+from rai_gateway.network_enforcement.authorized_providers import (
+    authorized_providers_for_runtime,
+)
 from rai_gateway.network_enforcement.bypass_rules import evaluate_bypass
 from rai_gateway.network_enforcement.dedup import observed_event_dedup_key
 from rai_gateway.network_enforcement.destination_classifier import (
@@ -56,7 +63,9 @@ class BypassDetectionService:
                     self._db, payload.runtime_identity_id
                 )
 
-            evaluation = evaluate_bypass(payload, provider, authorized_providers=authorized)
+            evaluation = evaluate_bypass(
+                payload, provider, authorized_providers=authorized
+            )
 
             if (
                 self._db.query(ObservedConnectionEvent.id)
@@ -178,9 +187,7 @@ class BypassDetectionService:
         )
         if runtime is None:
             return None
-        agent = (
-            self._db.query(Agent).filter(Agent.id == runtime.agent_id).one_or_none()
-        )
+        agent = self._db.query(Agent).filter(Agent.id == runtime.agent_id).one_or_none()
         if agent is None:
             return None
         return agent.ai_system_id, runtime.agent_version_id
@@ -195,9 +202,7 @@ class BypassDetectionService:
             .filter(ObservedConnectionEvent.provider_guess.isnot(None))
             .all()
         )
-        observed = frozenset(
-            r[0] for r in observed_rows if r[0] is not None
-        )
+        observed = frozenset(r[0] for r in observed_rows if r[0] is not None)
         declared = authorized  # version-approved models are the declared set for v1
 
         bypass_detected = (
@@ -249,7 +254,9 @@ class BypassDetectionService:
             row.last_bypass_at = datetime.now(timezone.utc)
         self._db.flush()
 
-    def get_runtime_attestation(self, runtime_identity_id: UUID) -> dict[str, Any] | None:
+    def get_runtime_attestation(
+        self, runtime_identity_id: UUID
+    ) -> dict[str, Any] | None:
         row = (
             self._db.query(RuntimeAttestationState)
             .filter(RuntimeAttestationState.runtime_identity_id == runtime_identity_id)
@@ -263,9 +270,13 @@ class BypassDetectionService:
             "declared_providers": row.declared_providers or [],
             "observed_providers": row.observed_providers or [],
             "authorized_providers": row.authorized_providers or [],
-            "agent_version_id": str(row.agent_version_id) if row.agent_version_id else None,
+            "agent_version_id": str(row.agent_version_id)
+            if row.agent_version_id
+            else None,
             "ai_system_id": str(row.ai_system_id) if row.ai_system_id else None,
-            "last_bypass_at": row.last_bypass_at.isoformat() if row.last_bypass_at else None,
+            "last_bypass_at": row.last_bypass_at.isoformat()
+            if row.last_bypass_at
+            else None,
             "updated_at": row.updated_at.isoformat() if row.updated_at else None,
         }
 
@@ -283,9 +294,7 @@ class BypassDetectionService:
             ObservedConnectionEvent.observed_at >= period_start,
             ObservedConnectionEvent.observed_at <= period_end,
         )
-        classified = base.filter(
-            ObservedConnectionEvent.provider_guess != "UNKNOWN_AI"
-        )
+        classified = base.filter(ObservedConnectionEvent.provider_guess != "UNKNOWN_AI")
         total = classified.count()
         via_gateway = classified.filter(
             ObservedConnectionEvent.gateway_used.is_(True)
@@ -293,9 +302,9 @@ class BypassDetectionService:
         unclassified = base.filter(
             ObservedConnectionEvent.provider_guess == "UNKNOWN_AI"
         ).count()
-        last_observed = (
-            self._db.query(func.max(ObservedConnectionEvent.observed_at)).scalar()
-        )
+        last_observed = self._db.query(
+            func.max(ObservedConnectionEvent.observed_at)
+        ).scalar()
         return {
             "period_start": period_start.isoformat(),
             "period_end": period_end.isoformat(),
@@ -336,7 +345,8 @@ class BypassDetectionService:
         without_network = (
             self._db.query(func.count(RuntimeAttestationState.id))
             .filter(
-                RuntimeAttestationState.status != RuntimeAttestationStatus.NETWORK_ENFORCED.value
+                RuntimeAttestationState.status
+                != RuntimeAttestationStatus.NETWORK_ENFORCED.value
             )
             .scalar()
             or 0

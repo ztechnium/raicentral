@@ -15,12 +15,7 @@ export default function FinOpsUsagePage() {
         title="Usage & costs"
         subtitle="Group spend by any supported dimension, filter it, and drill into the trajectories behind a number. Unattributed and unpriced usage stays visible."
       />
-      <FilterBar
-        filters={filters}
-        errors={errors}
-        onChange={setFilters}
-        onRefresh={refresh}
-      />
+      <FilterBar filters={filters} errors={errors} onChange={setFilters} onRefresh={refresh} />
       <BreakdownExplorer
         filters={filters}
         query={query}

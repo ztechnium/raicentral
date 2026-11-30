@@ -120,7 +120,9 @@ def _validated_https(key: str, value: str) -> str:
 def _env_target(cfg: ai_provider.AIConfig) -> Target:
     base = _validated_https(
         ENV_TARGET_KEY,
-        ai_provider.api_base(cfg.provider, base_url=cfg.base_url, location=cfg.location),
+        ai_provider.api_base(
+            cfg.provider, base_url=cfg.base_url, location=cfg.location
+        ),
     )
     return Target(
         key=ENV_TARGET_KEY,
@@ -293,7 +295,12 @@ class AIConfigService:
 
     # ---------------------------------------------------------------- helpers
     def _audit(
-        self, action: str, target: dict[str, Any], reason: str, *, actor: str | None = None
+        self,
+        action: str,
+        target: dict[str, Any],
+        reason: str,
+        *,
+        actor: str | None = None,
     ) -> None:
         self.db.add(
             AdminAudit(
@@ -353,7 +360,9 @@ class AIConfigService:
         }
 
         def current(row: OnboardingAIConfiguration | None) -> bool:
-            return row is not None and all(getattr(row, k) == v for k, v in desired.items())
+            return row is not None and all(
+                getattr(row, k) == v for k, v in desired.items()
+            )
 
         if current(self._row()):
             return
@@ -366,7 +375,10 @@ class AIConfigService:
                 row.updated_by = "environment"
                 self._audit(
                     "onboarding.ai.configure",
-                    {"configuration_version": row.config_version, "target_key": env.key},
+                    {
+                        "configuration_version": row.config_version,
+                        "target_key": env.key,
+                    },
                     "ENVIRONMENT_SYNC",
                     actor="environment",
                 )

@@ -16,7 +16,11 @@ from rai_gateway.provider_gateway.adapters.openai import (
     OpenAIStreamUsageCollector,
     _usage_from_openai,
 )
-from rai_gateway.provider_gateway.domain import ProviderCredential, ProxyRequest, UsageInfo
+from rai_gateway.provider_gateway.domain import (
+    ProviderCredential,
+    ProxyRequest,
+    UsageInfo,
+)
 from rai_gateway.runtime_enforcement.gateway_action import (
     GatewayAction,
     GatewayActionType,

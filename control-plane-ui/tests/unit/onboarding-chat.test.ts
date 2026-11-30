@@ -13,14 +13,12 @@ describe("isApplyConfirmation", () => {
     expect(isApplyConfirmation(text)).toBe(true);
   });
 
-  it.each([
-    "apply a refund limit of 500 to the support bot",
-    "no",
-    "change the budget",
-    "",
-  ])("treats %j as new instructions", (text) => {
-    expect(isApplyConfirmation(text)).toBe(false);
-  });
+  it.each(["apply a refund limit of 500 to the support bot", "no", "change the budget", ""])(
+    "treats %j as new instructions",
+    (text) => {
+      expect(isApplyConfirmation(text)).toBe(false);
+    },
+  );
 });
 
 describe("buildResults", () => {
@@ -57,7 +55,11 @@ describe("buildResults", () => {
       {
         id: "t",
         proposal_family: "tool_rule",
-        generated: { title: "Approve refunds", effect: "REQUIRE_APPROVAL", tool_selector: "refund" },
+        generated: {
+          title: "Approve refunds",
+          effect: "REQUIRE_APPROVAL",
+          tool_selector: "refund",
+        },
       },
       {
         id: "b",
@@ -102,5 +104,6 @@ describe("wantsReanalysis", () => {
   it.each(["re-analyze the files", "analyze it again", "rerun", "start over"])("accepts %s", (t) =>
     expect(wantsReanalysis(t)).toBe(true),
   );
-  it("ignores an apply request", () => expect(wantsReanalysis("can apply all this rules?")).toBe(false));
+  it("ignores an apply request", () =>
+    expect(wantsReanalysis("can apply all this rules?")).toBe(false));
 });

@@ -55,7 +55,10 @@ ALERT_EVENT_GROUPS: list[dict[str, Any]] = [
     {
         "id": "approval",
         "label": "Approvals",
-        "events": [{"type": e, "label": e.replace("approval.", "").title()} for e in APPROVAL_EVENTS]
+        "events": [
+            {"type": e, "label": e.replace("approval.", "").title()}
+            for e in APPROVAL_EVENTS
+        ]
         + [{"type": "approval.*", "label": "All approval events"}],
     },
 ]

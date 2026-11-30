@@ -75,9 +75,15 @@ def _analyze(db: Session, run: OnboardingRun, plan: OnboardingDeltaPlan) -> dict
     base_inv, base_clauses = DeltaUpdateService.load_session_assertion_sources(
         db, baseline_session_id
     )
-    cur_inv, cur_clauses = DeltaUpdateService.load_session_assertion_sources(db, session.id)
-    baseline_assertions = inventory_assertions(base_inv) + governance_assertions(base_clauses)
-    current_assertions = inventory_assertions(cur_inv) + governance_assertions(cur_clauses)
+    cur_inv, cur_clauses = DeltaUpdateService.load_session_assertion_sources(
+        db, session.id
+    )
+    baseline_assertions = inventory_assertions(base_inv) + governance_assertions(
+        base_clauses
+    )
+    current_assertions = inventory_assertions(cur_inv) + governance_assertions(
+        cur_clauses
+    )
     diffs = compare_assertion_sets(baseline_assertions, current_assertions)
     bindings = DeltaUpdateService.load_applied_bindings(db, baseline_session_id)
     edges, truncated = build_impact_edges(diffs, bindings=bindings)
@@ -88,7 +94,9 @@ def _analyze(db: Session, run: OnboardingRun, plan: OnboardingDeltaPlan) -> dict
         current_projection=projection,
         source_diffs=diffs,
     )
-    dispatches = DeltaUpdateService.load_verification_dispatches(db, baseline_session_id)
+    dispatches = DeltaUpdateService.load_verification_dispatches(
+        db, baseline_session_id
+    )
     ver_impacts = compute_verification_impacts(
         dispatches=dispatches,
         material_diffs=[d for d in diffs if d.change_type != "UNCHANGED"],
@@ -105,7 +113,9 @@ def _analyze(db: Session, run: OnboardingRun, plan: OnboardingDeltaPlan) -> dict
                 before_digest=before.get("digest"),
                 after_digest=after.get("digest"),
                 summary=diff.reason,
-                impact_level="HIGH" if diff.change_type in ("MODIFIED", "CONFLICT") else "MEDIUM",
+                impact_level="HIGH"
+                if diff.change_type in ("MODIFIED", "CONFLICT")
+                else "MEDIUM",
                 provenance={"source": before.get("source") or after.get("source")},
             )
         )
@@ -150,7 +160,11 @@ def _analyze(db: Session, run: OnboardingRun, plan: OnboardingDeltaPlan) -> dict
             )
         )
     plan.status = "SUCCEEDED"
-    session.update_status = "PROPOSALS_READY" if any(d.change_type != "UNCHANGED" for d in diffs) else "REVIEW_REQUIRED"
+    session.update_status = (
+        "PROPOSALS_READY"
+        if any(d.change_type != "UNCHANGED" for d in diffs)
+        else "REVIEW_REQUIRED"
+    )
     return {
         "finding_count": len(diffs),
         "source_delta_counts": summarize_diff_counts(diffs),
@@ -163,7 +177,9 @@ def _analyze(db: Session, run: OnboardingRun, plan: OnboardingDeltaPlan) -> dict
     }
 
 
-def process_delta_job(session_factory: SessionFactory, job_id: uuid.UUID, token: str) -> str:
+def process_delta_job(
+    session_factory: SessionFactory, job_id: uuid.UUID, token: str
+) -> str:
     db = session_factory()
     try:
         job = db.query(BackgroundJob).filter(BackgroundJob.id == job_id).one()
@@ -194,7 +210,9 @@ def process_delta_job(session_factory: SessionFactory, job_id: uuid.UUID, token:
         return "succeeded" if ok else "lost_ownership"
     except Exception:
         db.rollback()
-        ok = publish_failure(db, run_id, job_id, token, code="INTERNAL_ERROR", terminal=True)
+        ok = publish_failure(
+            db, run_id, job_id, token, code="INTERNAL_ERROR", terminal=True
+        )
         return "failed" if ok else "lost_ownership"
     finally:
         db.close()

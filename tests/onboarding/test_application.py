@@ -161,7 +161,9 @@ def test_prepare_and_apply_creates_system(api, client, session_factory, db_sessi
         f"{api.BASE}/{session['id']}/proposal-sets/{inventory_set}/proposals",
         headers=api.headers,
     ).json()["items"]
-    inv_selection = {p["id"]: "ACCEPT" for p in proposals if p["entity_type"] == "ai_system"}
+    inv_selection = {
+        p["id"]: "ACCEPT" for p in proposals if p["entity_type"] == "ai_system"
+    }
     assert inv_selection
     before = db_session.execute(text("SELECT count(*) FROM ai_systems")).scalar()
     prepare = client.post(
@@ -270,7 +272,9 @@ def test_apply_rollback_on_duplicate(api, client, session_factory, db_session):
         f"{api.BASE}/{session['id']}/change-sets/{prepare['id']}",
         headers=api.headers,
     ).json()["operations"]
-    assert any(op["verb"] == "CREATE" for op in ops), "expected CREATE before domain collision"
+    assert any(op["verb"] == "CREATE" for op in ops), (
+        "expected CREATE before domain collision"
+    )
     db_session.execute(
         text(
             "INSERT INTO ai_systems (id, system_key, name, status, created_by, updated_by) "
@@ -293,6 +297,8 @@ def test_apply_rollback_on_duplicate(api, client, session_factory, db_session):
     after = db_session.execute(text("SELECT count(*) FROM ai_systems")).scalar()
     assert after == before
     app_status = db_session.execute(
-        text("SELECT status FROM onboarding_applications ORDER BY created_at DESC LIMIT 1")
+        text(
+            "SELECT status FROM onboarding_applications ORDER BY created_at DESC LIMIT 1"
+        )
     ).scalar()
     assert app_status == "FAILED"

@@ -1,9 +1,6 @@
 "use client";
 
-import {
-  PersonSelect,
-  useOrganizationDirectory,
-} from "@/components/organization/directory-fields";
+import { PersonSelect, useOrganizationDirectory } from "@/components/organization/directory-fields";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";

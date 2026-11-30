@@ -329,7 +329,11 @@ export function AISetup() {
                     <option value="">Choose…</option>
                     {target.structured_modes.map((m) => (
                       <option key={m} value={m}>
-                        {m === "JSON_SCHEMA" ? "JSON schema" : m === "JSON_PROMPT" ? "Prompted JSON" : "JSON object"}
+                        {m === "JSON_SCHEMA"
+                          ? "JSON schema"
+                          : m === "JSON_PROMPT"
+                            ? "Prompted JSON"
+                            : "JSON object"}
                       </option>
                     ))}
                   </select>

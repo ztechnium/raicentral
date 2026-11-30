@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
+import json
 import uuid
 from datetime import datetime, timedelta, timezone
 
 import pytest
-
-import json
 
 from rai_gateway.alert_integrations.providers import build_delivery
 from rai_gateway.alert_integrations.service import AlertIntegrationService
@@ -45,7 +44,9 @@ def test_event_type_wildcards() -> None:
     assert event_type_matches("enforcement.*", ENFORCEMENT_DENY)
     assert event_type_matches("approval.*", "approval.requested")
     assert not event_type_matches("enforcement.deny", RISK_FINDING_CREATED)
-    assert any_subscription_matches(["enforcement.*", "risk.finding.created"], ENFORCEMENT_DENY)
+    assert any_subscription_matches(
+        ["enforcement.*", "risk.finding.created"], ENFORCEMENT_DENY
+    )
 
 
 def test_create_integration_and_list(db_session) -> None:
@@ -127,6 +128,7 @@ def test_create_integration_rejects_unknown_provider(db_session) -> None:
             custom_headers=None,
             created_by="tester",
         )
+
 
 def test_slack_delivery_includes_finding_and_trajectory_links(monkeypatch):
     import json

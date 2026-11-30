@@ -21,7 +21,9 @@ class ListQuery(BaseModel):
     agent_id: str | None = None
     limit: int | None = Field(None, description="Maximum rows to return")
     offset: int | None = None
-    from_time: str | None = Field(None, description="ISO-8601 start (trajectories, audit)")
+    from_time: str | None = Field(
+        None, description="ISO-8601 start (trajectories, audit)"
+    )
     to_time: str | None = Field(None, description="ISO-8601 end (trajectories, audit)")
     severity: str | None = None
     resource_type: str | None = Field(None, description="Resource catalog filter")
@@ -33,7 +35,9 @@ class IdPath(BaseModel):
 
 
 class CreateBody(BaseModel):
-    body: dict[str, Any] = Field(..., description="Create payload (same shape as REST API)")
+    body: dict[str, Any] = Field(
+        ..., description="Create payload (same shape as REST API)"
+    )
 
 
 class UpdateBody(BaseModel):
@@ -73,7 +77,9 @@ def register_tools(server: MCPServer) -> None:
     @server.tool(description="List AI systems with optional filters")
     async def ai_systems_list(filters: ListQuery | None = None) -> str:
         q = _query_dict(filters or ListQuery())
-        return dumps_result(await management_api_request("GET", "/v1/ai-systems", query=q))
+        return dumps_result(
+            await management_api_request("GET", "/v1/ai-systems", query=q)
+        )
 
     @server.tool(description="Get one AI system by id")
     async def ai_systems_get(path: IdPath) -> str:
@@ -266,9 +272,7 @@ def register_tools(server: MCPServer) -> None:
     @server.tool(description="Get content rule by id")
     async def content_rules_get(path: IdPath) -> str:
         return dumps_result(
-            await management_api_request(
-                "GET", f"/v1/policies/content-rules/{path.id}"
-            )
+            await management_api_request("GET", f"/v1/policies/content-rules/{path.id}")
         )
 
     @server.tool(description="Update content rule")
@@ -361,9 +365,7 @@ def register_tools(server: MCPServer) -> None:
 
     @server.tool(description="List risk monitors (monitoring state)")
     async def monitoring_monitors_list() -> str:
-        return dumps_result(
-            await management_api_request("GET", "/v1/risk/monitors")
-        )
+        return dumps_result(await management_api_request("GET", "/v1/risk/monitors"))
 
     @server.tool(description="List monitor rules")
     async def monitoring_rules_list() -> str:

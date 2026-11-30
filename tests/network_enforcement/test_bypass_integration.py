@@ -5,7 +5,10 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 from rai_gateway.models.governance import AIIncident
-from rai_gateway.models.network_bypass import ObservedConnectionEvent, RuntimeAttestationState
+from rai_gateway.models.network_bypass import (
+    ObservedConnectionEvent,
+    RuntimeAttestationState,
+)
 from rai_gateway.network_enforcement.domain import ObservedConnectionPayload
 from rai_gateway.network_enforcement.service import BypassDetectionService
 
@@ -72,6 +75,7 @@ def test_gateway_traffic_not_bypass_flagged(db_session, runtime_stack) -> None:
         .count()
         == 0
     )
+
 
 def test_traffic_share_counts_period_and_handles_no_data(db_session) -> None:
     svc = BypassDetectionService(db_session)

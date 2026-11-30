@@ -91,7 +91,9 @@ class FailClosedMatrix:
 
     def matrix_snapshot(self) -> dict[str, dict[str, str]]:
         return {
-            m.value: {d.value: self._table_for(m)[d].value for d in FailClosedDependency}
+            m.value: {
+                d.value: self._table_for(m)[d].value for d in FailClosedDependency
+            }
             for m in GatewayEnforcementMode
         }
 

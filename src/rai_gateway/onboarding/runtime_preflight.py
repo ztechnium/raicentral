@@ -9,7 +9,6 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 from rai_gateway.evaluations.service import EvaluationService
-from rai_gateway.evaluations.domain import AssuranceStatus
 from rai_gateway.models.evaluations import AssuranceRecord
 from rai_gateway.models.identity import AgentRuntimeIdentity, RuntimeCredential
 from rai_gateway.models.productization import SdkIntegration
@@ -51,9 +50,17 @@ def assurance_observation(
         .first()
     )
     if current is None:
-        return {"ok": False, "reason": "assurance_missing", "required_count": len(required)}
+        return {
+            "ok": False,
+            "reason": "assurance_missing",
+            "required_count": len(required),
+        }
     if current.valid_until and current.valid_until <= _utcnow():
-        return {"ok": False, "reason": "assurance_expired", "required_count": len(required)}
+        return {
+            "ok": False,
+            "reason": "assurance_expired",
+            "required_count": len(required),
+        }
     return {"ok": True, "reason": "assurance_valid", "required_count": len(required)}
 
 
@@ -89,9 +96,13 @@ def inspect_runtime_readiness(
     if runtime_identity_id:
         runtime = db.get(AgentRuntimeIdentity, runtime_identity_id)
         if runtime is None:
-            blockers.append({"code": "RUNTIME", "message": "runtime_identity_not_found"})
+            blockers.append(
+                {"code": "RUNTIME", "message": "runtime_identity_not_found"}
+            )
         elif runtime.status != "ACTIVE":
-            blockers.append({"code": "RUNTIME", "message": f"runtime_status_{runtime.status}"})
+            blockers.append(
+                {"code": "RUNTIME", "message": f"runtime_status_{runtime.status}"}
+            )
         else:
             runtime_ok = True
             active_cred = (
@@ -104,14 +115,18 @@ def inspect_runtime_readiness(
             )
             credential_ok = active_cred > 0
             if not credential_ok:
-                blockers.append({"code": "CREDENTIAL", "message": "no_active_credential"})
+                blockers.append(
+                    {"code": "CREDENTIAL", "message": "no_active_credential"}
+                )
 
     if sdk_integration_id:
         integration = db.get(SdkIntegration, sdk_integration_id)
         if integration is None:
             blockers.append({"code": "INTEGRATION", "message": "integration_not_found"})
         elif integration.runtime_identity_id != runtime_identity_id:
-            blockers.append({"code": "INTEGRATION", "message": "integration_runtime_mismatch"})
+            blockers.append(
+                {"code": "INTEGRATION", "message": "integration_runtime_mismatch"}
+            )
         elif (
             (integration.auth_method or "").upper() != "API_KEY"
             or (integration.enforcement_mode or "").upper() != "HOOK_ENFORCED"

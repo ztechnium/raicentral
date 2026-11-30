@@ -19,7 +19,8 @@ function humanWindow(seconds?: number | null) {
 /** What the monitor has measured so far. */
 function observed(m: RiskMonitor): string {
   if (m.source === "RULE" && m.aggregation === "SUM") return `${m.current_sum} total`;
-  if (m.source === "RULE") return `${m.current_count} matching event${m.current_count === 1 ? "" : "s"}`;
+  if (m.source === "RULE")
+    return `${m.current_count} matching event${m.current_count === 1 ? "" : "s"}`;
   return `${m.current_count} flagged call${m.current_count === 1 ? "" : "s"}`;
 }
 

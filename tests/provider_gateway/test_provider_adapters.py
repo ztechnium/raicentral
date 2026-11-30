@@ -14,9 +14,8 @@ from rai_gateway.provider_gateway.adapters.ollama import OllamaAdapter
 from rai_gateway.provider_gateway.adapters.openai import OpenAIAdapter
 from rai_gateway.provider_gateway.adapters.registry import default_adapter_registry
 from rai_gateway.provider_gateway.adapters.vertex import VertexAIAdapter
-from rai_gateway.provider_gateway.domain import UsageConfidence
+from rai_gateway.provider_gateway.domain import ProxyRequest, UsageConfidence
 from rai_gateway.provider_gateway.proxy import AdapterRegistry
-from rai_gateway.provider_gateway.domain import ProxyRequest
 
 
 def _post(path: str, body: dict) -> ProxyRequest:

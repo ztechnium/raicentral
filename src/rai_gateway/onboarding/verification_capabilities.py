@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from typing import Any
 
-
 ONBOARDING_VERIFICATION_PURPOSE = "ONBOARDING_VERIFICATION"
 RUNTIME_RECEIPT_RUNNER = "RUNTIME_RECEIPT"
 MAX_SCENARIOS_PER_ATTEMPT = 12
@@ -20,7 +19,9 @@ _BLOCKED_ADAPTER_CODES = frozenset(
 )
 
 
-def scenario_templates_for_controls(controls: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def scenario_templates_for_controls(
+    controls: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
     """Deterministic scenario templates from selected controls."""
     scenarios: list[dict[str, Any]] = []
     for control in controls:

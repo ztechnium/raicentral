@@ -15,8 +15,7 @@ type OnboardingVisibilityContextValue = {
   refresh: () => void;
 };
 
-const OnboardingVisibilityContext =
-  createContext<OnboardingVisibilityContextValue | null>(null);
+const OnboardingVisibilityContext = createContext<OnboardingVisibilityContextValue | null>(null);
 
 export function OnboardingVisibilityProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();

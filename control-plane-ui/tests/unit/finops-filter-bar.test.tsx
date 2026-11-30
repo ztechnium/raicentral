@@ -5,10 +5,21 @@ import type { FinOpsFilterState } from "@/lib/finops-filters";
 
 const base: FinOpsFilterState = { period: "30d" };
 
-function setup(filters: FinOpsFilterState = base, extra: Partial<Parameters<typeof FilterBar>[0]> = {}) {
+function setup(
+  filters: FinOpsFilterState = base,
+  extra: Partial<Parameters<typeof FilterBar>[0]> = {},
+) {
   const onChange = vi.fn();
   const onRefresh = vi.fn();
-  render(<FilterBar filters={filters} errors={[]} onChange={onChange} onRefresh={onRefresh} {...extra} />);
+  render(
+    <FilterBar
+      filters={filters}
+      errors={[]}
+      onChange={onChange}
+      onRefresh={onRefresh}
+      {...extra}
+    />,
+  );
   return { onChange, onRefresh };
 }
 
@@ -35,7 +46,11 @@ describe("FinOps filter bar", () => {
     fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-11-01" } });
     fireEvent.change(screen.getByLabelText("To (inclusive)"), { target: { value: "2026-11-10" } });
     fireEvent.click(screen.getByRole("button", { name: "Apply range" }));
-    expect(onChange).toHaveBeenCalledWith({ period: "custom", from: "2026-11-01", to: "2026-11-10" });
+    expect(onChange).toHaveBeenCalledWith({
+      period: "custom",
+      from: "2026-11-01",
+      to: "2026-11-10",
+    });
   });
 
   it("applies text filters together and trims blanks", () => {
@@ -65,7 +80,9 @@ describe("FinOps filter bar", () => {
 
   it("only offers cost states the backend supports", () => {
     setup();
-    const options = Array.from((screen.getByLabelText("Cost state") as HTMLSelectElement).options).map((o) => o.value);
+    const options = Array.from(
+      (screen.getByLabelText("Cost state") as HTMLSelectElement).options,
+    ).map((o) => o.value);
     expect(options).toEqual(["", "BILLED", "METERED", "ESTIMATED", "UNAVAILABLE"]);
   });
 

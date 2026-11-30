@@ -82,7 +82,9 @@ class Model:
                     "status": None,
                     "provider": None,
                     "parent_system_key": "AI-001",
-                    "evidence": [{"block": "B1", "quote": "answers customer questions"}],
+                    "evidence": [
+                        {"block": "B1", "quote": "answers customer questions"}
+                    ],
                 },
                 {  # invented: the quote is not in the source, so it must be dropped
                     "entity_type": "ai_system",
@@ -146,7 +148,12 @@ class Model:
                 req(
                     "Spend must not exceed USD 2,000 per month",
                     kind="runtime_budget",
-                    budget={"metric": "COST", "limit_value": 2000, "currency": "USD", "window": "MONTH"},
+                    budget={
+                        "metric": "COST",
+                        "limit_value": 2000,
+                        "currency": "USD",
+                        "window": "MONTH",
+                    },
                 ),
                 req("This sentence is not in any source", kind="obligation"),
             ]
@@ -163,7 +170,11 @@ class Model:
             200,
             json={
                 "choices": [{"message": {"content": content}, "finish_reason": "stop"}],
-                "usage": {"prompt_tokens": 50, "completion_tokens": 40, "total_tokens": 90},
+                "usage": {
+                    "prompt_tokens": 50,
+                    "completion_tokens": 40,
+                    "total_tokens": 90,
+                },
             },
         )
 
@@ -249,7 +260,9 @@ def analyze(api, client, session_factory):
     return session, run_pass(session_factory, get_source_store(), worker_id="t")
 
 
-def test_live_analysis_publishes_grounded_proposals(api, client, session_factory, db_session, model):
+def test_live_analysis_publishes_grounded_proposals(
+    api, client, session_factory, db_session, model
+):
     session, stats = analyze(api, client, session_factory)
     assert stats["succeeded"] >= 1 and stats["failed"] == 0
 
@@ -265,10 +278,14 @@ def test_live_analysis_publishes_grounded_proposals(api, client, session_factory
     db_session.expire_all()
     rows = db_session.query(OnboardingInventoryProposal).all()
     by_key = {
-        r.generated["claims"].get("system_key") or r.generated["claims"].get("agent_key"): r
+        r.generated["claims"].get("system_key")
+        or r.generated["claims"].get("agent_key"): r
         for r in rows
     }
-    assert set(by_key) == {"ai-001", "triage-agent"}  # the ungrounded 'ghost' was dropped
+    assert set(by_key) == {
+        "ai-001",
+        "triage-agent",
+    }  # the ungrounded 'ghost' was dropped
     system = by_key["ai-001"].generated
     assert system["claims"]["name"] == "Support Copilot"
     assert system["claims"]["owner_name"] == "Sara Nabil"
@@ -319,7 +336,9 @@ def test_malformed_reply_fails_the_run(api, client, session_factory, db_session,
 
 # ------------------------------------------------------------------ pure parsing
 def _blocks():
-    return [{"label": "B1", "block_id": "blk-1", "text": "Alpha bot (AI-9) reads the CRM."}]
+    return [
+        {"label": "B1", "block_id": "blk-1", "text": "Alpha bot (AI-9) reads the CRM."}
+    ]
 
 
 def test_parse_requires_verbatim_evidence_and_normalizes_keys():
@@ -332,7 +351,11 @@ def test_parse_requires_verbatim_evidence_and_normalizes_keys():
                     "name": None,
                     "evidence": [{"block": "[B1]", "quote": "the CRM"}],
                 },
-                {"entity_type": "tool", "key": "x", "evidence": [{"block": "B9", "quote": "x"}]},
+                {
+                    "entity_type": "tool",
+                    "key": "x",
+                    "evidence": [{"block": "B9", "quote": "x"}],
+                },
                 {"entity_type": "nonsense", "key": "y", "evidence": []},
             ]
         }
@@ -340,7 +363,10 @@ def test_parse_requires_verbatim_evidence_and_normalizes_keys():
     result = discovery_ai.parse_partition("```json\n" + reply + "\n```", _blocks())
     assert result.dropped_unverified == 1 and result.dropped_invalid == 1
     (item,) = result.proposals
-    assert item["generated"]["claims"] == {"data_source_key": "the-crm", "scope": "ORGANIZATION"}
+    assert item["generated"]["claims"] == {
+        "data_source_key": "the-crm",
+        "scope": "ORGANIZATION",
+    }
     assert item["generated"]["evidence"][0]["range"] == [23, 30]
 
 
@@ -358,7 +384,13 @@ def test_merge_pools_evidence_and_fills_missing_claims():
                 "existence_assertion": "REPORTED_EXISTING",
                 "claims": {"system_key": "a", "scope": "ORGANIZATION", **claims},
                 "relationships": {},
-                "evidence": [{"basis": "SOURCE_STATED", "block_id": claims.get("name", "n"), "range": [0, 1]}],
+                "evidence": [
+                    {
+                        "basis": "SOURCE_STATED",
+                        "block_id": claims.get("name", "n"),
+                        "range": [0, 1],
+                    }
+                ],
             },
         }
 
@@ -374,15 +406,39 @@ def test_new_agent_with_a_taken_key_is_rekeyed_under_its_system():
     def gen(key, parent_ref):
         return {
             "claims": {"agent_key": key, "name": key},
-            "relationships": {"ai_system": {"claimed_key": "support-concierge", "reference": parent_ref}},
+            "relationships": {
+                "ai_system": {
+                    "claimed_key": "support-concierge",
+                    "reference": parent_ref,
+                }
+            },
         }
 
-    existing = {"support-agent": {"ai_system_id": "sys-old"}, "billing-agent": {"ai_system_id": "sys-b"}}
+    existing = {
+        "support-agent": {"ai_system_id": "sys-old"},
+        "billing-agent": {"ai_system_id": "sys-b"},
+    }
     rows = [
-        ("a1", "agent", gen("support-agent", {"kind": "PROPOSAL", "proposal_id": "p-new"})),
-        ("a2", "agent", gen("billing-agent", {"kind": "EXISTING", "record_id": "sys-b"})),
-        ("a3", "agent", gen("fresh-agent", {"kind": "PROPOSAL", "proposal_id": "p-new"})),
-        ("s1", "ai_system", {"claims": {"system_key": "support-concierge"}, "relationships": {}}),
+        (
+            "a1",
+            "agent",
+            gen("support-agent", {"kind": "PROPOSAL", "proposal_id": "p-new"}),
+        ),
+        (
+            "a2",
+            "agent",
+            gen("billing-agent", {"kind": "EXISTING", "record_id": "sys-b"}),
+        ),
+        (
+            "a3",
+            "agent",
+            gen("fresh-agent", {"kind": "PROPOSAL", "proposal_id": "p-new"}),
+        ),
+        (
+            "s1",
+            "ai_system",
+            {"claims": {"system_key": "support-concierge"}, "relationships": {}},
+        ),
     ]
     out = discovery_ai.deconflict_agent_keys(rows, existing)
     assert set(out) == {"a1"}  # the genuine match and the free key are untouched
@@ -392,7 +448,11 @@ def test_new_agent_with_a_taken_key_is_rekeyed_under_its_system():
 
 def test_agent_of_an_already_registered_system_is_not_rekeyed():
     proposals = [
-        ("s1", "ai_system", {"claims": {"system_key": "invoice-ai"}, "relationships": {}}),
+        (
+            "s1",
+            "ai_system",
+            {"claims": {"system_key": "invoice-ai"}, "relationships": {}},
+        ),
         (
             "a1",
             "agent",
@@ -403,7 +463,10 @@ def test_agent_of_an_already_registered_system_is_not_rekeyed():
         ),
     ]
     linked = discovery_ai.link_parents(proposals, {"invoice-ai": "sys-1"})
-    assert linked["a1"]["ai_system"]["reference"] == {"kind": "EXISTING", "record_id": "sys-1"}
+    assert linked["a1"]["ai_system"]["reference"] == {
+        "kind": "EXISTING",
+        "record_id": "sys-1",
+    }
     generated = {**proposals[1][2], "relationships": linked["a1"]}
     # Same system already owns the key: this is the existing agent, not a new one.
     assert (
@@ -438,41 +501,59 @@ def test_live_governance_extracts_grounded_disabled_proposals(
     assert plan["fixture_mode"] is False
     started = client.post(
         f"{api.BASE}/{session['id']}/governance/generate",
-        json={**body, "plan_id": plan["plan_id"], "expected_plan_digest": plan["plan_digest"]},
+        json={
+            **body,
+            "plan_id": plan["plan_id"],
+            "expected_plan_digest": plan["plan_digest"],
+        },
         headers={**api.headers, "Idempotency-Key": uuid.uuid4().hex},
     )
     assert started.status_code == 202, started.text
     stats = run_pass(session_factory, get_source_store(), worker_id="t")
     if stats["failed"]:
         err = db_session.execute(
-            text("SELECT last_error FROM background_jobs WHERE job_type = 'ONBOARDING_GENERATE_GOVERNANCE' ORDER BY created_at DESC LIMIT 1")
+            text(
+                "SELECT last_error FROM background_jobs WHERE job_type = 'ONBOARDING_GENERATE_GOVERNANCE' ORDER BY created_at DESC LIMIT 1"
+            )
         ).scalar()
         raise AssertionError(f"governance job failed: {err}")
 
     governance_requests = [
-        r for r in model.requests if "extract an AI inventory" not in json.loads(r.content)["messages"][0]["content"]
+        r
+        for r in model.requests
+        if "extract an AI inventory"
+        not in json.loads(r.content)["messages"][0]["content"]
     ]
     assert len(governance_requests) == 1
     prompt = json.loads(governance_requests[0].content)["messages"][1]["content"]
-    assert "- ai-001: Support Copilot" in prompt  # known systems are offered for binding
+    assert (
+        "- ai-001: Support Copilot" in prompt
+    )  # known systems are offered for binding
 
     set_id = client.get(
         f"{api.BASE}/{session['id']}/governance-sets", headers=api.headers
     ).json()["items"][0]["id"]
     listing = client.get(
-        f"{api.BASE}/{session['id']}/governance-sets/{set_id}/proposals", headers=api.headers
+        f"{api.BASE}/{session['id']}/governance-sets/{set_id}/proposals",
+        headers=api.headers,
     )
     items = listing.json()["items"]
     counts = db_session.execute(
-        text("select (select count(*) from onboarding_governance_proposals), (select count(*) from onboarding_governance_clauses), (select result::text from onboarding_governance_calls limit 1)")
+        text(
+            "select (select count(*) from onboarding_governance_proposals), (select count(*) from onboarding_governance_clauses), (select result::text from onboarding_governance_calls limit 1)"
+        )
     ).one()
     assert items, (listing.text[:300], tuple(counts))
     by_family = {p["proposal_family"]: p["generated"] for p in items}
     assert set(by_family) == {"tool_rule", "content_rule", "runtime_budget"}
-    assert all(p["generated"]["enabled"] is False for p in items)  # nothing starts enabled
+    assert all(
+        p["generated"]["enabled"] is False for p in items
+    )  # nothing starts enabled
 
     tool = by_family["tool_rule"]
-    assert tool["system_key"] == "ai-001" and tool["binding"] == "bound"  # unknown key ignored
+    assert (
+        tool["system_key"] == "ai-001" and tool["binding"] == "bound"
+    )  # unknown key ignored
     assert tool["effect"] == "REQUIRE_APPROVAL" and tool["approval_role"] == "Finance"
     content = by_family["content_rule"]
     assert content["applies_to"] == "OUTPUT" and content["binding"] == "unbound"
@@ -484,16 +565,23 @@ def test_live_governance_extracts_grounded_disabled_proposals(
     assert {"CALENDAR_WINDOW_UNSUPPORTED", "UNIT_OR_CURRENCY_UNRESOLVED"} <= codes
 
     db_session.expire_all()
-    from rai_gateway.models.onboarding import OnboardingGovernanceCall, OnboardingGovernanceClause
+    from rai_gateway.models.onboarding import (
+        OnboardingGovernanceCall,
+        OnboardingGovernanceClause,
+    )
 
     call = db_session.query(OnboardingGovernanceCall).one()
     assert call.outcome == "SUCCEEDED" and call.result["dropped_unverified"] == 1
-    assert db_session.query(OnboardingGovernanceClause).count() == 3  # the invented one is gone
+    assert (
+        db_session.query(OnboardingGovernanceClause).count() == 3
+    )  # the invented one is gone
 
 
 def _labels(body: dict) -> dict:
     prompt = body["messages"][1]["content"]
-    return dict(re.findall(r"\[(B\d+)\] \([^\n]*\)\n(.*?)(?=\n\n\[B\d+\]|\Z)", prompt, re.S))
+    return dict(
+        re.findall(r"\[(B\d+)\] \([^\n]*\)\n(.*?)(?=\n\n\[B\d+\]|\Z)", prompt, re.S)
+    )
 
 
 def _item(quote, labels, **over):
@@ -533,7 +621,12 @@ def test_apply_creates_resources_tool_rules_and_budgets_disabled(
                 "provider": None,
                 "parent_system_key": None,
                 "evidence": [
-                    {"block": next((k for k, v in labels.items() if quote in v), "B1"), "quote": quote}
+                    {
+                        "block": next(
+                            (k for k, v in labels.items() if quote in v), "B1"
+                        ),
+                        "quote": quote,
+                    }
                 ],
             }
 
@@ -563,7 +656,12 @@ def test_apply_creates_resources_tool_rules_and_budgets_disabled(
                     labels,
                     kind="runtime_budget",
                     system_keys=["ai-001"],
-                    budget={"metric": "COST", "limit_value": 2000, "currency": "USD", "window": "MONTH"},
+                    budget={
+                        "metric": "COST",
+                        "limit_value": 2000,
+                        "currency": "USD",
+                        "window": "MONTH",
+                    },
                 ),
                 _item(  # not tied to a system: must be reported, never guessed
                     "Do not disclose customer national IDs in any output",
@@ -592,11 +690,18 @@ def test_apply_creates_resources_tool_rules_and_budgets_disabled(
         json={**body, "inventory_proposal_set_id": inventory_set},
         headers=api.headers,
     ).json()
-    assert client.post(
-        f"{api.BASE}/{session['id']}/governance/generate",
-        json={**body, "plan_id": plan["plan_id"], "expected_plan_digest": plan["plan_digest"]},
-        headers={**api.headers, "Idempotency-Key": uuid.uuid4().hex},
-    ).status_code == 202
+    assert (
+        client.post(
+            f"{api.BASE}/{session['id']}/governance/generate",
+            json={
+                **body,
+                "plan_id": plan["plan_id"],
+                "expected_plan_digest": plan["plan_digest"],
+            },
+            headers={**api.headers, "Idempotency-Key": uuid.uuid4().hex},
+        ).status_code
+        == 202
+    )
     run_pass(session_factory, get_source_store(), worker_id="t")
     session = fresh(api, session)
     gov_set = client.get(
@@ -604,10 +709,12 @@ def test_apply_creates_resources_tool_rules_and_budgets_disabled(
     ).json()["items"][0]["id"]
 
     inv_items = client.get(
-        f"{api.BASE}/{session['id']}/proposal-sets/{inventory_set}/proposals", headers=api.headers
+        f"{api.BASE}/{session['id']}/proposal-sets/{inventory_set}/proposals",
+        headers=api.headers,
     ).json()["items"]
     gov_items = client.get(
-        f"{api.BASE}/{session['id']}/governance-sets/{gov_set}/proposals", headers=api.headers
+        f"{api.BASE}/{session['id']}/governance-sets/{gov_set}/proposals",
+        headers=api.headers,
     ).json()["items"]
     prepared = client.post(
         f"{api.BASE}/{session['id']}/change-sets/prepare",
@@ -629,7 +736,9 @@ def test_apply_creates_resources_tool_rules_and_budgets_disabled(
     assert ("CREATE", "tool") in kinds and ("CREATE", "tool_rule") in kinds
     assert ("CREATE", "runtime_budget") in kinds and ("CREATE", "data_source") in kinds
     skipped = {s["family"]: s["code"] for s in cs["skipped"]}
-    assert skipped == {"content_rule": "UNBOUND_SYSTEM"}  # explained, not silently dropped
+    assert skipped == {
+        "content_rule": "UNBOUND_SYSTEM"
+    }  # explained, not silently dropped
 
     applied = client.post(
         f"{api.BASE}/{session['id']}/change-sets/{cs['id']}/apply",
@@ -648,7 +757,9 @@ def test_apply_creates_resources_tool_rules_and_budgets_disabled(
     db_session.expire_all()
     row = lambda sql: db_session.execute(text(sql)).mappings().all()  # noqa: E731
     (system,) = row("select id from ai_systems where system_key = 'ai-001'")
-    (tool,) = row("select id, scope, status from tool_resources where tool_key = 'refund-api'")
+    (tool,) = row(
+        "select id, scope, status from tool_resources where tool_key = 'refund-api'"
+    )
     assert tool["scope"] == "ORGANIZATION"
     assert row("select 1 from data_sources where data_source_key = 'crm'")
     (rule,) = row(
@@ -656,7 +767,10 @@ def test_apply_creates_resources_tool_rules_and_budgets_disabled(
         "where title like 'Refunds above%'"
     )
     assert rule["tool_id"] == tool["id"] and rule["enabled"] is False
-    assert rule["effect"] == "REQUIRE_APPROVAL" and rule["required_approver_role"] == "Finance"
+    assert (
+        rule["effect"] == "REQUIRE_APPROVAL"
+        and rule["required_approver_role"] == "Finance"
+    )
     (budget,) = row(
         "select ai_system_id, metric, window_seconds, limit_value, enabled, effect_on_exceed "
         "from runtime_budgets where name like 'Spend must not exceed%'"
@@ -685,7 +799,9 @@ def test_apply_creates_resources_tool_rules_and_budgets_disabled(
     assert again.status_code == 200, again.text
     cs2 = again.json()
     assert {o["verb"] for o in cs2["operations"]} == {"REUSE"}, cs2["operations"]
-    assert {s["code"] for s in cs2["skipped"]} == {"UNBOUND_SYSTEM"}  # not "ambiguous tool"
+    assert {s["code"] for s in cs2["skipped"]} == {
+        "UNBOUND_SYSTEM"
+    }  # not "ambiguous tool"
     applied2 = client.post(
         f"{api.BASE}/{session['id']}/change-sets/{cs2['id']}/apply",
         json={
@@ -700,5 +816,12 @@ def test_apply_creates_resources_tool_rules_and_budgets_disabled(
     assert run_pass(session_factory, get_source_store(), worker_id="t")["failed"] == 0
     db_session.expire_all()
     assert len(row("select 1 from tool_rules where title like 'Refunds above%'")) == 1
-    assert len(row("select 1 from runtime_budgets where name like 'Spend must not exceed%'")) == 1
+    assert (
+        len(
+            row(
+                "select 1 from runtime_budgets where name like 'Spend must not exceed%'"
+            )
+        )
+        == 1
+    )
     assert len(row("select 1 from tool_resources where tool_key = 'refund-api'")) == 1

@@ -29,13 +29,13 @@ from rai_gateway.models.productization import BackgroundJob
 from rai_gateway.onboarding.service import (
     ACTIVATE_JOB_TYPE,
     APPLY_JOB_TYPE,
+    DELTA_JOB_TYPE,
     DISCOVER_JOB_TYPE,
     EXTRACT_JOB_TYPE,
     GOVERNANCE_JOB_TYPE,
     JOB_TYPE,
     PROBE_JOB_TYPE,
     STAGE_EXTRACT,
-    DELTA_JOB_TYPE,
     VERIFY_JOB_TYPE,
     canonical_digest,
 )
@@ -364,7 +364,9 @@ def process_claimed_job(
 
             return process_discovery_job(session_factory, job_id, token)
         if job_type == GOVERNANCE_JOB_TYPE:
-            from rai_gateway.onboarding.governance_generation import process_governance_job
+            from rai_gateway.onboarding.governance_generation import (
+                process_governance_job,
+            )
 
             return process_governance_job(session_factory, job_id, token)
         if job_type == APPLY_JOB_TYPE:

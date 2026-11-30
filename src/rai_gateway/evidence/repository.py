@@ -2,16 +2,12 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 from typing import Any
 from uuid import UUID
 
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from rai_gateway.models.governance import OrganizationMembership
-from rai_gateway.models.identity import DelegationGrant
-from rai_gateway.models.metering import RuntimeMeteringSpan
 from rai_gateway.models.evidence import (
     EvidenceArtifact,
     EvidenceEvent,
@@ -19,6 +15,9 @@ from rai_gateway.models.evidence import (
     EvidenceRelation,
     RuntimeTrajectory,
 )
+from rai_gateway.models.governance import OrganizationMembership
+from rai_gateway.models.identity import DelegationGrant
+from rai_gateway.models.metering import RuntimeMeteringSpan
 
 _NUMERIC_OPS = {
     "eq": lambda c, v: c == v,

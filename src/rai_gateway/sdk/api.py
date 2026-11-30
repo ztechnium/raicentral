@@ -295,8 +295,12 @@ def authorize_action(
     x_rai_mtls_identity: str | None = Header(default=None, alias="X-RAI-MTLS-Identity"),
     x_rai_trusted_proxy: str | None = Header(default=None, alias="X-RAI-Trusted-Proxy"),
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
-    x_rai_onboarding_dispatch: str | None = Header(default=None, alias="X-RAI-Onboarding-Dispatch"),
-    x_rai_onboarding_challenge: str | None = Header(default=None, alias="X-RAI-Onboarding-Challenge"),
+    x_rai_onboarding_dispatch: str | None = Header(
+        default=None, alias="X-RAI-Onboarding-Dispatch"
+    ),
+    x_rai_onboarding_challenge: str | None = Header(
+        default=None, alias="X-RAI-Onboarding-Challenge"
+    ),
 ):
     secret, token = _extract_runtime_secret(x_rai_agent_key, authorization)
     svc = SdkService(db)

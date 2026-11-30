@@ -328,7 +328,9 @@ class SharedPolicyCache:
         if client is not None:
             try:
                 for pk in list(
-                    client.scan_iter(match=f"{_REDIS_KEY_PREFIX}:entry:*{prefix}*", count=50)
+                    client.scan_iter(
+                        match=f"{_REDIS_KEY_PREFIX}:entry:*{prefix}*", count=50
+                    )
                 ):
                     client.delete(pk)
             except Exception:

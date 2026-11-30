@@ -28,7 +28,9 @@ _RESERVED_HEADER_PREFIXES = ("x-rai-", "content-type", "host", "content-length")
 def _validate_whatsapp_config(config: dict[str, Any]) -> None:
     token = (config.get("access_token") or "").strip()
     phone_number_id = (config.get("phone_number_id") or "").strip()
-    recipient = (config.get("recipient_phone") or config.get("phone_number") or "").strip()
+    recipient = (
+        config.get("recipient_phone") or config.get("phone_number") or ""
+    ).strip()
     if not token or not phone_number_id or not recipient:
         raise SdkError(
             SdkErrorCode.INVALID_REQUEST,
@@ -129,7 +131,9 @@ class AlertIntegrationService:
                 f"Unsupported provider: {provider}",
             )
         if not event_types:
-            raise SdkError(SdkErrorCode.INVALID_REQUEST, "Select at least one event type")
+            raise SdkError(
+                SdkErrorCode.INVALID_REQUEST, "Select at least one event type"
+            )
         if provider == "whatsapp":
             _validate_whatsapp_config(config)
         elif provider == "telegram":
@@ -168,7 +172,9 @@ class AlertIntegrationService:
             row.name = name.strip()
         if event_types is not None:
             if not event_types:
-                raise SdkError(SdkErrorCode.INVALID_REQUEST, "Select at least one event type")
+                raise SdkError(
+                    SdkErrorCode.INVALID_REQUEST, "Select at least one event type"
+                )
             row.event_types = event_types
         if config is not None:
             if row.provider == "whatsapp":
@@ -213,7 +219,9 @@ class AlertIntegrationService:
                 continue
             row.last_event_at = datetime.now(timezone.utc)
             try:
-                self._deliver_one(row, event_type=event_type, payload=payload, event_id=event_id)
+                self._deliver_one(
+                    row, event_type=event_type, payload=payload, event_id=event_id
+                )
                 row.last_event_status = "DELIVERED"
                 sent += 1
             except Exception as exc:  # noqa: BLE001 — do not block other channels

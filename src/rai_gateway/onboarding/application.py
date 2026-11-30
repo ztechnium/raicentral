@@ -21,14 +21,14 @@ from rai_gateway.models.onboarding import (
 from rai_gateway.models.productization import BackgroundJob
 from rai_gateway.onboarding.application_adapters import (
     RESOURCE_MODELS,
-    create_budget_disabled,
-    create_resource,
-    create_tool_rule_disabled,
     ApplyAdapterError,
     create_agent,
     create_ai_system,
+    create_budget_disabled,
     create_content_rule_disabled,
     create_policy_source_structured,
+    create_resource,
+    create_tool_rule_disabled,
     reuse_target,
     update_ai_system_draft,
 )
@@ -94,9 +94,13 @@ class ApplicationCoordinator:
             if cs is None or cs.session_id != session_id:
                 raise IntakeError(404, "CHANGE_SET_NOT_FOUND", "Change set not found")
             if cs.status != "PREPARED":
-                raise IntakeError(409, "CHANGE_SET_NOT_PREPARED", "Change set is not prepared")
+                raise IntakeError(
+                    409, "CHANGE_SET_NOT_PREPARED", "Change set is not prepared"
+                )
             if cs.payload_digest != expected_payload_digest:
-                raise IntakeError(409, "PAYLOAD_STALE", "Change set payload digest mismatch")
+                raise IntakeError(
+                    409, "PAYLOAD_STALE", "Change set payload digest mismatch"
+                )
             existing_app = (
                 self.db.query(OnboardingApplication)
                 .filter(OnboardingApplication.change_set_id == cs.id)
@@ -104,7 +108,9 @@ class ApplicationCoordinator:
             )
             if existing_app is not None:
                 raise IntakeError(
-                    409, "APPLICATION_EXISTS", "An application already exists for this change set"
+                    409,
+                    "APPLICATION_EXISTS",
+                    "An application already exists for this change set",
                 )
             application = OnboardingApplication(
                 session_id=session_id,
@@ -275,12 +281,16 @@ class ApplicationCoordinator:
 
         if kind == "ai_system":
             if verb == "CREATE":
-                row = create_ai_system(db, actor=actor, claims=action.get("claims") or {})
+                row = create_ai_system(
+                    db, actor=actor, claims=action.get("claims") or {}
+                )
                 return row.id
             if verb == "UPDATE":
                 rid = action.get("target_id")
                 if not rid:
-                    raise ApplyAdapterError("INVALID_ACTION", "UPDATE requires target_id")
+                    raise ApplyAdapterError(
+                        "INVALID_ACTION", "UPDATE requires target_id"
+                    )
                 row = update_ai_system_draft(
                     db,
                     actor=actor,
@@ -291,13 +301,19 @@ class ApplicationCoordinator:
 
         if kind == "agent":
             if verb != "CREATE":
-                raise ApplyAdapterError("UNSUPPORTED_VERB", "Agent supports CREATE only")
+                raise ApplyAdapterError(
+                    "UNSUPPORTED_VERB", "Agent supports CREATE only"
+                )
             deps = op.dependency_ordinals or []
             if not deps:
-                raise ApplyAdapterError("MISSING_PARENT", "Agent requires parent system")
+                raise ApplyAdapterError(
+                    "MISSING_PARENT", "Agent requires parent system"
+                )
             parent_id = bindings.get(deps[0])
             if parent_id is None:
-                raise ApplyAdapterError("MISSING_PARENT", "Parent system binding missing")
+                raise ApplyAdapterError(
+                    "MISSING_PARENT", "Parent system binding missing"
+                )
             row = create_agent(
                 db,
                 actor=actor,
@@ -327,7 +343,9 @@ class ApplicationCoordinator:
             if ai_system_id is None and deps:
                 ai_system_id = bindings.get(deps[0])
             if ai_system_id is None:
-                raise ApplyAdapterError("UNBOUND_SYSTEM", "Content rule requires ai_system")
+                raise ApplyAdapterError(
+                    "UNBOUND_SYSTEM", "Content rule requires ai_system"
+                )
             row = create_content_rule_disabled(
                 db, ai_system_id=ai_system_id, generated=generated
             )
@@ -347,7 +365,9 @@ class ApplicationCoordinator:
             if action.get("tool_ordinal") is not None:
                 tool_id = bindings.get(int(action["tool_ordinal"]))
             if not tool_id:
-                raise ApplyAdapterError("UNBOUND_TOOL", "Tool rule requires a registered tool")
+                raise ApplyAdapterError(
+                    "UNBOUND_TOOL", "Tool rule requires a registered tool"
+                )
             return create_tool_rule_disabled(
                 db,
                 ai_system_id=system_id,
@@ -378,7 +398,9 @@ class ApplicationCoordinator:
             bound = bindings.get(dep)
             if bound is not None and db.get(AISystem, bound) is not None:
                 return bound
-        raise ApplyAdapterError("UNBOUND_SYSTEM", "A rule or budget requires an AI system")
+        raise ApplyAdapterError(
+            "UNBOUND_SYSTEM", "A rule or budget requires an AI system"
+        )
 
     def cancel(
         self,
@@ -393,7 +415,9 @@ class ApplicationCoordinator:
         if app is None or app.session_id != session_id:
             raise IntakeError(404, "APPLICATION_NOT_FOUND", "Application not found")
         if app.status not in ("QUEUED", "RUNNING"):
-            raise IntakeError(409, "APPLICATION_NOT_ACTIVE", "Application is not active")
+            raise IntakeError(
+                409, "APPLICATION_NOT_ACTIVE", "Application is not active"
+            )
         attempt = (
             self.db.query(OnboardingApplicationAttempt)
             .filter(OnboardingApplicationAttempt.application_id == app.id)
@@ -439,12 +463,16 @@ class ApplicationCoordinator:
         if app is None or app.session_id != session_id:
             raise IntakeError(404, "APPLICATION_NOT_FOUND", "Application not found")
         if app.status != "FAILED":
-            raise IntakeError(409, "APPLICATION_NOT_FAILED", "Only failed applications may retry")
+            raise IntakeError(
+                409, "APPLICATION_NOT_FAILED", "Only failed applications may retry"
+            )
         if self.svc._active_run(session_id) is not None:
             raise IntakeError(409, "RUN_ACTIVE", "A session run is already active")
         cs = self.db.get(OnboardingChangeSet, app.change_set_id)
         if cs is None or cs.status not in ("PREPARED", "APPLYING"):
-            raise IntakeError(409, "CHANGE_SET_NOT_RETRYABLE", "Change set not retryable")
+            raise IntakeError(
+                409, "CHANGE_SET_NOT_RETRYABLE", "Change set not retryable"
+            )
         attempt_no = (
             self.db.query(func.max(OnboardingApplicationAttempt.attempt_number))
             .filter(OnboardingApplicationAttempt.application_id == app.id)

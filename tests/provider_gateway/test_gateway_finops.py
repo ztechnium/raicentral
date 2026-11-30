@@ -13,7 +13,9 @@ from rai_gateway.runtime_enforcement.gateway_action import GatewayDecision
 
 def test_usage_for_settlement_marks_provider_response() -> None:
     payload = usage_for_settlement(
-        UsageInfo(total_tokens=10, input_tokens=4, output_tokens=6, provider_reported=True)
+        UsageInfo(
+            total_tokens=10, input_tokens=4, output_tokens=6, provider_reported=True
+        )
     )
     assert payload is not None
     assert payload["source"] == "PROVIDER_RESPONSE"
@@ -29,7 +31,9 @@ def test_attach_finops_includes_reservation_from_policy_decision() -> None:
             effect="ALLOW",
             reason_code=None,
             human_explanation="ok",
-            policy_decision={"finops_reservation_id": "00000000-0000-0000-0000-0000000000f1"},
+            policy_decision={
+                "finops_reservation_id": "00000000-0000-0000-0000-0000000000f1"
+            },
         ),
     )
     meta = attach_finops_metadata(

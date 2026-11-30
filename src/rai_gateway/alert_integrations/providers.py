@@ -78,7 +78,9 @@ def build_links(payload: dict[str, Any]) -> list[tuple[str, str]]:
             query["ai_system_id"] = payload["ai_system_id"]
         links.append(("Finding", f"{base}/risk/findings?{urlencode(query)}"))
     if payload.get("trajectory_id"):
-        links.append(("Trajectory", f"{base}/runtime/trajectories/{payload['trajectory_id']}"))
+        links.append(
+            ("Trajectory", f"{base}/runtime/trajectories/{payload['trajectory_id']}")
+        )
     return links
 
 
@@ -122,9 +124,13 @@ def build_delivery(
         ).encode()
         return url, headers, body
 
-    webhook_url = (config.get("webhook_url") or config.get("incoming_webhook_url") or "").strip()
+    webhook_url = (
+        config.get("webhook_url") or config.get("incoming_webhook_url") or ""
+    ).strip()
     if not webhook_url:
-        raise ValueError(f"{provider_label(provider)} webhook URL is required in config")
+        raise ValueError(
+            f"{provider_label(provider)} webhook URL is required in config"
+        )
 
     if provider == "slack":
         blocks: list[dict[str, Any]] = [
@@ -133,15 +139,22 @@ def build_delivery(
         links = build_links(payload)
         if links:
             link_text = "  |  ".join(f"<{url}|{label}>" for label, url in links)
-            blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": link_text}})
+            blocks.append(
+                {"type": "section", "text": {"type": "mrkdwn", "text": link_text}}
+            )
         blocks.append(
-            {"type": "section", "text": {"type": "mrkdwn", "text": f"```{detail[:2800]}```"}}
+            {
+                "type": "section",
+                "text": {"type": "mrkdwn", "text": f"```{detail[:2800]}```"},
+            }
         )
         body = json.dumps({"text": summary, "blocks": blocks}).encode()
         return webhook_url, headers, body
 
     if provider == "discord":
-        body = json.dumps({"content": summary[:1900], "embeds": [{"description": detail[:4000]}]}).encode()
+        body = json.dumps(
+            {"content": summary[:1900], "embeds": [{"description": detail[:4000]}]}
+        ).encode()
         return webhook_url, headers, body
 
     if provider == "microsoft_teams":
@@ -163,7 +176,9 @@ def build_delivery(
         if not token or not chat_id:
             raise ValueError("Telegram requires bot_token and chat_id in config")
         url = f"https://api.telegram.org/bot{token}/sendMessage"
-        body = json.dumps({"chat_id": chat_id, "text": f"{summary}\n{detail[:3500]}"}).encode()
+        body = json.dumps(
+            {"chat_id": chat_id, "text": f"{summary}\n{detail[:3500]}"}
+        ).encode()
         return url, headers, body
 
     # Jira automation, Trello, ClickUp incoming webhooks — generic JSON card.

@@ -364,7 +364,9 @@ class VertexContentEvaluator:
                 try:
                     info = json.loads(config.service_account_json)
                 except ValueError as exc:
-                    raise GcpTokenError("Evaluator service account JSON is invalid") from exc
+                    raise GcpTokenError(
+                        "Evaluator service account JSON is invalid"
+                    ) from exc
                 token = gcp_token_provider.get_token_for_info(info)
             else:
                 token = gcp_token_provider.get_token()
@@ -382,9 +384,7 @@ class VertexContentEvaluator:
         model = config.model or "gemini-2.5-flash"
         if use_api_key:
             # Vertex AI express mode: a Google Cloud API key, no project or service account.
-            url = (
-                f"https://{host}/v1/publishers/google/models/{model}:generateContent"
-            )
+            url = f"https://{host}/v1/publishers/google/models/{model}:generateContent"
         else:
             url = (
                 f"https://{host}/v1/projects/{project}/locations/{location}"
@@ -634,7 +634,9 @@ class AnthropicContentEvaluator:
                 "truncated": EvaluatorFailureType.EVALUATOR_INVALID_RESPONSE,
             }.get(exc.kind, EvaluatorFailureType.EVALUATOR_UNAVAILABLE)
             raise ContentEvaluatorError(failure.value, exc.message) from exc
-        return parse_structured_evaluator_output(result.text, expected_rule_ids=expected)
+        return parse_structured_evaluator_output(
+            result.text, expected_rule_ids=expected
+        )
 
 
 _PROVIDERS: dict[str, ContentEvaluatorProvider] = {

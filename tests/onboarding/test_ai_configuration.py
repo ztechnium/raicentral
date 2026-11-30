@@ -858,18 +858,28 @@ def test_env_configuration_applies_itself_and_blocks_ui_changes(
     def handler(request: httpx.Request) -> httpx.Response:
         seen.append(request)
         nonce = json.loads(
-            json.loads(request.content)["contents"][0]["parts"][0]["text"].split(": ", 1)[1]
+            json.loads(request.content)["contents"][0]["parts"][0]["text"].split(
+                ": ", 1
+            )[1]
         )["nonce"]
         text = json.dumps({"ok": True, "nonce": nonce})
         return httpx.Response(
             200,
             json={
-                "candidates": [{"content": {"parts": [{"text": text}]}, "finishReason": "STOP"}],
-                "usageMetadata": {"promptTokenCount": 5, "candidatesTokenCount": 4, "totalTokenCount": 9},
+                "candidates": [
+                    {"content": {"parts": [{"text": text}]}, "finishReason": "STOP"}
+                ],
+                "usageMetadata": {
+                    "promptTokenCount": 5,
+                    "candidatesTokenCount": 4,
+                    "totalTokenCount": 9,
+                },
             },
         )
 
-    monkeypatch.setattr(ai_adapter, "build_transport", lambda: httpx.MockTransport(handler))
+    monkeypatch.setattr(
+        ai_adapter, "build_transport", lambda: httpx.MockTransport(handler)
+    )
 
     # Nothing to choose or save: the environment is applied on first read.
     state = status(api)
@@ -880,7 +890,9 @@ def test_env_configuration_applies_itself_and_blocks_ui_changes(
     assert "AIza-test-key" not in json.dumps(state)
 
     # The UI cannot override it.
-    refused = put(api, target_key="rai-ai", model="gemini-x", structured_mode="JSON_OBJECT")
+    refused = put(
+        api, target_key="rai-ai", model="gemini-x", structured_mode="JSON_OBJECT"
+    )
     assert refused.status_code == 409
     assert refused.json()["error"]["code"] == "AI_MANAGED_BY_ENVIRONMENT"
 

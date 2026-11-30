@@ -20,7 +20,9 @@ def _terraform_resource_names(*paths: Path) -> list[str]:
     names: list[str] = []
     for path in paths:
         text = path.read_text(encoding="utf-8")
-        names.extend(f'{m.group("type")}.{m.group("name")}' for m in pattern.finditer(text))
+        names.extend(
+            f"{m.group('type')}.{m.group('name')}" for m in pattern.finditer(text)
+        )
     return names
 
 

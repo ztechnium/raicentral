@@ -878,7 +878,13 @@ export interface ChangeSetSummary {
   governance_proposal_set_id?: string | null;
   operations: ChangeOperationSummary[];
   /** Accepted proposals that will NOT be applied, each with the reason. */
-  skipped?: { proposal_id: string; family: string | null; title: string; code: string; reason: string }[];
+  skipped?: {
+    proposal_id: string;
+    family: string | null;
+    title: string;
+    code: string;
+    reason: string;
+  }[];
 }
 
 export interface ApplicationSummary {
@@ -889,9 +895,7 @@ export interface ApplicationSummary {
 }
 
 export function listChangeSets(sessionId: string) {
-  return request<{ items: ChangeSetSummary[]; total: number }>(
-    `/${sessionId}/change-sets`,
-  );
+  return request<{ items: ChangeSetSummary[]; total: number }>(`/${sessionId}/change-sets`);
 }
 
 export function getChangeSet(sessionId: string, changeSetId: string) {

@@ -30,9 +30,7 @@ export function InventoryPanel({
   const [proposals, setProposals] = useState<ProposalSummary[]>([]);
   const extraction = session.extraction;
   const ready =
-    extraction?.state === "EXTRACTED" &&
-    extraction.coverage_acceptable &&
-    extraction.run_id;
+    extraction?.state === "EXTRACTED" && extraction.coverage_acceptable && extraction.run_id;
 
   const loadProposals = useCallback(async () => {
     const sets = await listProposalSets(session.id);

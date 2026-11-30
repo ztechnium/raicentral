@@ -7,9 +7,12 @@ from typing import Any
 
 from rai_gateway.models.onboarding import (
     OnboardingGovernanceClarificationAnswer,
-    OnboardingSession,
 )
-from rai_gateway.onboarding.service import IntakeError, IntakeService, canonical_digest_obj
+from rai_gateway.onboarding.service import (
+    IntakeError,
+    IntakeService,
+    canonical_digest_obj,
+)
 
 
 class GovernanceClarificationService:

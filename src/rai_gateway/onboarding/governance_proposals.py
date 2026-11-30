@@ -7,9 +7,7 @@ from typing import Any
 
 from rai_gateway.onboarding.governance_compiler import compile_clause
 
-CLAUSE_LINE = re.compile(
-    r"^(?P<prefix>clause|policy):\s*(?P<body>.+)$", re.IGNORECASE
-)
+CLAUSE_LINE = re.compile(r"^(?P<prefix>clause|policy):\s*(?P<body>.+)$", re.IGNORECASE)
 MODALITY_LINE = re.compile(r"\b(MUST|MUST_NOT|SHOULD|MAY)\b")
 
 

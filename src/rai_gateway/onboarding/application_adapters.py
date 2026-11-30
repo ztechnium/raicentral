@@ -158,7 +158,11 @@ _SCOPE = "ORGANIZATION"
 
 def create_resource(db: Session, *, kind: str, claims: dict[str, Any]) -> uuid.UUID:
     """Register a model, tool, MCP server, external service or data source."""
-    note = {"onboarding": {k: claims[k] for k in ("status", "business_unit") if claims.get(k)}}
+    note = {
+        "onboarding": {
+            k: claims[k] for k in ("status", "business_unit") if claims.get(k)
+        }
+    }
     if kind == "model":
         provider = claims.get("provider") or "unknown"
         name = claims.get("model_name")
@@ -188,7 +192,11 @@ def create_resource(db: Session, *, kind: str, claims: dict[str, Any]) -> uuid.U
         if not isinstance(key, str) or not key.strip():
             raise ApplyAdapterError("INVALID_CLAIMS", f"{field} is required")
         model = RESOURCE_MODELS[kind]
-        if db.query(model).filter(model.scope == _SCOPE, getattr(model, field) == key).first():
+        if (
+            db.query(model)
+            .filter(model.scope == _SCOPE, getattr(model, field) == key)
+            .first()
+        ):
             raise ApplyAdapterError("DUPLICATE_KEY", f"{field} '{key}' already exists")
         values: dict[str, Any] = {
             "scope": _SCOPE,
@@ -221,7 +229,9 @@ def create_tool_rule_disabled(
         raise ApplyAdapterError("NOT_FOUND", "Tool not found")
     effect = generated.get("effect")
     if effect not in _TOOL_RULE_EFFECTS:
-        raise ApplyAdapterError("INVALID_ACTION", "Tool rule needs a DENY or REQUIRE_APPROVAL effect")
+        raise ApplyAdapterError(
+            "INVALID_ACTION", "Tool rule needs a DENY or REQUIRE_APPROVAL effect"
+        )
     collection = _collection_for_system(db, ai_system_id)
     text = generated.get("text") or ""
     rule = ToolRule(
@@ -261,7 +271,9 @@ def create_budget_disabled(
         or not isinstance(seconds, int)
         or seconds <= 0
     ):
-        raise ApplyAdapterError("INVALID_ACTION", "Budget needs a metric, a limit and a fixed window")
+        raise ApplyAdapterError(
+            "INVALID_ACTION", "Budget needs a metric, a limit and a fixed window"
+        )
     budget = RuntimeBudget(
         ai_system_id=ai_system_id,
         name=str(generated.get("title") or "Onboarding budget")[:255],
@@ -279,7 +291,9 @@ def create_budget_disabled(
     return budget
 
 
-_BUDGET_METRICS = frozenset({"ACTION_COUNT", "TOOL_COUNT", "AMOUNT", "TOKEN_USAGE", "COST"})
+_BUDGET_METRICS = frozenset(
+    {"ACTION_COUNT", "TOOL_COUNT", "AMOUNT", "TOKEN_USAGE", "COST"}
+)
 
 
 def create_policy_source_structured(

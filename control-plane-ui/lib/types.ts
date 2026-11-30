@@ -3016,13 +3016,7 @@ export interface ReportFilters {
 
 /** Cost states the backend can report. NO_DATA means no spans matched; it is not zero. */
 export type FinOpsCostState =
-  | "BILLED"
-  | "METERED"
-  | "ACTUAL"
-  | "ESTIMATED"
-  | "MIXED"
-  | "UNAVAILABLE"
-  | "NO_DATA";
+  "BILLED" | "METERED" | "ACTUAL" | "ESTIMATED" | "MIXED" | "UNAVAILABLE" | "NO_DATA";
 
 export interface FinOpsSpanCounts {
   total: number;

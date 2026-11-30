@@ -35,7 +35,10 @@ def openai_stack(db_session, test_organization) -> dict:
     for status in (AISystemStatus.UNDER_REVIEW, AISystemStatus.APPROVED):
         registry.transition_ai_system(system.id, status.value, updated_by="tester")
     agent = registry.create_agent(
-        system.id, agent_key=f"oai-agent-{suffix}", name="OpenAI Agent", created_by="tester"
+        system.id,
+        agent_key=f"oai-agent-{suffix}",
+        name="OpenAI Agent",
+        created_by="tester",
     )
     for status in (AgentStatus.UNDER_REVIEW, AgentStatus.APPROVED):
         registry.transition_agent(agent.id, status.value, updated_by="tester")
@@ -115,7 +118,9 @@ async def test_chat_completions_forwarded_openai_upstream(
     body = {
         "model": openai_stack["model_name"],
         "messages": [{"role": "user", "content": "hello"}],
-        "tools": [{"type": "function", "function": {"name": "lookup", "parameters": {}}}],
+        "tools": [
+            {"type": "function", "function": {"name": "lookup", "parameters": {}}}
+        ],
     }
     req = _req(openai_stack, body=body)
     response = await proxy.handle(req, db=db_session)
@@ -134,7 +139,10 @@ async def test_embeddings_operation_and_usage(
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(
             200,
-            json={"data": [{"embedding": [0.1]}], "usage": {"prompt_tokens": 3, "total_tokens": 3}},
+            json={
+                "data": [{"embedding": [0.1]}],
+                "usage": {"prompt_tokens": 3, "total_tokens": 3},
+            },
         )
 
     proxy, upstream = make_openai_proxy(handler)
@@ -170,7 +178,8 @@ async def test_openai_streaming_sse(
 
     proxy, _ = make_openai_proxy(handler)
     req = _req(
-        openai_stack, body={"model": openai_stack["model_name"], "stream": True, "messages": []}
+        openai_stack,
+        body={"model": openai_stack["model_name"], "stream": True, "messages": []},
     )
     response = await proxy.handle(req, db=db_session)
     chunks = [c async for c in response.stream]

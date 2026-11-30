@@ -1,12 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { shorten } from "@/components/finops/spend-charts";
 import { spendKpi } from "@/lib/dashboard/overview";
-import {
-  DIMENSIONS,
-  dimensionById,
-  parsePage,
-  parseSort,
-} from "@/lib/finops-dimensions";
+import { DIMENSIONS, dimensionById, parsePage, parseSort } from "@/lib/finops-dimensions";
 import {
   filtersToQuery,
   filtersToSearch,
@@ -129,14 +124,24 @@ describe("URL filter state", () => {
 
   it("round-trips supported filters", () => {
     const id = "3f2a1b4c-0000-4000-8000-000000000001";
-    const { filters } = parse(`period=7d&ai_system_id=${id}&model=gpt-4o&cost_state=billed&currency=eur`);
-    expect(filters).toMatchObject({ period: "7d", ai_system_id: id, model: "gpt-4o", cost_state: "BILLED", currency: "EUR" });
+    const { filters } = parse(
+      `period=7d&ai_system_id=${id}&model=gpt-4o&cost_state=billed&currency=eur`,
+    );
+    expect(filters).toMatchObject({
+      period: "7d",
+      ai_system_id: id,
+      model: "gpt-4o",
+      cost_state: "BILLED",
+      currency: "EUR",
+    });
     const again = parseFilters(filtersToSearch(filters)).filters;
     expect(again).toEqual(filters);
   });
 
   it("reports invalid values instead of silently applying or dropping them", () => {
-    const { filters, errors } = parse("ai_system_id=not-a-uuid&cost_state=BOGUS&period=forever&currency=us");
+    const { filters, errors } = parse(
+      "ai_system_id=not-a-uuid&cost_state=BOGUS&period=forever&currency=us",
+    );
     expect(filters.ai_system_id).toBeUndefined();
     expect(filters.cost_state).toBeUndefined();
     expect(filters.currency).toBeUndefined();
@@ -173,7 +178,10 @@ describe("URL filter state", () => {
   });
 
   it("sends only supported filters to the API", () => {
-    const query = filtersToQuery(parse("model=gpt-4o&provider=openai").filters, new Date("2026-11-18T00:00:00Z"));
+    const query = filtersToQuery(
+      parse("model=gpt-4o&provider=openai").filters,
+      new Date("2026-11-18T00:00:00Z"),
+    );
     expect(Object.keys(query).sort()).toEqual(["model", "period_end", "period_start", "provider"]);
   });
 });
@@ -195,9 +203,11 @@ describe("dimensions contract", () => {
   });
 
   it("only offers search where the server supports it", () => {
-    expect(DIMENSIONS.filter((d) => d.searchable).map((d) => d.id).sort()).toEqual(
-      ["environment", "model", "provider", "tool"],
-    );
+    expect(
+      DIMENSIONS.filter((d) => d.searchable)
+        .map((d) => d.id)
+        .sort(),
+    ).toEqual(["environment", "model", "provider", "tool"]);
   });
 
   it("falls back safely on bad URL values", () => {
@@ -217,7 +227,14 @@ describe("needs attention", () => {
       dashboard(),
       {
         as_of: "2026-11-18T00:00:00Z",
-        summary: { total: 2, exceeded: 1, warning: 1, healthy: 0, unavailable: 0, no_active_window: 0 },
+        summary: {
+          total: 2,
+          exceeded: 1,
+          warning: 1,
+          healthy: 0,
+          unavailable: 0,
+          no_active_window: 0,
+        },
         items: [
           budget({ budget_id: "warn", name: "Warn", status: "WARNING" }),
           budget({ budget_id: "bad", name: "Bad", status: "EXCEEDED" }),
@@ -281,9 +298,20 @@ describe("budget presentation", () => {
   it("separates configured from enforced", () => {
     expect(enforcementKind(budget())).toBe("enforced");
     expect(
-      enforcementKind(budget({ evidence: { lookback_days: 30, checks: 0, last_check_at: null, blocking_interventions: 0 } })),
+      enforcementKind(
+        budget({
+          evidence: {
+            lookback_days: 30,
+            checks: 0,
+            last_check_at: null,
+            blocking_interventions: 0,
+          },
+        }),
+      ),
     ).toBe("unproven");
-    expect(enforcementKind(budget({ blocking: false, effect_on_exceed: "MONITOR" }))).toBe("monitor");
+    expect(enforcementKind(budget({ blocking: false, effect_on_exceed: "MONITOR" }))).toBe(
+      "monitor",
+    );
   });
 
   it("states units instead of assuming a currency", () => {

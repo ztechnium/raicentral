@@ -728,9 +728,7 @@ class OnboardingGovernanceProposalSet(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (
-        CheckConstraint(
-            "edit_version >= 1", name="ck_onb_governance_set_edit_version"
-        ),
+        CheckConstraint("edit_version >= 1", name="ck_onb_governance_set_edit_version"),
         ForeignKeyConstraint(
             ["current_reconciliation_id"],
             ["onboarding_governance_reconciliation_snapshots.id"],
@@ -798,7 +796,9 @@ class OnboardingGovernanceReconciliationSnapshot(Base):
 
     __table_args__ = (
         UniqueConstraint(
-            "set_id", "edit_version", name="uq_onb_governance_reconciliation_set_version"
+            "set_id",
+            "edit_version",
+            name="uq_onb_governance_reconciliation_set_version",
         ),
         CheckConstraint(
             "edit_version >= 1", name="ck_onb_governance_reconciliation_edit_version"
@@ -961,9 +961,7 @@ class OnboardingReviewDecision(Base):
         UniqueConstraint(
             "change_set_id", "operation_id", name="uq_onb_review_decision_op"
         ),
-        CheckConstraint(
-            "decision IN ('ACCEPT','SKIP')", name="ck_onb_review_decision"
-        ),
+        CheckConstraint("decision IN ('ACCEPT','SKIP')", name="ck_onb_review_decision"),
     )
 
 
@@ -1153,7 +1151,9 @@ class OnboardingActivationReceipt(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (
-        UniqueConstraint("scope", "key_digest", name="uq_onb_activation_receipt_scope_key"),
+        UniqueConstraint(
+            "scope", "key_digest", name="uq_onb_activation_receipt_scope_key"
+        ),
     )
 
 
@@ -1379,7 +1379,9 @@ class OnboardingAssertionMatch(Base):
     evidence = Column(JSON, nullable=False, default=dict)
 
     __table_args__ = (
-        UniqueConstraint("delta_plan_id", "ordinal", name="uq_onb_assertion_match_ordinal"),
+        UniqueConstraint(
+            "delta_plan_id", "ordinal", name="uq_onb_assertion_match_ordinal"
+        ),
         CheckConstraint("ordinal >= 0", name="ck_onb_assertion_match_ordinal"),
     )
 
@@ -1405,7 +1407,9 @@ class OnboardingChangeFinding(Base):
     provenance = Column(JSON, nullable=False, default=dict)
 
     __table_args__ = (
-        UniqueConstraint("delta_plan_id", "ordinal", name="uq_onb_change_finding_ordinal"),
+        UniqueConstraint(
+            "delta_plan_id", "ordinal", name="uq_onb_change_finding_ordinal"
+        ),
         CheckConstraint("ordinal >= 0", name="ck_onb_change_finding_ordinal"),
     )
 
@@ -1430,9 +1434,7 @@ class OnboardingImpactEdge(Base):
     reason = Column(Text, nullable=False)
 
     __table_args__ = (
-        UniqueConstraint(
-            "delta_plan_id", "ordinal", name="uq_onb_impact_edge_ordinal"
-        ),
+        UniqueConstraint("delta_plan_id", "ordinal", name="uq_onb_impact_edge_ordinal"),
         CheckConstraint("ordinal >= 0", name="ck_onb_impact_edge_ordinal"),
     )
 
@@ -1493,7 +1495,9 @@ class OnboardingUpdateReconciliation(Base):
         UniqueConstraint(
             "delta_plan_id", "edit_version", name="uq_onb_update_reconciliation_version"
         ),
-        CheckConstraint("edit_version >= 1", name="ck_onb_update_reconciliation_version"),
+        CheckConstraint(
+            "edit_version >= 1", name="ck_onb_update_reconciliation_version"
+        ),
     )
 
 

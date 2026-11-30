@@ -398,7 +398,9 @@ export default function RiskFindingsPage() {
         ) : error ? (
           <p className="text-sm text-red-600">{error}</p>
         ) : items.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{activeCount > 0 ? "No findings match the selected filters." : "No risk findings yet."}</p>
+          <p className="text-sm text-muted-foreground">
+            {activeCount > 0 ? "No findings match the selected filters." : "No risk findings yet."}
+          </p>
         ) : (
           <Table
             columns={[

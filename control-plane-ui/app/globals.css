@@ -57,7 +57,9 @@
   font-size: 14px;
   line-height: 1.4286;
   letter-spacing: 0.01em;
-  font-feature-settings: "kern" 1, "liga" 1;
+  font-feature-settings:
+    "kern" 1,
+    "liga" 1;
   background-color: var(--base-100);
   background-image:
     radial-gradient(circle at 8% 0%, rgba(0, 132, 103, 0.05), transparent 42%),

@@ -26,9 +26,7 @@ export function WidgetBody<T>({
     );
   }
   if (state.status === "forbidden") {
-    return (
-      <p className="text-sm text-ink-500">Your role does not have access to {label}.</p>
-    );
+    return <p className="text-sm text-ink-500">Your role does not have access to {label}.</p>;
   }
   if (state.status === "error") {
     return (

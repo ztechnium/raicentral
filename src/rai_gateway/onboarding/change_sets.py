@@ -14,11 +14,6 @@ from rai_gateway.models.onboarding import (
     OnboardingProposalSet,
     OnboardingReviewDecision,
 )
-from rai_gateway.onboarding.application_schemas import (
-    APPLY_LIMITS,
-    CONTRACT_VERSION,
-    SUPPORTED_TARGET_KINDS,
-)
 from rai_gateway.models.policy_engine import ContentRule, PolicyCollection, ToolRule
 from rai_gateway.models.registry import (
     Agent,
@@ -30,6 +25,11 @@ from rai_gateway.models.registry import (
     ToolResource,
 )
 from rai_gateway.models.risk_intelligence import RuntimeBudget
+from rai_gateway.onboarding.application_schemas import (
+    APPLY_LIMITS,
+    CONTRACT_VERSION,
+    SUPPORTED_TARGET_KINDS,
+)
 from rai_gateway.onboarding.governance_proposal_service import GovernanceProposalService
 from rai_gateway.onboarding.proposal_service import ProposalService
 from rai_gateway.onboarding.service import (
@@ -57,7 +57,9 @@ _GOVERNANCE_TARGET_MAP = {
     "runtime_budget": "runtime_budget",
 }
 
-_BUDGET_METRICS = frozenset({"ACTION_COUNT", "TOOL_COUNT", "AMOUNT", "TOKEN_USAGE", "COST"})
+_BUDGET_METRICS = frozenset(
+    {"ACTION_COUNT", "TOOL_COUNT", "AMOUNT", "TOKEN_USAGE", "COST"}
+)
 _RULE_EFFECTS = frozenset({"DENY", "REQUIRE_APPROVAL"})
 _REASONS = {
     "UNBOUND_SYSTEM": "Not tied to an AI system; name the system in the source and analyze again.",
@@ -200,7 +202,9 @@ class ChangeSetService:
         if inv_set_id:
             ps = ProposalService(self.svc, inv_set_id)
             recon = ps._current_reconciliation()  # noqa: SLF001 — shared compile path
-            matches = {m.get("proposal_id"): m for m in (recon.matches if recon else [])}
+            matches = {
+                m.get("proposal_id"): m for m in (recon.matches if recon else [])
+            }
             for proposal in ps.effective_proposals():
                 pid = proposal["id"]
                 choice = inv_sel.get(pid, "ACCEPT")
@@ -243,7 +247,8 @@ class ChangeSetService:
             gps = GovernanceProposalService(self.svc, gov_set_id)
             recon_row = gps._current_reconciliation()  # noqa: SLF001
             matches = {
-                m.get("proposal_id"): m for m in (recon_row.matches if recon_row else [])
+                m.get("proposal_id"): m
+                for m in (recon_row.matches if recon_row else [])
             }
             for proposal in gps.effective_proposals():
                 pid = proposal["id"]
@@ -257,10 +262,11 @@ class ChangeSetService:
                 if target_kind not in SUPPORTED_TARGET_KINDS:
                     self._skip(pid, family, title, "RECORDED_ONLY")
                     continue
-                if (
-                    family in ("content_rule", "tool_rule", "runtime_budget")
-                    and not generated.get("system_key")
-                ):
+                if family in (
+                    "content_rule",
+                    "tool_rule",
+                    "runtime_budget",
+                ) and not generated.get("system_key"):
                     self._skip(pid, family, title, "UNBOUND_SYSTEM")
                     continue
                 extra: dict[str, Any] = {}
@@ -318,10 +324,14 @@ class ChangeSetService:
                     }
                 )
         if not ops:
-            raise IntakeError(422, "NO_OPERATIONS", "Selection produced no apply operations")
+            raise IntakeError(
+                422, "NO_OPERATIONS", "Selection produced no apply operations"
+            )
         return ops
 
-    def _live_inventory_existing(self, entity: str, claims: dict[str, Any]) -> str | None:
+    def _live_inventory_existing(
+        self, entity: str, claims: dict[str, Any]
+    ) -> str | None:
         """The record that already holds this key *now*.
 
         Reconciliation was computed when the sources were analyzed. A record created since
@@ -329,9 +339,17 @@ class ChangeSetService:
         """
         db = self.db
         if entity == "ai_system" and claims.get("system_key"):
-            row = db.query(AISystem.id).filter(AISystem.system_key == claims["system_key"]).first()
+            row = (
+                db.query(AISystem.id)
+                .filter(AISystem.system_key == claims["system_key"])
+                .first()
+            )
         elif entity == "agent" and claims.get("agent_key"):
-            row = db.query(Agent.id).filter(Agent.agent_key == claims["agent_key"]).first()
+            row = (
+                db.query(Agent.id)
+                .filter(Agent.agent_key == claims["agent_key"])
+                .first()
+            )
         elif entity == "model" and claims.get("model_name"):
             row = (
                 db.query(ModelResource.id)
@@ -354,7 +372,10 @@ class ChangeSetService:
                 return None
             row = (
                 db.query(model.id)
-                .filter(model.scope.in_(("ORGANIZATION", "PLATFORM")), getattr(model, field) == key)
+                .filter(
+                    model.scope.in_(("ORGANIZATION", "PLATFORM")),
+                    getattr(model, field) == key,
+                )
                 .order_by(model.scope.desc())  # ORGANIZATION before PLATFORM
                 .first()
             )
@@ -366,30 +387,44 @@ class ChangeSetService:
         """An identical rule or budget on the same system, if one already exists."""
         sys_key = generated.get("system_key")
         title = str(generated.get("title") or "")[:255]
-        if family not in ("content_rule", "tool_rule", "runtime_budget") or not (sys_key and title):
+        if family not in ("content_rule", "tool_rule", "runtime_budget") or not (
+            sys_key and title
+        ):
             return None
-        system = self.db.query(AISystem.id).filter(AISystem.system_key == sys_key).first()
+        system = (
+            self.db.query(AISystem.id).filter(AISystem.system_key == sys_key).first()
+        )
         if system is None:
             return None
         if family == "runtime_budget":
             row = (
                 self.db.query(RuntimeBudget.id)
-                .filter(RuntimeBudget.ai_system_id == system[0], RuntimeBudget.name == title)
+                .filter(
+                    RuntimeBudget.ai_system_id == system[0], RuntimeBudget.name == title
+                )
                 .first()
             )
         else:
             model = ContentRule if family == "content_rule" else ToolRule
             query = (
                 self.db.query(model.id)
-                .join(PolicyCollection, PolicyCollection.id == model.policy_collection_id)
-                .filter(PolicyCollection.ai_system_id == system[0], model.title == title)
+                .join(
+                    PolicyCollection, PolicyCollection.id == model.policy_collection_id
+                )
+                .filter(
+                    PolicyCollection.ai_system_id == system[0], model.title == title
+                )
             )
             if family == "tool_rule" and extra.get("tool_id"):
-                query = query.filter(ToolRule.tool_id == uuid.UUID(str(extra["tool_id"])))
+                query = query.filter(
+                    ToolRule.tool_id == uuid.UUID(str(extra["tool_id"]))
+                )
             row = query.first()
         return str(row[0]) if row else None
 
-    def _skip(self, proposal_id: str, family: str | None, title: Any, code: str) -> None:
+    def _skip(
+        self, proposal_id: str, family: str | None, title: Any, code: str
+    ) -> None:
         self._skipped.append(
             {
                 "proposal_id": proposal_id,
@@ -415,7 +450,10 @@ class ChangeSetService:
             claims = action.get("claims") or {}
             if wanted <= _tokens(claims.get("tool_key")) | _tokens(claims.get("name")):
                 if op["verb"] == "REUSE" and action.get("target_id"):
-                    found[str(action["target_id"])] = ("registry", str(action["target_id"]))
+                    found[str(action["target_id"])] = (
+                        "registry",
+                        str(action["target_id"]),
+                    )
                 else:
                     found[f"op:{ordinal}"] = ("op", ordinal)
         for tool_id, key, name in self.db.query(
@@ -435,7 +473,10 @@ class ChangeSetService:
     ) -> tuple[str, dict[str, Any]]:
         generated = proposal.get("generated") or {}
         claims = (generated.get("claims") or {}).copy()
-        action: dict[str, Any] = {"claims": claims, "entity_type": proposal["entity_type"]}
+        action: dict[str, Any] = {
+            "claims": claims,
+            "entity_type": proposal["entity_type"],
+        }
         state = match.get("suggested_action") or match.get("match_state")
         candidates = match.get("candidates") or []
         if state in ("REUSE", "Existing", "Matched") and candidates:
@@ -508,9 +549,7 @@ class ChangeSetService:
         )
         return self._serialize_change_set(cs, ops)
 
-    def list_change_sets(
-        self, session_id: uuid.UUID, access: Access
-    ) -> dict[str, Any]:
+    def list_change_sets(self, session_id: uuid.UUID, access: Access) -> dict[str, Any]:
         if not access.can_read:
             raise IntakeError(403, "NOT_ALLOWED", "Missing read permission")
         rows = (
@@ -528,7 +567,9 @@ class ChangeSetService:
                     "payload_digest": r.payload_digest,
                     "contract_version": r.contract_version,
                     "created_at": r.created_at.isoformat() if r.created_at else None,
-                    "discarded_at": r.discarded_at.isoformat() if r.discarded_at else None,
+                    "discarded_at": r.discarded_at.isoformat()
+                    if r.discarded_at
+                    else None,
                 }
                 for r in rows
             ]
@@ -547,7 +588,9 @@ class ChangeSetService:
         if cs is None or cs.session_id != session_id:
             raise IntakeError(404, "CHANGE_SET_NOT_FOUND", "Change set not found")
         if cs.status != "PREPARED":
-            raise IntakeError(409, "CHANGE_SET_NOT_PREPARED", "Only prepared sets may be discarded")
+            raise IntakeError(
+                409, "CHANGE_SET_NOT_PREPARED", "Only prepared sets may be discarded"
+            )
         cs.status = "DISCARDED"
         cs.discarded_at = utcnow()
         self.db.commit()
@@ -566,7 +609,9 @@ class ChangeSetService:
         if cs is None or cs.session_id != session_id:
             raise IntakeError(404, "CHANGE_SET_NOT_FOUND", "Change set not found")
         if cs.status != "PREPARED":
-            raise IntakeError(409, "CHANGE_SET_NOT_PREPARED", "Change set is not prepared")
+            raise IntakeError(
+                409, "CHANGE_SET_NOT_PREPARED", "Change set is not prepared"
+            )
         for entry in decisions:
             op_id = uuid.UUID(str(entry["operation_id"]))
             op = self.db.get(OnboardingChangeOperation, op_id)
@@ -607,10 +652,14 @@ class ChangeSetService:
             "payload_digest": cs.payload_digest,
             "review_digest": cs.review_digest,
             "inventory_proposal_set_id": (
-                str(cs.inventory_proposal_set_id) if cs.inventory_proposal_set_id else None
+                str(cs.inventory_proposal_set_id)
+                if cs.inventory_proposal_set_id
+                else None
             ),
             "governance_proposal_set_id": (
-                str(cs.governance_proposal_set_id) if cs.governance_proposal_set_id else None
+                str(cs.governance_proposal_set_id)
+                if cs.governance_proposal_set_id
+                else None
             ),
             "skipped": (cs.payload or {}).get("skipped", []),
             "operations": [

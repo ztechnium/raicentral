@@ -1,9 +1,6 @@
 "use client";
 
-import {
-  PersonSelect,
-  useOrganizationDirectory,
-} from "@/components/organization/directory-fields";
+import { PersonSelect, useOrganizationDirectory } from "@/components/organization/directory-fields";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Plus } from "lucide-react";
@@ -378,7 +375,8 @@ export default function PolicyLibraryPage() {
                 </span>,
                 item.source_type,
                 item.authority
-                  ? (directory.people.find((p) => p.userId === item.authority)?.label ?? item.authority)
+                  ? (directory.people.find((p) => p.userId === item.authority)?.label ??
+                    item.authority)
                   : "—",
                 item.jurisdiction ?? "—",
                 item.version ?? "—",

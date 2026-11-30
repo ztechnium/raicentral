@@ -9,7 +9,12 @@ import { WidgetBody } from "@/components/dashboard/widget-body";
 import { MetricStrip } from "@/components/console/page-parts";
 import { Panel } from "@/components/registry/panel";
 import { SectionHeader } from "@/components/section-header";
-import { getFinOpsBreakdown, getFinOpsBudgets, getFinOpsDashboard, getFinOpsTimeseries } from "@/lib/api";
+import {
+  getFinOpsBreakdown,
+  getFinOpsBudgets,
+  getFinOpsDashboard,
+  getFinOpsTimeseries,
+} from "@/lib/api";
 import { useWidget } from "@/lib/dashboard/use-widget";
 import { formatAmount, formatChange, formatCount, formatPct } from "@/lib/finops-format";
 import {
@@ -33,7 +38,10 @@ function Definition({ text }: { text?: string }) {
 function CurrencyBanner({ totals }: { totals: FinOpsDashboard["totals"] }) {
   if (totals.currency !== "MIXED" || !totals.by_currency) return null;
   return (
-    <div role="status" className="rounded-lg border border-warn-600/30 bg-warn-100 p-4 text-sm text-warn-700">
+    <div
+      role="status"
+      className="rounded-lg border border-warn-600/30 bg-warn-100 p-4 text-sm text-warn-700"
+    >
       <p className="font-semibold">
         Usage in this period is priced in more than one currency, so totals are not combined.
       </p>
@@ -64,8 +72,12 @@ function SpendCards({ dashboard }: { dashboard: FinOpsDashboard }) {
     ? "No usage matched these filters."
     : [
         totals.billed_cost !== null ? `Billed ${formatAmount(totals.billed_cost, currency)}` : null,
-        totals.metered_cost !== null ? `Metered ${formatAmount(totals.metered_cost, currency)}` : null,
-        totals.estimated_cost !== null ? `Estimated ${formatAmount(totals.estimated_cost, currency)}` : null,
+        totals.metered_cost !== null
+          ? `Metered ${formatAmount(totals.metered_cost, currency)}`
+          : null,
+        totals.estimated_cost !== null
+          ? `Estimated ${formatAmount(totals.estimated_cost, currency)}`
+          : null,
       ]
         .filter(Boolean)
         .join(" · ") || "No priced usage.";
@@ -88,7 +100,11 @@ function SpendCards({ dashboard }: { dashboard: FinOpsDashboard }) {
         testId="card-billed"
         title="Billed cost"
         value={
-          noData ? "No data" : totals.billed_cost === null ? "None recorded" : formatAmount(totals.billed_cost, currency)
+          noData
+            ? "No data"
+            : totals.billed_cost === null
+              ? "None recorded"
+              : formatAmount(totals.billed_cost, currency)
         }
         detail="Invoice- or billing-API-backed amounts only."
       />
@@ -148,8 +164,9 @@ export default function FinOpsOverviewPage() {
   const [systems, retrySystems] = useWidget(`systems:${dataKey}`, () =>
     getFinOpsBreakdown({ ...query, dimension: "ai_system", limit: 8 }),
   );
-  const [budgets, retryBudgets] = useWidget(`budgets:${filters.ai_system_id ?? ""}:${dataKey}`, () =>
-    getFinOpsBudgets({ ai_system_id: filters.ai_system_id }),
+  const [budgets, retryBudgets] = useWidget(
+    `budgets:${filters.ai_system_id ?? ""}:${dataKey}`,
+    () => getFinOpsBudgets({ ai_system_id: filters.ai_system_id }),
   );
 
   const currencies = dash.status === "ready" ? dash.data.totals.currencies : [];
@@ -218,11 +235,15 @@ export default function FinOpsOverviewPage() {
                 <div>
                   <SpendRankChart
                     currency={data.currency}
-                    data={priced.map((item) => ({ name: item.label || "Unattributed", value: item.cost as number }))}
+                    data={priced.map((item) => ({
+                      name: item.label || "Unattributed",
+                      value: item.cost as number,
+                    }))}
                   />
                   {unknown.length > 0 ? (
                     <p className="mt-2 text-xs text-ink-500">
-                      No price available for: {unknown.map((item) => item.label || "Unattributed").join(", ")}.
+                      No price available for:{" "}
+                      {unknown.map((item) => item.label || "Unattributed").join(", ")}.
                     </p>
                   ) : null}
                 </div>
@@ -249,9 +270,15 @@ export default function FinOpsOverviewPage() {
               ) : (
                 <ul className="divide-y divide-base-200">
                   {data.items.slice(0, 6).map((item) => (
-                    <li key={`${item.budget_id}:${item.window?.scope_id ?? ""}`} className="py-2 text-sm">
+                    <li
+                      key={`${item.budget_id}:${item.window?.scope_id ?? ""}`}
+                      className="py-2 text-sm"
+                    >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <Link href={`/risk/budgets/${item.budget_id}`} className="font-medium text-accent-700">
+                        <Link
+                          href={`/risk/budgets/${item.budget_id}`}
+                          className="font-medium text-accent-700"
+                        >
                           {item.name}
                         </Link>
                         <span className="text-xs font-semibold text-ink-700">
@@ -291,7 +318,11 @@ export default function FinOpsOverviewPage() {
                 <li key={item.key} className="text-sm">
                   <p className="font-medium text-ink-900">
                     <span className="mr-2 text-[10px] font-semibold uppercase text-ink-500">
-                      {item.severity === "high" ? "High" : item.severity === "medium" ? "Medium" : "Info"}
+                      {item.severity === "high"
+                        ? "High"
+                        : item.severity === "medium"
+                          ? "Medium"
+                          : "Info"}
                     </span>
                     {item.title}
                   </p>
@@ -321,7 +352,10 @@ export default function FinOpsOverviewPage() {
               </p>
             </Panel>
             <Panel title="Prevented estimated spend">
-              <p className="font-mono text-lg font-semibold text-ink-900" data-testid="prevented-spend">
+              <p
+                className="font-mono text-lg font-semibold text-ink-900"
+                data-testid="prevented-spend"
+              >
                 {data.prevented_estimated_spend === null
                   ? "Unavailable"
                   : `≈ ${formatAmount(data.prevented_estimated_spend, data.prevented_estimated_currency)}`}

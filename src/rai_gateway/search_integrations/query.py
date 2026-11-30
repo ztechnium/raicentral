@@ -139,7 +139,9 @@ class ElasticsearchAuditSearch:
                     "action": src.get("action"),
                     "decision": src.get("decision"),
                     "execution_status": src.get("execution_status"),
-                    "status": src.get("decision") if record_type == "ENFORCEMENT" else src.get("action"),
+                    "status": src.get("decision")
+                    if record_type == "ENFORCEMENT"
+                    else src.get("action"),
                     "principal": src.get("principal"),
                     "agent_id": src.get("agent_id"),
                     "ai_system_id": src.get("ai_system_id"),
@@ -210,15 +212,20 @@ def search_trajectory_ids(
     es_query = {
         "bool": {
             "should": [
-                {"multi_match": {"query": text, "fields": [
-                    "conversation_id^3",
-                    "client_session_id^3",
-                    "correlation_id^2",
-                    "ai_system_name",
-                    "agent_name",
-                    "runtime_identity_name",
-                    "model",
-                ]}},
+                {
+                    "multi_match": {
+                        "query": text,
+                        "fields": [
+                            "conversation_id^3",
+                            "client_session_id^3",
+                            "correlation_id^2",
+                            "ai_system_name",
+                            "agent_name",
+                            "runtime_identity_name",
+                            "model",
+                        ],
+                    }
+                },
             ],
             "minimum_should_match": 1,
         }

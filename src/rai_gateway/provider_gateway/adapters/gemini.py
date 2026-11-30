@@ -90,7 +90,9 @@ def _parts_text(parts: Any) -> str:
     if not isinstance(parts, list):
         return ""
     return "".join(
-        p["text"] for p in parts if isinstance(p, dict) and isinstance(p.get("text"), str)
+        p["text"]
+        for p in parts
+        if isinstance(p, dict) and isinstance(p.get("text"), str)
     )
 
 
@@ -213,7 +215,10 @@ class GeminiAdapter(ProviderProtocolAdapter):
             return True
         body = load_json(request.body)
         config = body.get("generationConfig")
-        if isinstance(config, dict) and config.get("responseMimeType") == "text/event-stream":
+        if (
+            isinstance(config, dict)
+            and config.get("responseMimeType") == "text/event-stream"
+        ):
             return True
         return ":streamGenerateContent" in request.path
 

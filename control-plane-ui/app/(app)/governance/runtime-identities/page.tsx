@@ -161,8 +161,7 @@ export default function RuntimeIdentitiesPage() {
   // Backend filters by a single agent; an AI-system filter alone narrows client-side
   // to the agents that belong to the selected system.
   const memberOptions = useMemo(
-    () =>
-      members.filter((m) => !filterDepartmentId || m.department_id === filterDepartmentId),
+    () => members.filter((m) => !filterDepartmentId || m.department_id === filterDepartmentId),
     [members, filterDepartmentId],
   );
 
@@ -458,7 +457,12 @@ export default function RuntimeIdentitiesPage() {
             ])}
           />
         )}
-        <PaginationBar total={visibleIdentities.length} page={page} pageSize={pageSize} onPage={setPage} />
+        <PaginationBar
+          total={visibleIdentities.length}
+          page={page}
+          pageSize={pageSize}
+          onPage={setPage}
+        />
       </Panel>
     </div>
   );

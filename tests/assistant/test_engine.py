@@ -62,12 +62,18 @@ async def test_plain_question_answers_without_tools() -> None:
 @pytest.mark.asyncio
 async def test_read_tool_runs_and_result_reaches_the_next_turn() -> None:
     llm = ScriptedLlm(
-        {"type": "call", "tool": "ai_systems_list", "args": {"query": {"q": "bot", "evil": "x"}}},
+        {
+            "type": "call",
+            "tool": "ai_systems_list",
+            "args": {"query": {"q": "bot", "evil": "x"}},
+        },
         {"type": "final", "message": "You have one system."},
     )
     api = FakeApi()
     out = await _chat(llm, api)
-    assert api.calls == [("GET", "/v1/ai-systems", {"q": "bot"}, None)]  # unknown filter dropped
+    assert api.calls == [
+        ("GET", "/v1/ai-systems", {"q": "bot"}, None)
+    ]  # unknown filter dropped
     assert "HTTP 200" in llm.prompts[1] and '"abc"' in llm.prompts[1]
     assert out.reply == "You have one system."
     assert out.trace == [{"tool": "ai_systems_list", "ok": True, "status": 200}]
@@ -79,7 +85,9 @@ async def test_write_is_proposed_not_executed() -> None:
         {
             "type": "propose",
             "summary": "Create AI system Support Bot",
-            "calls": [{"tool": "ai_systems_create", "args": {"body": {"name": "Support Bot"}}}],
+            "calls": [
+                {"tool": "ai_systems_create", "args": {"body": {"name": "Support Bot"}}}
+            ],
         }
     )
     api = FakeApi()
@@ -93,7 +101,11 @@ async def test_write_is_proposed_not_executed() -> None:
 @pytest.mark.asyncio
 async def test_model_calling_a_write_directly_becomes_a_proposal() -> None:
     llm = ScriptedLlm(
-        {"type": "call", "tool": "ai_systems_update", "args": {"id": "sys-1", "body": {"name": "X"}}}
+        {
+            "type": "call",
+            "tool": "ai_systems_update",
+            "args": {"id": "sys-1", "body": {"name": "X"}},
+        }
     )
     api = FakeApi()
     out = await _chat(llm, api)
@@ -130,7 +142,9 @@ async def test_unparseable_reply_is_returned_as_text_and_loop_is_bounded() -> No
     out = await _chat(ScriptedLlm("just text"), FakeApi())
     assert out.reply == "just text"
 
-    looping = ScriptedLlm(*[{"type": "call", "tool": "risk_overview", "args": {}}] * engine.MAX_STEPS)
+    looping = ScriptedLlm(
+        *[{"type": "call", "tool": "risk_overview", "args": {}}] * engine.MAX_STEPS
+    )
     api = FakeApi()
     out = await _chat(looping, api)
     assert len(api.calls) == engine.MAX_STEPS
@@ -151,7 +165,10 @@ async def test_execute_runs_writes_in_order_and_stops_on_failure() -> None:
         {"tool": "agents_create", "args": {"id": "sys-1", "body": {"name": "B"}}},
     ]
     results = await engine.execute_calls(calls, call_api=api)
-    assert [c[1] for c in api.calls] == ["/v1/ai-systems", "/v1/ai-systems/sys-1/agents"]
+    assert [c[1] for c in api.calls] == [
+        "/v1/ai-systems",
+        "/v1/ai-systems/sys-1/agents",
+    ]
     assert all(r["ok"] for r in results)
 
     failing = FakeApi(engine.ApiResult(False, 403, {"detail": "no"}))

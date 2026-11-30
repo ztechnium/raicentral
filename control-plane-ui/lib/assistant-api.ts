@@ -44,7 +44,9 @@ async function post<T>(path: string, body: unknown): Promise<T> {
       "Content-Type": "application/json",
     };
     const token =
-      typeof window === "undefined" ? null : window.localStorage.getItem(ADMIN_AUTH_TOKEN_STORAGE_KEY);
+      typeof window === "undefined"
+        ? null
+        : window.localStorage.getItem(ADMIN_AUTH_TOKEN_STORAGE_KEY);
     if (token) headers.Authorization = `Bearer ${token}`;
     return fetch(`${BASE}${path}`, {
       method: "POST",

@@ -43,17 +43,26 @@ OUTPUT_SCHEMA: dict[str, Any] = {
                     "kind": {"type": "string", "enum": list(KINDS)},
                     "title": {"type": "string"},
                     "effect": {"type": ["string", "null"], "enum": [*EFFECTS, None]},
-                    "applies_to": {"type": ["string", "null"], "enum": [*APPLIES_TO, None]},
+                    "applies_to": {
+                        "type": ["string", "null"],
+                        "enum": [*APPLIES_TO, None],
+                    },
                     "tool_selector": _NULLABLE_STR,
                     "approval_role": _NULLABLE_STR,
                     "system_keys": {"type": "array", "items": {"type": "string"}},
                     "budget": {
                         "type": ["object", "null"],
                         "properties": {
-                            "metric": {"type": ["string", "null"], "enum": [*METRICS, None]},
+                            "metric": {
+                                "type": ["string", "null"],
+                                "enum": [*METRICS, None],
+                            },
                             "limit_value": {"type": ["number", "null"]},
                             "currency": _NULLABLE_STR,
-                            "window": {"type": ["string", "null"], "enum": [*WINDOWS, None]},
+                            "window": {
+                                "type": ["string", "null"],
+                                "enum": [*WINDOWS, None],
+                            },
                         },
                         "required": ["metric", "limit_value", "currency", "window"],
                         "additionalProperties": False,
@@ -118,15 +127,22 @@ def system_prompt() -> str:
     return SYSTEM_PROMPT + json.dumps(OUTPUT_SCHEMA, separators=(",", ":"))
 
 
-def build_user_prompt(blocks: list[dict[str, Any]], known_systems: list[tuple[str, str]]) -> str:
+def build_user_prompt(
+    blocks: list[dict[str, Any]], known_systems: list[tuple[str, str]]
+) -> str:
     listing = "\n".join(f"- {key}: {name}" for key, name in known_systems) or "(none)"
     parts = [f"Known AI systems:\n{listing}", "Source blocks:"]
     for block in blocks:
         locator = block.get("locator")
         where = ""
         if locator:
-            where = " " + json.dumps(locator, ensure_ascii=False, separators=(",", ":"))[:120]
-        parts.append(f"[{block['label']}] ({block.get('kind', 'TEXT')}{where})\n{block['text']}")
+            where = (
+                " "
+                + json.dumps(locator, ensure_ascii=False, separators=(",", ":"))[:120]
+            )
+        parts.append(
+            f"[{block['label']}] ({block.get('kind', 'TEXT')}{where})\n{block['text']}"
+        )
     return "\n\n".join(parts)
 
 
@@ -160,7 +176,12 @@ def parse_partition(
         quote = _str(item.get("quote"), MAX_QUOTE)
         kind = item.get("kind")
         modality = item.get("modality")
-        if block is None or quote is None or kind not in KINDS or modality not in MODALITIES:
+        if (
+            block is None
+            or quote is None
+            or kind not in KINDS
+            or modality not in MODALITIES
+        ):
             out.dropped_invalid += 1
             continue
         start = block["text"].find(quote)
@@ -177,12 +198,16 @@ def parse_partition(
             {
                 "quote": quote,
                 "modality": modality,
-                "topic": re.sub(r"[^a-z0-9_]+", "_", str(item.get("topic") or "general").lower()).strip("_")[:60]
+                "topic": re.sub(
+                    r"[^a-z0-9_]+", "_", str(item.get("topic") or "general").lower()
+                ).strip("_")[:60]
                 or "general",
                 "kind": kind,
                 "title": _str(item.get("title"), MAX_TITLE) or quote[:MAX_TITLE],
                 "effect": item.get("effect") if item.get("effect") in EFFECTS else None,
-                "applies_to": item.get("applies_to") if item.get("applies_to") in APPLIES_TO else None,
+                "applies_to": item.get("applies_to")
+                if item.get("applies_to") in APPLIES_TO
+                else None,
                 "tool_selector": _str(item.get("tool_selector"), 80),
                 "approval_role": _str(item.get("approval_role"), 80),
                 "systems": list(dict.fromkeys(systems)),
@@ -213,7 +238,9 @@ def _compile(req: dict[str, Any]) -> list[dict[str, Any]]:
     def base(system: str | None, *gaps: dict[str, str], **extra: Any) -> dict[str, Any]:
         gap_list = list(gaps)
         if system is None:
-            gap_list.append(_gap("UNBOUND_SYSTEM", "Not tied to a specific AI system in the source"))
+            gap_list.append(
+                _gap("UNBOUND_SYSTEM", "Not tied to a specific AI system in the source")
+            )
         return {
             **_base_capability(
                 binding="bound" if system else "unbound",
@@ -278,7 +305,7 @@ def _compile(req: dict[str, Any]) -> list[dict[str, Any]]:
         if window == "MONTH":
             # The runtime only has fixed windows, so a calendar month is approximated as a
             # rolling 30 days. The gap and the title make that visible at review.
-            title = f"{title} (approx. rolling 30 days)"[:MAX_TITLE + 30]
+            title = f"{title} (approx. rolling 30 days)"[: MAX_TITLE + 30]
             gaps.append(
                 _gap(
                     "CALENDAR_WINDOW_UNSUPPORTED",
@@ -287,11 +314,17 @@ def _compile(req: dict[str, Any]) -> list[dict[str, Any]]:
             )
         elif seconds is None:
             gaps.append(
-                _gap("CALENDAR_WINDOW_UNSUPPORTED", "The source window cannot map to a fixed UTC window")
+                _gap(
+                    "CALENDAR_WINDOW_UNSUPPORTED",
+                    "The source window cannot map to a fixed UTC window",
+                )
             )
         if budget.get("currency"):
             gaps.append(
-                _gap("UNIT_OR_CURRENCY_UNRESOLVED", "Currency preserved; runtime has no currency field")
+                _gap(
+                    "UNIT_OR_CURRENCY_UNRESOLVED",
+                    "Currency preserved; runtime has no currency field",
+                )
             )
         return [
             {

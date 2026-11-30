@@ -18,7 +18,13 @@ from rai_gateway.network_enforcement.provider_destinations import (
     catalog_path,
 )
 
-_CATALOG = Path(__file__).resolve().parents[2] / "deploy" / "network-enforcement" / "catalog" / "provider-destinations.yaml"
+_CATALOG = (
+    Path(__file__).resolve().parents[2]
+    / "deploy"
+    / "network-enforcement"
+    / "catalog"
+    / "provider-destinations.yaml"
+)
 
 
 @pytest.mark.parametrize(
@@ -70,11 +76,19 @@ def test_catalog_path_points_at_shipped_yaml() -> None:
         ("invalid", GatewayNetworkRolloutMode.ENFORCE),
     ],
 )
-def test_gateway_network_rollout_mode(raw: str, expected: GatewayNetworkRolloutMode) -> None:
+def test_gateway_network_rollout_mode(
+    raw: str, expected: GatewayNetworkRolloutMode
+) -> None:
     assert gateway_network_rollout_mode(raw) is expected
 
 
 def test_infrastructure_blocks_direct_provider_egress_only_in_enforce() -> None:
-    assert not infrastructure_blocks_direct_provider_egress(GatewayNetworkRolloutMode.OBSERVE)
-    assert not infrastructure_blocks_direct_provider_egress(GatewayNetworkRolloutMode.WARN)
-    assert infrastructure_blocks_direct_provider_egress(GatewayNetworkRolloutMode.ENFORCE)
+    assert not infrastructure_blocks_direct_provider_egress(
+        GatewayNetworkRolloutMode.OBSERVE
+    )
+    assert not infrastructure_blocks_direct_provider_egress(
+        GatewayNetworkRolloutMode.WARN
+    )
+    assert infrastructure_blocks_direct_provider_egress(
+        GatewayNetworkRolloutMode.ENFORCE
+    )

@@ -42,7 +42,8 @@ function TokenCell({ item }: { item: FinOpsBreakdownItem }) {
       {parts.length ? <div className="text-[10px] text-ink-500">{parts.join(" · ")}</div> : null}
       {item.token_reported_calls < item.calls ? (
         <div className="text-[10px] text-ink-500">
-          {formatCount(item.token_reported_calls)} of {formatCount(item.calls)} calls reported tokens
+          {formatCount(item.token_reported_calls)} of {formatCount(item.calls)} calls reported
+          tokens
         </div>
       ) : null}
     </div>
@@ -53,7 +54,9 @@ function CostCell({ item }: { item: FinOpsBreakdownItem }) {
   if (item.cost === null) {
     return (
       <div className="space-y-1">
-        <div className="font-medium">{item.currency === "MIXED" ? "Mixed currencies" : "Unavailable"}</div>
+        <div className="font-medium">
+          {item.currency === "MIXED" ? "Mixed currencies" : "Unavailable"}
+        </div>
         <CostStateBadge state={item.cost_state} />
       </div>
     );
@@ -92,7 +95,14 @@ function Drilldown({
       </Panel>
     );
   }
-  return <TrajectoryDrilldown scope={{ [dimension.drillParam]: item.key }} dimension={dimension} item={item} query={query} />;
+  return (
+    <TrajectoryDrilldown
+      scope={{ [dimension.drillParam]: item.key }}
+      dimension={dimension}
+      item={item}
+      query={query}
+    />
+  );
 }
 
 function TrajectoryDrilldown({
@@ -106,8 +116,9 @@ function TrajectoryDrilldown({
   item: FinOpsBreakdownItem;
   query: FinOpsQuery;
 }) {
-  const [state, retry] = useWidget(`drill:${dimension.id}:${item.key}:${JSON.stringify(query)}`, () =>
-    getFinOpsTrajectories({ ...query, ...scope, limit: 10 }),
+  const [state, retry] = useWidget(
+    `drill:${dimension.id}:${item.key}:${JSON.stringify(query)}`,
+    () => getFinOpsTrajectories({ ...query, ...scope, limit: 10 }),
   );
   const name = item.label || "Unattributed";
   return (
@@ -124,7 +135,10 @@ function TrajectoryDrilldown({
             <>
               <ul className="divide-y divide-base-200">
                 {data.items.map((row) => (
-                  <li key={row.trajectory_id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                  <li
+                    key={row.trajectory_id}
+                    className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm"
+                  >
                     <Link
                       href={`/runtime/trajectories/${row.trajectory_id}`}
                       className="font-mono text-xs text-accent-700"
@@ -183,7 +197,10 @@ export function BreakdownExplorer({
   // Debounce typing into the URL so each keystroke is not a request.
   useEffect(() => {
     if (searchDraft === urlSearch) return;
-    const timer = setTimeout(() => setParams({ q: searchDraft.trim() || undefined, page: undefined }), 350);
+    const timer = setTimeout(
+      () => setParams({ q: searchDraft.trim() || undefined, page: undefined }),
+      350,
+    );
     return () => clearTimeout(timer);
   }, [searchDraft, urlSearch, setParams]);
 
@@ -202,7 +219,9 @@ export function BreakdownExplorer({
   );
 
   const chosen =
-    state.status === "ready" ? (state.data.items.find((item) => (item.key ?? "∅") === selected) ?? null) : null;
+    state.status === "ready"
+      ? (state.data.items.find((item) => (item.key ?? "∅") === selected) ?? null)
+      : null;
 
   return (
     <div className="space-y-4" data-testid="finops-explorer">
@@ -255,7 +274,9 @@ export function BreakdownExplorer({
           type="button"
           size="sm"
           variant="outline"
-          onClick={() => setParams({ order: order === "desc" ? "asc" : undefined, page: undefined })}
+          onClick={() =>
+            setParams({ order: order === "desc" ? "asc" : undefined, page: undefined })
+          }
           aria-label={`Sort order: ${order === "desc" ? "highest first" : "lowest first"}. Toggle.`}
         >
           {order === "desc" ? "Highest first ↓" : "Lowest first ↑"}
@@ -263,7 +284,9 @@ export function BreakdownExplorer({
       </div>
 
       <details className="rounded-lg border border-base-200 bg-base-50 p-3 text-sm">
-        <summary className="cursor-pointer font-medium text-ink-800">What do these units mean?</summary>
+        <summary className="cursor-pointer font-medium text-ink-800">
+          What do these units mean?
+        </summary>
         <dl className="mt-2 grid gap-x-4 gap-y-1 text-xs sm:grid-cols-[max-content_1fr]">
           {UNIT_DEFINITIONS.map(([term, definition]) => (
             <div key={term} className="contents">
@@ -273,9 +296,9 @@ export function BreakdownExplorer({
           ))}
         </dl>
         <p className="mt-2 text-xs text-ink-500">
-          Averages divide known cost by calls (or trajectories) that have a known cost, never by
-          all calls. Rows with no value for a dimension are shown as “Unattributed” or “Not
-          reported”, never hidden or counted as zero.
+          Averages divide known cost by calls (or trajectories) that have a known cost, never by all
+          calls. Rows with no value for a dimension are shown as “Unattributed” or “Not reported”,
+          never hidden or counted as zero.
         </p>
       </details>
 
@@ -288,14 +311,25 @@ export function BreakdownExplorer({
           return (
             <div className="space-y-3">
               {data.currency === "MIXED" ? (
-                <div role="status" className="rounded-lg border border-warn-600/30 bg-warn-100 p-3 text-sm text-warn-700">
+                <div
+                  role="status"
+                  className="rounded-lg border border-warn-600/30 bg-warn-100 p-3 text-sm text-warn-700"
+                >
                   <p className="font-semibold">
-                    Cost columns are hidden because this data spans several currencies ({data.currencies.join(", ")}).
+                    Cost columns are hidden because this data spans several currencies (
+                    {data.currencies.join(", ")}).
                   </p>
-                  <p className="mt-1">Amounts are never converted or added across currencies. Choose one:</p>
+                  <p className="mt-1">
+                    Amounts are never converted or added across currencies. Choose one:
+                  </p>
                   <div className="mt-2 flex flex-wrap gap-2">
                     {data.currencies.map((code) => (
-                      <Button key={code} size="sm" variant="outline" onClick={() => setFilters({ ...filters, currency: code })}>
+                      <Button
+                        key={code}
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setFilters({ ...filters, currency: code })}
+                      >
                         Show {code}
                       </Button>
                     ))}
@@ -304,7 +338,10 @@ export function BreakdownExplorer({
               ) : null}
 
               {data.items.length === 0 ? (
-                <p className="rounded-lg border border-base-200 p-6 text-center text-sm text-ink-500" data-testid="explorer-empty">
+                <p
+                  className="rounded-lg border border-base-200 p-6 text-center text-sm text-ink-500"
+                  data-testid="explorer-empty"
+                >
                   {search || Object.keys(query).length > 2
                     ? "No usage matches these filters. Try widening the period or clearing a filter."
                     : "No usage was recorded in this period."}
@@ -326,23 +363,33 @@ export function BreakdownExplorer({
                     const key = item.key ?? "∅";
                     return [
                       <div key="n" className="max-w-[16rem]">
-                        <div className="break-words font-medium text-ink-900">{item.label || "Unattributed"}</div>
+                        <div className="break-words font-medium text-ink-900">
+                          {item.label || "Unattributed"}
+                        </div>
                         {item.key === null ? (
                           <div className="text-[10px] text-ink-500">Not attributed to a value</div>
                         ) : null}
                       </div>,
                       <CostCell key="c" item={item} />,
-                      item.estimated_cost === null ? "—" : `≈ ${formatAmount(item.estimated_cost, item.currency)}`,
+                      item.estimated_cost === null
+                        ? "—"
+                        : `≈ ${formatAmount(item.estimated_cost, item.currency)}`,
                       <div key="k">
                         <div>{formatCount(item.calls)}</div>
                         <div className="text-[10px] text-ink-500">
-                          {formatCount(item.model_calls)} model · {formatCount(item.tool_calls)} tool
+                          {formatCount(item.model_calls)} model · {formatCount(item.tool_calls)}{" "}
+                          tool
                         </div>
                       </div>,
                       <TokenCell key="t" item={item} />,
                       formatCount(item.trajectories),
-                      item.avg_cost_per_call === null ? "—" : formatAmount(item.avg_cost_per_call, item.currency),
-                      <span key="u" className={item.unpriced_calls > 0 ? "font-semibold text-warn-700" : ""}>
+                      item.avg_cost_per_call === null
+                        ? "—"
+                        : formatAmount(item.avg_cost_per_call, item.currency),
+                      <span
+                        key="u"
+                        className={item.unpriced_calls > 0 ? "font-semibold text-warn-700" : ""}
+                      >
                         {formatPct(item.unpriced_share_pct)}
                       </span>,
                       <Button
@@ -362,16 +409,28 @@ export function BreakdownExplorer({
 
               <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-ink-600">
                 <p aria-live="polite">
-                  {total === 0 ? "0 results" : `Showing ${formatCount(from)}–${formatCount(to)} of ${formatCount(total)}`}
+                  {total === 0
+                    ? "0 results"
+                    : `Showing ${formatCount(from)}–${formatCount(to)} of ${formatCount(total)}`}
                 </p>
                 <div className="flex gap-2">
-                  <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setParams({ page: page - 1 > 1 ? String(page - 1) : undefined })}>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={page <= 1}
+                    onClick={() => setParams({ page: page - 1 > 1 ? String(page - 1) : undefined })}
+                  >
                     Previous
                   </Button>
                   <span className="self-center text-xs">
                     Page {page} of {lastPage}
                   </span>
-                  <Button size="sm" variant="outline" disabled={page >= lastPage} onClick={() => setParams({ page: String(page + 1) })}>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={page >= lastPage}
+                    onClick={() => setParams({ page: String(page + 1) })}
+                  >
                     Next
                   </Button>
                 </div>
@@ -386,14 +445,20 @@ export function BreakdownExplorer({
                         size="sm"
                         variant="outline"
                         onClick={() =>
-                          setFilters({ ...filters, [dimension.filterKey as string]: chosen.key as string })
+                          setFilters({
+                            ...filters,
+                            [dimension.filterKey as string]: chosen.key as string,
+                          })
                         }
                       >
                         Filter everything to this {dimension.singular}
                       </Button>
                     ) : null}
                     {dimension.registryPath && chosen.key ? (
-                      <Link href={dimension.registryPath(chosen.key)} className="self-center font-semibold text-accent-700">
+                      <Link
+                        href={dimension.registryPath(chosen.key)}
+                        className="self-center font-semibold text-accent-700"
+                      >
                         Open in registry
                       </Link>
                     ) : null}

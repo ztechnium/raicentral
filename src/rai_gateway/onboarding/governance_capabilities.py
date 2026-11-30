@@ -27,7 +27,6 @@ _BLOCKER_CODES = frozenset(
 
 def capability_for_proposal(proposal: dict[str, Any]) -> dict[str, Any]:
     """Return capability dimensions for a compiled proposal."""
-    family = proposal.get("proposal_family") or proposal.get("entity_type")
     generated = proposal.get("generated") or {}
     gaps = list(generated.get("capability_gaps") or [])
     blockers = [g.get("code") for g in gaps if isinstance(g, dict)]

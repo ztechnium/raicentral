@@ -7,6 +7,7 @@ from typing import Any
 
 from sqlalchemy import func
 
+from rai_gateway.core.config import settings
 from rai_gateway.models.onboarding import (
     OnboardingGovernanceClause,
     OnboardingGovernancePlan,
@@ -16,13 +17,14 @@ from rai_gateway.models.onboarding import (
     OnboardingRun,
     OnboardingSession,
 )
-from rai_gateway.models.productization import BackgroundJob
 from rai_gateway.onboarding.governance_planner import (
     build_governance_plan,
     eligible_extraction_for_governance,
 )
 from rai_gateway.onboarding.governance_proposal_service import GovernanceProposalService
-from rai_gateway.onboarding.governance_reconciliation import reconcile_governance_proposals
+from rai_gateway.onboarding.governance_reconciliation import (
+    reconcile_governance_proposals,
+)
 from rai_gateway.onboarding.governance_snapshot import capture_governance_baseline
 from rai_gateway.onboarding.service import (
     GOVERNANCE_JOB_TYPE,
@@ -32,9 +34,7 @@ from rai_gateway.onboarding.service import (
     IntakeService,
     canonical_digest_obj,
 )
-from rai_gateway.sdk.domain import BackgroundJobStatus
 from rai_gateway.sdk.jobs import JobQueue
-from rai_gateway.core.config import settings
 
 
 class GovernanceService:
@@ -91,7 +91,9 @@ class GovernanceService:
                     actor=self.svc.actor,
                 )
             except ValueError as exc:
-                from rai_gateway.onboarding.discovery_service import _PREREQUISITE_MESSAGES
+                from rai_gateway.onboarding.discovery_service import (
+                    _PREREQUISITE_MESSAGES,
+                )
 
                 raise IntakeError(
                     422,
@@ -312,7 +314,9 @@ class GovernanceService:
         if not access.can_governance:
             raise IntakeError(403, "NOT_ALLOWED", "Missing permission")
         self._get_set(session_id, set_id)
-        return {"items": GovernanceProposalService(self.svc, set_id).effective_proposals()}
+        return {
+            "items": GovernanceProposalService(self.svc, set_id).effective_proposals()
+        }
 
     def get_proposal(
         self,
@@ -347,7 +351,9 @@ class GovernanceService:
             if expected_edit_version != proposal_set.edit_version:
                 raise IntakeError(409, "EDIT_VERSION_CONFLICT", "Draft changed")
             baseline = capture_governance_baseline(self.db)
-            proposals = GovernanceProposalService(self.svc, set_id).effective_proposals()
+            proposals = GovernanceProposalService(
+                self.svc, set_id
+            ).effective_proposals()
             recon = reconcile_governance_proposals(proposals, baseline)
             row = OnboardingGovernanceReconciliationSnapshot(
                 set_id=set_id,

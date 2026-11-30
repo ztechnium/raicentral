@@ -67,7 +67,10 @@ export function ResultsCard({
               </li>
             ))}
             {results.unattachedAgents.map((a) => (
-              <li key={a.key} className="rounded-lg border border-base-200 p-2 text-xs text-ink-800">
+              <li
+                key={a.key}
+                className="rounded-lg border border-base-200 p-2 text-xs text-ink-800"
+              >
                 Agent: {a.name} <Tag>{a.match}</Tag>
                 <span className="text-ink-500"> — no AI system named for it</span>
               </li>
@@ -82,7 +85,8 @@ export function ResultsCard({
             {results.models.map((m) => (
               <li key={m.name}>
                 {m.name}
-                {m.provider && <span className="text-ink-500"> · {m.provider}</span>} <Tag>{m.match}</Tag>
+                {m.provider && <span className="text-ink-500"> · {m.provider}</span>}{" "}
+                <Tag>{m.match}</Tag>
               </li>
             ))}
           </ul>

@@ -11,7 +11,9 @@ PROVIDER_DESTINATION_CATALOG_VERSION = "1.0.0"
 
 # Vertex AI regional endpoints are `<region>-aiplatform.googleapis.com` (a hyphen,
 # not a dot, before `aiplatform`), so they cannot be expressed as a dot-suffix.
-_VERTEX_REGIONAL_HOST = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*-aiplatform\.googleapis\.com$")
+_VERTEX_REGIONAL_HOST = re.compile(
+    r"^[a-z0-9]+(?:-[a-z0-9]+)*-aiplatform\.googleapis\.com$"
+)
 
 _CATALOG_PATH = (
     Path(__file__).resolve().parents[3]

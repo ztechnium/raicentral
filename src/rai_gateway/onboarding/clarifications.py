@@ -7,8 +7,14 @@ from typing import Any
 
 from sqlalchemy import func
 
-from rai_gateway.models.onboarding import OnboardingClarificationAnswer, OnboardingSession
-from rai_gateway.onboarding.service import IntakeError, IntakeService, canonical_digest_obj
+from rai_gateway.models.onboarding import (
+    OnboardingClarificationAnswer,
+)
+from rai_gateway.onboarding.service import (
+    IntakeError,
+    IntakeService,
+    canonical_digest_obj,
+)
 
 
 class ClarificationService:

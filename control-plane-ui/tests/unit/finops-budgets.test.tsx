@@ -34,7 +34,14 @@ const health = (items: ReturnType<typeof budget>[]) =>
     data: {
       as_of: "2026-11-18T10:00:00Z",
       items,
-      summary: { total: items.length, exceeded: 0, warning: 1, healthy: 0, unavailable: 0, no_active_window: 1 },
+      summary: {
+        total: items.length,
+        exceeded: 0,
+        warning: 1,
+        healthy: 0,
+        unavailable: 0,
+        no_active_window: 1,
+      },
     },
   }) as never;
 
@@ -48,13 +55,21 @@ describe("Budgets & Forecasting", () => {
     vi.mocked(api.getFinOpsBudgets).mockReturnValue(
       health([
         budget(),
-        budget({ budget_id: "b2", name: "Token cap", metric: "TOKEN_USAGE", unit: "tokens", limit_value: 1_000_000 }),
+        budget({
+          budget_id: "b2",
+          name: "Token cap",
+          metric: "TOKEN_USAGE",
+          unit: "tokens",
+          limit_value: 1_000_000,
+        }),
       ]),
     );
     render(<FinOpsBudgetsPage />);
     const actions = await screen.findByRole("heading", { name: /Action count budgets/ });
     expect(actions).toHaveTextContent("measured in actions");
-    expect(screen.getByRole("heading", { name: /Token usage budgets/ })).toHaveTextContent("measured in tokens");
+    expect(screen.getByRole("heading", { name: /Token usage budgets/ })).toHaveTextContent(
+      "measured in tokens",
+    );
     // No cross-metric total is ever rendered.
     expect(screen.getByTestId("budget-summary")).not.toHaveTextContent(/total (usage|spend)/i);
   });
@@ -68,7 +83,10 @@ describe("Budgets & Forecasting", () => {
     expect(card).toHaveTextContent("10 actions"); // headroom
     expect(card).toHaveTextContent("24 hours");
     expect(card).toHaveTextContent(/warning at 80%/);
-    expect(within(card).getByRole("link", { name: "Daily orders" })).toHaveAttribute("href", "/risk/budgets/b1");
+    expect(within(card).getByRole("link", { name: "Daily orders" })).toHaveAttribute(
+      "href",
+      "/risk/budgets/b1",
+    );
     const bar = within(card).getByRole("progressbar");
     expect(bar).toHaveAttribute("aria-valuenow", "90");
   });
@@ -77,7 +95,10 @@ describe("Budgets & Forecasting", () => {
     vi.mocked(api.getFinOpsBudgets).mockReturnValue(health([budget()]));
     render(<FinOpsBudgetsPage />);
     await screen.findByTestId("budget-card");
-    expect(screen.getByRole("link", { name: "Manage budget policies" })).toHaveAttribute("href", "/risk/budgets");
+    expect(screen.getByRole("link", { name: "Manage budget policies" })).toHaveAttribute(
+      "href",
+      "/risk/budgets",
+    );
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /save|create|delete/i })).not.toBeInTheDocument();
   });
@@ -89,8 +110,14 @@ describe("Budgets & Forecasting", () => {
         budget({
           budget_id: "u",
           name: "Unproven one",
-          evidence: { lookback_days: 30, checks: 0, last_check_at: null, blocking_interventions: 0 },
-          enforcement_summary: "Configured to DENY, but no enforcement check was recorded in the last 30 days.",
+          evidence: {
+            lookback_days: 30,
+            checks: 0,
+            last_check_at: null,
+            blocking_interventions: 0,
+          },
+          enforcement_summary:
+            "Configured to DENY, but no enforcement check was recorded in the last 30 days.",
         }),
         budget({
           budget_id: "m",
@@ -103,7 +130,8 @@ describe("Budgets & Forecasting", () => {
     );
     render(<FinOpsBudgetsPage />);
     const cards = await screen.findAllByTestId("budget-card");
-    const byName = (name: string) => cards.find((c) => c.textContent?.includes(name)) as HTMLElement;
+    const byName = (name: string) =>
+      cards.find((c) => c.textContent?.includes(name)) as HTMLElement;
     expect(byName("Enforced one")).toHaveTextContent(/Enforced · on exceed: Deny/);
     expect(byName("Unproven one")).toHaveTextContent(/Configured, no checks recorded/);
     expect(byName("Monitor one")).toHaveTextContent(/Monitor only/);

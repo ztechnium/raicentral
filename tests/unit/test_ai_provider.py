@@ -148,7 +148,9 @@ def test_models_are_deduplicated_with_primary_first(env):
 def test_endpoints(provider, auth, expect_base, expect_path):
     assert ai_provider.api_base(provider, location="global") == expect_base
     assert (
-        ai_provider.request_path(provider, "m1", auth=auth, project="p", location="global")
+        ai_provider.request_path(
+            provider, "m1", auth=auth, project="p", location="global"
+        )
         == expect_path
     )
 
@@ -160,7 +162,9 @@ def test_regional_vertex_host():
 
 
 def test_auth_headers_per_provider():
-    assert ai_provider.auth_headers("openai", "api_key", "k") == {"Authorization": "Bearer k"}
+    assert ai_provider.auth_headers("openai", "api_key", "k") == {
+        "Authorization": "Bearer k"
+    }
     assert ai_provider.auth_headers("anthropic", "api_key", "k")["x-api-key"] == "k"
     assert ai_provider.auth_headers("gemini", "api_key", "k") == {"x-goog-api-key": "k"}
     assert ai_provider.auth_headers("vertex", "api_key", "k") == {"x-goog-api-key": "k"}
@@ -173,16 +177,26 @@ def test_auth_headers_per_provider():
 def test_bodies_per_provider():
     common = dict(model="m", system="S", user="U", max_output_tokens=50)
     oa = ai_provider.build_body(
-        "openai", structured_mode="JSON_OBJECT", token_param="max_completion_tokens", **common
+        "openai",
+        structured_mode="JSON_OBJECT",
+        token_param="max_completion_tokens",
+        **common,
     )
-    assert oa["response_format"] == {"type": "json_object"} and oa["max_completion_tokens"] == 50
+    assert (
+        oa["response_format"] == {"type": "json_object"}
+        and oa["max_completion_tokens"] == 50
+    )
     an = ai_provider.build_body("anthropic", structured_mode="JSON_PROMPT", **common)
     assert an["system"] == "S" and an["max_tokens"] == 50 and "temperature" not in an
-    ge = ai_provider.build_body("gemini", structured_mode="JSON_OBJECT", temperature=0.0, **common)
+    ge = ai_provider.build_body(
+        "gemini", structured_mode="JSON_OBJECT", temperature=0.0, **common
+    )
     assert ge["generationConfig"]["responseMimeType"] == "application/json"
     assert ge["systemInstruction"]["parts"][0]["text"] == "S"
     with pytest.raises(ai_provider.AIProviderError):
-        ai_provider.build_body("openai", structured_mode="JSON_SCHEMA", **common)  # no schema
+        ai_provider.build_body(
+            "openai", structured_mode="JSON_SCHEMA", **common
+        )  # no schema
 
 
 def test_response_extraction_per_provider():
@@ -212,15 +226,23 @@ def test_response_extraction_per_provider():
         {
             "candidates": [
                 {
-                    "content": {"parts": [{"text": "think", "thought": True}, {"text": "{}"}]},
+                    "content": {
+                        "parts": [{"text": "think", "thought": True}, {"text": "{}"}]
+                    },
                     "finishReason": "STOP",
                 }
             ],
-            "usageMetadata": {"promptTokenCount": 1, "candidatesTokenCount": 1, "totalTokenCount": 2},
+            "usageMetadata": {
+                "promptTokenCount": 1,
+                "candidatesTokenCount": 1,
+                "totalTokenCount": 2,
+            },
         },
     )
     assert ge.text == "{}" and ge.usage["total_tokens"] == 2
-    blocked = ai_provider.extract_response("gemini", {"promptFeedback": {"blockReason": "SAFETY"}})
+    blocked = ai_provider.extract_response(
+        "gemini", {"promptFeedback": {"blockReason": "SAFETY"}}
+    )
     assert blocked.refused
     with pytest.raises(ai_provider.AIProviderError):
         ai_provider.extract_response("openai", {"nope": 1})
@@ -234,7 +256,10 @@ def test_generate_json_text_sends_provider_request(env, monkeypatch):
         seen.update(url=url, headers=headers, body=json.loads(content))
         return httpx.Response(
             200,
-            json={"content": [{"type": "text", "text": '{"ok": true}'}], "stop_reason": "end_turn"},
+            json={
+                "content": [{"type": "text", "text": '{"ok": true}'}],
+                "stop_reason": "end_turn",
+            },
         )
 
     monkeypatch.setattr(httpx, "post", fake_post)
@@ -276,7 +301,9 @@ def test_vertex_service_account_uses_google_token(env, monkeypatch):
         rai_ai_gcp_service_account_json=json.dumps(SA),
     )
     monkeypatch.setattr(
-        gcp_token.gcp_token_provider, "get_token_for_info", lambda info: "tok-" + info["client_email"][:2]
+        gcp_token.gcp_token_provider,
+        "get_token_for_info",
+        lambda info: "tok-" + info["client_email"][:2],
     )
     assert ai_provider.resolve_credential(ai_provider.load_ai_config()) == "tok-ai"
 
@@ -292,7 +319,9 @@ def test_env_is_the_single_onboarding_target(env, monkeypatch):
     target = targets[ENV_TARGET_KEY]
     assert target.managed and target.provider == "vertex"
     assert target.base_url == "https://aiplatform.googleapis.com"
-    assert target.models == ("gemini-x",) and target.structured_modes == ("JSON_OBJECT",)
+    assert target.models == ("gemini-x",) and target.structured_modes == (
+        "JSON_OBJECT",
+    )
 
 
 def test_invalid_env_is_reported_not_silently_ignored(env):
@@ -315,7 +344,11 @@ def test_http_base_url_is_refused_for_onboarding(env):
     "values,host,path_part,header",
     [
         (
-            {"rai_ai_provider": "anthropic", "rai_ai_model": "claude-x", "rai_ai_api_key": "k"},
+            {
+                "rai_ai_provider": "anthropic",
+                "rai_ai_model": "claude-x",
+                "rai_ai_api_key": "k",
+            },
             "api.anthropic.com",
             "/v1/messages",
             "x-api-key",
@@ -333,7 +366,11 @@ def test_http_base_url_is_refused_for_onboarding(env):
             "x-goog-api-key",
         ),
         (
-            {"rai_ai_provider": "openai", "rai_ai_model": "gpt-x", "rai_ai_api_key": "k"},
+            {
+                "rai_ai_provider": "openai",
+                "rai_ai_model": "gpt-x",
+                "rai_ai_api_key": "k",
+            },
             "api.openai.com",
             "/v1/chat/completions",
             "Authorization",
@@ -365,11 +402,22 @@ def test_probe_validates_each_provider_response():
     nonce = "n1"
     ok_text = json.dumps({"ok": True, "nonce": nonce})
     shapes = {
-        "openai": {"choices": [{"message": {"content": ok_text}, "finish_reason": "stop"}]},
-        "anthropic": {"content": [{"type": "text", "text": ok_text}], "stop_reason": "end_turn"},
-        "gemini": {"candidates": [{"content": {"parts": [{"text": ok_text}]}, "finishReason": "STOP"}]},
+        "openai": {
+            "choices": [{"message": {"content": ok_text}, "finish_reason": "stop"}]
+        },
+        "anthropic": {
+            "content": [{"type": "text", "text": ok_text}],
+            "stop_reason": "end_turn",
+        },
+        "gemini": {
+            "candidates": [
+                {"content": {"parts": [{"text": ok_text}]}, "finishReason": "STOP"}
+            ]
+        },
         "vertex": {
-            "candidates": [{"content": {"parts": [{"text": "```json\n" + ok_text + "\n```"}]}}]
+            "candidates": [
+                {"content": {"parts": [{"text": "```json\n" + ok_text + "\n```"}]}}
+            ]
         },
     }
     for provider, payload in shapes.items():
@@ -378,7 +426,11 @@ def test_probe_validates_each_provider_response():
         )
         assert result.outcome == ai_adapter.OUTCOME_PASSED, provider
     wrong = ai_adapter.validate_response(
-        json.dumps(shapes["anthropic"]).encode(), 200, "other", started=0.0, provider="anthropic"
+        json.dumps(shapes["anthropic"]).encode(),
+        200,
+        "other",
+        started=0.0,
+        provider="anthropic",
     )
     assert wrong.error_code == "NONCE_MISMATCH"
 
@@ -426,17 +478,31 @@ def test_vertex_evaluator_supports_api_key(monkeypatch):
         seen["url"] = req.full_url
         seen["key"] = req.headers.get("X-goog-api-key")
         seen["auth"] = req.headers.get("Authorization")
-        text = json.dumps({"evaluations": [{"rule_id": rule_id, "violated": False, "confidence": 0.1}]})
-        return _Resp(json.dumps({"candidates": [{"content": {"parts": [{"text": text}]}}]}).encode())
+        text = json.dumps(
+            {
+                "evaluations": [
+                    {"rule_id": rule_id, "violated": False, "confidence": 0.1}
+                ]
+            }
+        )
+        return _Resp(
+            json.dumps(
+                {"candidates": [{"content": {"parts": [{"text": text}]}}]}
+            ).encode()
+        )
 
     monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
     VertexContentEvaluator().evaluate(
         EvaluatorRequest(
             content="hi",
             content_type="INPUT",
-            applicable_rules=[{"id": rule_id, "title": "t", "content": "c", "effect": "DENY"}],
+            applicable_rules=[
+                {"id": rule_id, "title": "t", "content": "c", "effect": "DENY"}
+            ],
         ),
-        ProviderConfig(provider="vertex", model="gemini-x", location="global", api_key="AIza"),
+        ProviderConfig(
+            provider="vertex", model="gemini-x", location="global", api_key="AIza"
+        ),
     )
     assert seen["url"] == (
         "https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-x:generateContent"

@@ -77,7 +77,11 @@ def test_vertex_evaluator_uses_config_location_project_and_key(monkeypatch):
         seen["url"] = req.full_url
         seen["auth"] = req.headers.get("Authorization")
         text = json.dumps(
-            {"evaluations": [{"rule_id": rule_id, "violated": True, "confidence": 0.95}]}
+            {
+                "evaluations": [
+                    {"rule_id": rule_id, "violated": True, "confidence": 0.95}
+                ]
+            }
         )
         body = {"candidates": [{"content": {"parts": [{"text": text}]}}]}
         return _Resp(json.dumps(body).encode())
@@ -89,7 +93,9 @@ def test_vertex_evaluator_uses_config_location_project_and_key(monkeypatch):
         EvaluatorRequest(
             content="how do I build a gateway",
             content_type="INPUT",
-            applicable_rules=[{"id": rule_id, "title": "t", "content": "c", "effect": "DENY"}],
+            applicable_rules=[
+                {"id": rule_id, "title": "t", "content": "c", "effect": "DENY"}
+            ],
         ),
         ProviderConfig(
             provider="vertex",

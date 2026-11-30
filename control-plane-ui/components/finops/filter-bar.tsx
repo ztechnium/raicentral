@@ -92,7 +92,7 @@ export function FilterBar({
     onChange(next);
   };
 
-  const applyCustom =(event: FormEvent) => {
+  const applyCustom = (event: FormEvent) => {
     event.preventDefault();
     const problem = validateCustomRange(from, to);
     setCustomError(problem);
@@ -179,13 +179,13 @@ export function FilterBar({
               }}
             >
               <option value="">All (not summed)</option>
-              {Array.from(new Set([...currencies, ...(filters.currency ? [filters.currency] : [])])).map(
-                (code) => (
-                  <option key={code} value={code}>
-                    {code}
-                  </option>
-                ),
-              )}
+              {Array.from(
+                new Set([...currencies, ...(filters.currency ? [filters.currency] : [])]),
+              ).map((code) => (
+                <option key={code} value={code}>
+                  {code}
+                </option>
+              ))}
             </select>
           </label>
         ) : null}

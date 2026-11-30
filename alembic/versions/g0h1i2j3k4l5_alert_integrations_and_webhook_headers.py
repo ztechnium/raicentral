@@ -27,7 +27,9 @@ def upgrade() -> None:
         sa.Column("id", sa.UUID(), nullable=False),
         sa.Column("name", sa.String(), nullable=False),
         sa.Column("provider", sa.String(), nullable=False),
-        sa.Column("enabled", sa.Boolean(), nullable=False, server_default=sa.text("true")),
+        sa.Column(
+            "enabled", sa.Boolean(), nullable=False, server_default=sa.text("true")
+        ),
         sa.Column("status", sa.String(), nullable=False, server_default="ACTIVE"),
         sa.Column("event_types", sa.JSON(), nullable=False),
         sa.Column("config", sa.JSON(), nullable=False),
@@ -60,9 +62,12 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_index("ix_alert_channel_integrations_status", table_name="alert_channel_integrations")
     op.drop_index(
-        "ix_alert_channel_integrations_provider", table_name="alert_channel_integrations"
+        "ix_alert_channel_integrations_status", table_name="alert_channel_integrations"
+    )
+    op.drop_index(
+        "ix_alert_channel_integrations_provider",
+        table_name="alert_channel_integrations",
     )
     op.drop_table("alert_channel_integrations")
     op.drop_column("webhook_endpoints", "custom_headers")

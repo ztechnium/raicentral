@@ -131,7 +131,8 @@ export function buildResults(
     const claims = (gen.claims ?? {}) as Rec;
     const rel = (gen.relationships ?? {}) as Rec;
     const match = p.match_state ?? "Proposed";
-    const keyOf = (field: string) => str(claims[field]) ?? str(claims.key) ?? str(claims.name) ?? "";
+    const keyOf = (field: string) =>
+      str(claims[field]) ?? str(claims.key) ?? str(claims.name) ?? "";
     switch (p.entity_type) {
       case "ai_system": {
         const key = keyOf("system_key");
@@ -262,7 +263,8 @@ export function isApplyIntent(text: string): boolean {
   return isApplyConfirmation(text) || APPLY_INTENT_RE.test(text);
 }
 
-const REANALYZE_RE = /\b(re-?analy[sz]e|analy[sz]e (?:it |them |the files )?again|re-?run|redo|start over)\b/i;
+const REANALYZE_RE =
+  /\b(re-?analy[sz]e|analy[sz]e (?:it |them |the files )?again|re-?run|redo|start over)\b/i;
 
 /** An explicit request to run the document analysis again. */
 export function wantsReanalysis(text: string): boolean {
@@ -281,7 +283,10 @@ async function waitForRun(sessionId: string, runId: string, step: StepId): Promi
   let current = await getRun(sessionId, runId);
   while (current.active) {
     if (Date.now() - started > RUN_TIMEOUT_MS) {
-      throw new ChatPipelineError("This is taking longer than expected. Send a message to retry.", step);
+      throw new ChatPipelineError(
+        "This is taking longer than expected. Send a message to retry.",
+        step,
+      );
     }
     await sleep(POLL_MS);
     current = await getRun(sessionId, runId);
@@ -340,7 +345,11 @@ export async function analyzeMessage(input: SendInput): Promise<AnalysisOutcome>
       const existing = current.sources.find((s) => s.role === "USER_PROMPT" && s.included);
       let body = text;
       if (existing?.current_revision) {
-        const previous = await fetchRevisionText(sessionId, existing.id, existing.current_revision.id);
+        const previous = await fetchRevisionText(
+          sessionId,
+          existing.id,
+          existing.current_revision.id,
+        );
         body = `${previous.trimEnd()}\n\n---\n\n${text}`;
       }
       const saved = await saveTextSource(sessionId, {
@@ -371,7 +380,10 @@ export async function analyzeMessage(input: SendInput): Promise<AnalysisOutcome>
       }
     }
     if (current.sources.filter((s) => s.included).length === 0) {
-      throw new ChatPipelineError("Tell me about your AI systems, or attach a file to start.", "save");
+      throw new ChatPipelineError(
+        "Tell me about your AI systems, or attach a file to start.",
+        "save",
+      );
     }
     return current;
   });

@@ -63,12 +63,25 @@ import FinOpsPricingPage from "@/app/(app)/finops/pricing/page";
 describe("pricing lifecycle", () => {
   const now = new Date("2026-11-18T00:00:00Z");
   it("derives status from the effective window", () => {
-    expect(pricingStatus({ enabled: true, effective_from: "2026-01-01T00:00:00Z" }, now)).toBe("Active");
+    expect(pricingStatus({ enabled: true, effective_from: "2026-01-01T00:00:00Z" }, now)).toBe(
+      "Active",
+    );
     expect(
-      pricingStatus({ enabled: true, effective_from: "2025-01-01T00:00:00Z", effective_to: "2025-12-31T00:00:00Z" }, now),
+      pricingStatus(
+        {
+          enabled: true,
+          effective_from: "2025-01-01T00:00:00Z",
+          effective_to: "2025-12-31T00:00:00Z",
+        },
+        now,
+      ),
     ).toBe("Superseded");
-    expect(pricingStatus({ enabled: true, effective_from: "2027-01-01T00:00:00Z" }, now)).toBe("Scheduled");
-    expect(pricingStatus({ enabled: false, effective_from: "2026-01-01T00:00:00Z" }, now)).toBe("Disabled");
+    expect(pricingStatus({ enabled: true, effective_from: "2027-01-01T00:00:00Z" }, now)).toBe(
+      "Scheduled",
+    );
+    expect(pricingStatus({ enabled: false, effective_from: "2026-01-01T00:00:00Z" }, now)).toBe(
+      "Disabled",
+    );
   });
 
   it("never implies verification that did not happen", () => {

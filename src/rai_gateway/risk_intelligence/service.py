@@ -125,7 +125,9 @@ class RiskIntelligenceService:
             except ValueError as exc:
                 raise ValueError("Service account JSON is not valid JSON") from exc
             if not parsed.get("client_email") or not parsed.get("private_key"):
-                raise ValueError("Service account JSON needs client_email and private_key")
+                raise ValueError(
+                    "Service account JSON needs client_email and private_key"
+                )
             fields["service_account_json_encrypted"] = service_account_json
         row = self._repo.upsert_evaluator_config(**fields)
         self._db.commit()

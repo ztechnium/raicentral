@@ -366,8 +366,7 @@ export default function TrajectoryDetailPage() {
     return <p className="text-sm text-danger-600">{error ?? "Trajectory not found"}</p>;
   }
 
-  const riskLevel =
-    riskFindings?.highest_risk_level ?? null; // assurance is evidence quality, not risk
+  const riskLevel = riskFindings?.highest_risk_level ?? null; // assurance is evidence quality, not risk
   const findingCount =
     findings.evidence.length + findings.risk.length + findings.trajectoryFindings.length;
 

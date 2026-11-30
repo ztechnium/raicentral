@@ -24,7 +24,9 @@ UUID = postgresql.UUID(as_uuid=True)
 def upgrade() -> None:
     op.add_column(
         "onboarding_sessions",
-        sa.Column("session_kind", sa.String(24), nullable=False, server_default="INITIAL"),
+        sa.Column(
+            "session_kind", sa.String(24), nullable=False, server_default="INITIAL"
+        ),
     )
     op.add_column(
         "onboarding_sessions",
@@ -84,8 +86,12 @@ def upgrade() -> None:
         sa.Column("scope_notes", sa.Text(), nullable=True),
         sa.Column("status", sa.String(16), nullable=False, server_default="CONFIRMED"),
         sa.Column("confirmed_by", sa.String(), nullable=False),
-        sa.Column("confirmed_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
+        sa.Column(
+            "confirmed_at", sa.DateTime(timezone=True), server_default=sa.func.now()
+        ),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now()
+        ),
         sa.CheckConstraint(
             "baseline_kind IN ('APPLIED_RECEIPT','REVIEWED_CURRENT_STATE')",
             name="ck_onb_baseline_kind",
@@ -94,7 +100,9 @@ def upgrade() -> None:
             "status IN ('PREVIEW','CONFIRMED')", name="ck_onb_baseline_status"
         ),
     )
-    op.create_index("ix_onboarding_baselines_session_id", "onboarding_baselines", ["session_id"])
+    op.create_index(
+        "ix_onboarding_baselines_session_id", "onboarding_baselines", ["session_id"]
+    )
 
     op.create_table(
         "onboarding_source_lineage",
@@ -120,7 +128,9 @@ def upgrade() -> None:
         sa.Column("relationship", sa.String(16), nullable=False),
         sa.Column("effective_notes", sa.Text(), nullable=True),
         sa.Column("confirmed_by", sa.String(), nullable=False),
-        sa.Column("confirmed_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
+        sa.Column(
+            "confirmed_at", sa.DateTime(timezone=True), server_default=sa.func.now()
+        ),
         sa.CheckConstraint(
             "relationship IN ('SUPERSEDES','SUPPLEMENTS','INDEPENDENT')",
             name="ck_onb_source_lineage_rel",
@@ -150,7 +160,9 @@ def upgrade() -> None:
         sa.Column("digest", sa.String(64), nullable=False),
         sa.Column("status", sa.String(16), nullable=False, server_default="PREPARED"),
         sa.Column("created_by", sa.String(), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now()
+        ),
         sa.CheckConstraint(
             "status IN ('PREPARED','RUNNING','SUCCEEDED','FAILED','CANCELLED')",
             name="ck_onb_delta_plan_status",
@@ -168,7 +180,12 @@ def upgrade() -> None:
                 sa.Column("match_class", sa.String(32), nullable=False),
                 sa.Column("method_version", sa.String(16), nullable=False),
                 sa.Column("match_reason", sa.Text(), nullable=False),
-                sa.Column("evidence", sa.JSON(), nullable=False, server_default=sa.text("'{}'")),
+                sa.Column(
+                    "evidence",
+                    sa.JSON(),
+                    nullable=False,
+                    server_default=sa.text("'{}'"),
+                ),
             ],
         ),
         (
@@ -180,9 +197,24 @@ def upgrade() -> None:
                 sa.Column("before_digest", sa.String(64), nullable=True),
                 sa.Column("after_digest", sa.String(64), nullable=True),
                 sa.Column("summary", sa.Text(), nullable=False),
-                sa.Column("impact_level", sa.String(16), nullable=False, server_default="MEDIUM"),
-                sa.Column("resolution_status", sa.String(24), nullable=False, server_default="OPEN"),
-                sa.Column("provenance", sa.JSON(), nullable=False, server_default=sa.text("'{}'")),
+                sa.Column(
+                    "impact_level",
+                    sa.String(16),
+                    nullable=False,
+                    server_default="MEDIUM",
+                ),
+                sa.Column(
+                    "resolution_status",
+                    sa.String(24),
+                    nullable=False,
+                    server_default="OPEN",
+                ),
+                sa.Column(
+                    "provenance",
+                    sa.JSON(),
+                    nullable=False,
+                    server_default=sa.text("'{}'"),
+                ),
             ],
         ),
         (
@@ -193,8 +225,18 @@ def upgrade() -> None:
                 sa.Column("edge_type", sa.String(32), nullable=False),
                 sa.Column("reference_kind", sa.String(32), nullable=False),
                 sa.Column("reference_id", sa.String(128), nullable=False),
-                sa.Column("direct", sa.Boolean(), nullable=False, server_default=sa.text("true")),
-                sa.Column("confidence", sa.String(24), nullable=False, server_default="INFERRED_NEEDS_REVIEW"),
+                sa.Column(
+                    "direct",
+                    sa.Boolean(),
+                    nullable=False,
+                    server_default=sa.text("true"),
+                ),
+                sa.Column(
+                    "confidence",
+                    sa.String(24),
+                    nullable=False,
+                    server_default="INFERRED_NEEDS_REVIEW",
+                ),
                 sa.Column("reason", sa.Text(), nullable=False),
             ],
         ),
@@ -206,7 +248,11 @@ def upgrade() -> None:
                 sa.Column("current_domain_digest", sa.String(64), nullable=False),
                 sa.Column("source_digest", sa.String(64), nullable=False),
                 sa.Column("difference", sa.JSON(), nullable=False),
-                sa.Column("captured_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
+                sa.Column(
+                    "captured_at",
+                    sa.DateTime(timezone=True),
+                    server_default=sa.func.now(),
+                ),
             ],
         ),
         (
@@ -216,7 +262,9 @@ def upgrade() -> None:
                 sa.Column(
                     "verification_attempt_id",
                     UUID,
-                    sa.ForeignKey("onboarding_verification_attempts.id", ondelete="SET NULL"),
+                    sa.ForeignKey(
+                        "onboarding_verification_attempts.id", ondelete="SET NULL"
+                    ),
                     nullable=True,
                 ),
                 sa.Column("scenario_key", sa.String(64), nullable=False),
@@ -264,8 +312,12 @@ def upgrade() -> None:
             sa.ForeignKey("onboarding_update_decisions.id"),
             nullable=True,
         ),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
-        sa.CheckConstraint("edit_revision >= 1", name="ck_onb_update_decision_revision"),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now()
+        ),
+        sa.CheckConstraint(
+            "edit_revision >= 1", name="ck_onb_update_decision_revision"
+        ),
         sa.CheckConstraint(
             "decision IN ('KEEP','UPDATE','EXCLUDE','MATCH','CLARIFY','DEFER','SOURCE_ONLY')",
             name="ck_onb_update_decision",
@@ -313,8 +365,12 @@ def downgrade() -> None:
     op.drop_table("onboarding_baselines")
 
     op.drop_constraint("ck_onb_session_kind", "onboarding_sessions", type_="check")
-    op.drop_constraint("fk_onb_session_baseline_session", "onboarding_sessions", type_="foreignkey")
-    op.drop_index("ix_onboarding_sessions_baseline_session_id", table_name="onboarding_sessions")
+    op.drop_constraint(
+        "fk_onb_session_baseline_session", "onboarding_sessions", type_="foreignkey"
+    )
+    op.drop_index(
+        "ix_onboarding_sessions_baseline_session_id", table_name="onboarding_sessions"
+    )
     op.drop_column("onboarding_sessions", "update_status")
     op.drop_column("onboarding_sessions", "confirmed_baseline_id")
     op.drop_column("onboarding_sessions", "baseline_session_id")

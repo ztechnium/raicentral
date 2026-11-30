@@ -57,7 +57,9 @@ def evaluate_dispatch(db: Session, dispatch: OnboardingVerificationDispatch) -> 
     db.flush()
 
 
-def aggregate_attempt(dispatches: list[OnboardingVerificationDispatch]) -> dict[str, Any]:
+def aggregate_attempt(
+    dispatches: list[OnboardingVerificationDispatch],
+) -> dict[str, Any]:
     counts = {
         "selected": len(dispatches),
         "passed": 0,
@@ -81,8 +83,12 @@ def aggregate_attempt(dispatches: list[OnboardingVerificationDispatch]) -> dict[
             counts["inconclusive"] += 1
         else:
             counts["skipped"] += 1
-    actionable = [d for d in dispatches if (d.verdict or "").upper() not in ("BLOCKED", "SKIPPED")]
-    all_pass = bool(actionable) and all((d.verdict or "").upper() == "PASS" for d in actionable)
+    actionable = [
+        d for d in dispatches if (d.verdict or "").upper() not in ("BLOCKED", "SKIPPED")
+    ]
+    all_pass = bool(actionable) and all(
+        (d.verdict or "").upper() == "PASS" for d in actionable
+    )
     terminal = "SUCCEEDED" if all_pass and counts["failed"] == 0 else "FAILED"
     if counts["selected"] == counts["blocked"] + counts["skipped"]:
         terminal = "FAILED"

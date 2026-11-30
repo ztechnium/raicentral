@@ -4,24 +4,23 @@ from __future__ import annotations
 
 import pytest
 
+from rai_gateway.provider_gateway.production.domain import PolicyCacheNamespace
 from rai_gateway.provider_gateway.production.fail_closed import (
     FailClosedDependency,
     FailClosedMatrix,
     FailClosedOutcome,
 )
-from rai_gateway.provider_gateway.production.domain import PolicyCacheNamespace
 from rai_gateway.provider_gateway.production.limits import gateway_limits
 from rai_gateway.provider_gateway.production.policy_cache import shared_policy_cache
-from rai_gateway.provider_gateway.production.upstream_guard import assert_safe_upstream_url
+from rai_gateway.provider_gateway.production.upstream_guard import (
+    assert_safe_upstream_url,
+)
 from rai_gateway.runtime_enforcement.gateway_action import GatewayEnforcementMode
 
 
 def test_fail_closed_matrix_enforce_denies_policy_outage() -> None:
     matrix = FailClosedMatrix(mode=GatewayEnforcementMode.ENFORCE)
-    assert (
-        matrix.resolve(FailClosedDependency.POLICY_SERVICE)
-        == FailClosedOutcome.DENY
-    )
+    assert matrix.resolve(FailClosedDependency.POLICY_SERVICE) == FailClosedOutcome.DENY
     assert matrix.should_deny(FailClosedDependency.POLICY_SERVICE)
 
 
@@ -35,9 +34,7 @@ def test_fail_closed_observe_allows_policy_outage() -> None:
 
 
 def test_policy_cache_ttl_and_invalidation() -> None:
-    shared_policy_cache.invalidate(
-        PolicyCacheNamespace.AUTHORITY_SNAPSHOT, "runtime-1"
-    )
+    shared_policy_cache.invalidate(PolicyCacheNamespace.AUTHORITY_SNAPSHOT, "runtime-1")
     entry = shared_policy_cache.put(
         PolicyCacheNamespace.AUTHORITY_SNAPSHOT,
         "runtime-1",
@@ -45,16 +42,16 @@ def test_policy_cache_ttl_and_invalidation() -> None:
         ttl_seconds=60,
     )
     assert entry.digest
-    hit = shared_policy_cache.get(
-        PolicyCacheNamespace.AUTHORITY_SNAPSHOT, "runtime-1"
-    )
+    hit = shared_policy_cache.get(PolicyCacheNamespace.AUTHORITY_SNAPSHOT, "runtime-1")
     assert hit is not None
     shared_policy_cache.invalidate_fast_paths("credential_revoke:rid-9")
     assert hit is not None  # different key; smoke invalidation path
 
 
 @pytest.mark.asyncio
-async def test_gateway_lifecycle_defers_in_flight_until_stream_wrapper_finishes() -> None:
+async def test_gateway_lifecycle_defers_in_flight_until_stream_wrapper_finishes() -> (
+    None
+):
     from starlette.responses import StreamingResponse
 
     from rai_gateway.provider_gateway.api import to_starlette
@@ -157,8 +154,8 @@ async def test_to_starlette_defers_lifecycle_until_stream_consumed() -> None:
 
 
 def test_finops_estimate_attaches_variance() -> None:
-    from rai_gateway.provider_gateway.production.finops import attach_finops_metadata
     from rai_gateway.provider_gateway.domain import UsageInfo
+    from rai_gateway.provider_gateway.production.finops import attach_finops_metadata
 
     meta = attach_finops_metadata(
         {"provider": "openai"},

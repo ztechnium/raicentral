@@ -556,17 +556,9 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
             onReload={reload}
           />
 
-          <InventoryPanel
-            session={session}
-            canManage={access.canManage}
-            onReload={reload}
-          />
+          <InventoryPanel session={session} canManage={access.canManage} onReload={reload} />
 
-          <GovernancePanel
-            session={session}
-            canManage={access.canManage}
-            onReload={reload}
-          />
+          <GovernancePanel session={session} canManage={access.canManage} onReload={reload} />
 
           <UpdateChangesPanel sessionId={sessionId} />
           <ReviewApplyPanel session={session} canManage={access.canManage} onReload={reload} />
