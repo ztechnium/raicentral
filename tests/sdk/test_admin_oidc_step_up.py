@@ -6,10 +6,10 @@ import base64
 import time
 import uuid
 
+import jwt
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
-from jose import jwt
 
 from rai_gateway.approval.api import _server_approver_context
 from rai_gateway.approval.authorization import (
@@ -150,7 +150,7 @@ def test_admin_oidc_rejects_disallowed_alg(monkeypatch):
     _private_pem, jwks = _rsa_keypair()
     cache = _configure_admin_oidc(monkeypatch, jwks=jwks)
     now = int(time.time())
-    # Manually craft header with alg=none (jose may refuse to encode it)
+    # Manually craft header with alg=none (PyJWT refuses to encode it)
     header = (
         base64.urlsafe_b64encode(b'{"alg":"none","typ":"JWT"}')
         .rstrip(b"=")

@@ -198,7 +198,7 @@ def require_user(
     2. Header: Authorization: Bearer <token>
     3. Header: X-Admin-Token (legacy, production-unsafe)
     """
-    from jose import JWTError, jwt
+    import jwt
 
     from rai_gateway.auth.tokens import USER_SESSION_TYPE, decode_user_access_token
     from rai_gateway.core.auth import decode_admin_access_token
@@ -226,9 +226,9 @@ def require_user(
         # Peek at token type without fully trusting claims yet.
         token_type = None
         try:
-            unverified = jwt.get_unverified_claims(bearer_token)
+            unverified = jwt.decode(bearer_token, options={"verify_signature": False})
             token_type = unverified.get("type")
-        except JWTError:
+        except jwt.PyJWTError:
             token_type = None
 
         if token_type == USER_SESSION_TYPE:

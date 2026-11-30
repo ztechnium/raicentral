@@ -18,8 +18,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
+import jwt
 from fastapi import Depends, Header
-from jose import JWTError, jwt
 from sqlalchemy.orm import Session
 
 from rai_gateway.core.config import settings
@@ -140,7 +140,7 @@ def decode_admin_access_token(token: str) -> AdminIdentity:
             amr=amr,
             auth_time=int(auth_time) if auth_time is not None else None,
         )
-    except (JWTError, ValueError) as err:
+    except (jwt.PyJWTError, ValueError) as err:
         raise RaiException(
             error_code=ErrorCode.UNAUTHENTICATED,
             message="Invalid admin session token",

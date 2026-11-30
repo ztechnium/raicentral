@@ -34,6 +34,10 @@ and a vulnerability report as release assets. See the
 
 ### Security
 
+- Replaced the unmaintained `python-jose` with PyJWT for session tokens, OIDC verification
+  and Google service-account assertions. This removes `python-jose`, `ecdsa`, `rsa`,
+  `pyasn1` and `six`, clears the critical `python-jose` and high `ecdsa` findings, and
+  CI's dependency audit no longer ignores any advisory.
 - Removed 2 critical and 66 high-severity findings (Trivy) from the UI image, all in build
   tooling that the image no longer ships.
 - Upgraded Next.js to 15.5.29.
