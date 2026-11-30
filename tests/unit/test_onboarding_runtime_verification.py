@@ -6,8 +6,8 @@ import uuid
 
 from rai_gateway.onboarding.verification_schemas import (
     VERIFICATION_LIMITS,
-    SaveRuntimeContextBody,
     RuntimeSelectedIds,
+    SaveRuntimeContextBody,
     default_verification_scenarios,
 )
 

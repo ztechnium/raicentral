@@ -11,7 +11,12 @@ from rai_gateway.models.onboarding import (
     OnboardingRuntimeContext,
 )
 from rai_gateway.onboarding.runtime_preflight import inspect_runtime_readiness
-from rai_gateway.onboarding.service import Access, IntakeError, IntakeService, canonical_digest_obj
+from rai_gateway.onboarding.service import (
+    Access,
+    IntakeError,
+    IntakeService,
+    canonical_digest_obj,
+)
 from rai_gateway.onboarding.verification_schemas import DELEGATION_MODES
 
 
@@ -245,7 +250,11 @@ class RuntimeContextService:
             .one_or_none()
         )
         if row is None:
-            raise IntakeError(404, "RUNTIME_CONTEXT_NOT_FOUND", "Save runtime context first")
+            raise IntakeError(
+                404, "RUNTIME_CONTEXT_NOT_FOUND", "Save runtime context first"
+            )
         if row.row_version != expected_row_version:
-            raise IntakeError(409, "ROW_VERSION_CONFLICT", "Runtime context version mismatch")
+            raise IntakeError(
+                409, "ROW_VERSION_CONFLICT", "Runtime context version mismatch"
+            )
         return row

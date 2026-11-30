@@ -70,7 +70,9 @@ class GovernanceProposalService:
                     "generated": generated,
                     "match_state": match.get("match_state", "Proposed"),
                     "capability": capability,
-                    "runtime_verification": capability.get("runtime_verification", "NOT_RUN"),
+                    "runtime_verification": capability.get(
+                        "runtime_verification", "NOT_RUN"
+                    ),
                 }
             )
         return out
@@ -81,7 +83,9 @@ class GovernanceProposalService:
                 return item
         return None
 
-    def _current_reconciliation(self) -> OnboardingGovernanceReconciliationSnapshot | None:
+    def _current_reconciliation(
+        self,
+    ) -> OnboardingGovernanceReconciliationSnapshot | None:
         ps = self._set()
         if ps.current_reconciliation_id is None:
             return None

@@ -10,12 +10,12 @@ from sqlalchemy.orm import Session
 
 from rai_gateway.models.onboarding import (
     OnboardingExtractedBlock,
-    OnboardingInventoryProposal,
     OnboardingGovernanceCall,
     OnboardingGovernanceClause,
     OnboardingGovernanceProposal,
     OnboardingGovernanceProposalSet,
     OnboardingGovernanceReconciliationSnapshot,
+    OnboardingInventoryProposal,
     OnboardingRun,
 )
 from rai_gateway.models.productization import BackgroundJob
@@ -25,7 +25,9 @@ from rai_gateway.onboarding.governance_proposals import (
     clauses_from_fixture_partition,
     proposals_from_clauses,
 )
-from rai_gateway.onboarding.governance_reconciliation import reconcile_governance_proposals
+from rai_gateway.onboarding.governance_reconciliation import (
+    reconcile_governance_proposals,
+)
 from rai_gateway.onboarding.governance_snapshot import capture_governance_baseline
 from rai_gateway.onboarding.preparation import (
     TerminalError,
@@ -77,7 +79,9 @@ def _execute_plan(db: Session, run: OnboardingRun) -> dict[str, Any]:
     clauses: list[dict[str, Any]] = []
     ordinal_base = 0
     for part in partitions:
-        texts = [_partition_text(db, bid) for bid in part.get("primary_block_ids") or []]
+        texts = [
+            _partition_text(db, bid) for bid in part.get("primary_block_ids") or []
+        ]
         merged = "\n".join(texts)
         part_clauses = clauses_from_fixture_partition(merged)
         for c in part_clauses:
@@ -151,7 +155,10 @@ def _publish_set(
     snap = OnboardingGovernanceReconciliationSnapshot(
         set_id=ps.id,
         edit_version=1,
-        baseline_projection={"digest": baseline.digest, "record_count": baseline.projection["record_count"]},
+        baseline_projection={
+            "digest": baseline.digest,
+            "record_count": baseline.projection["record_count"],
+        },
         baseline_digest=baseline.digest,
         matching_rule_version=recon_body["matching_rule_version"],
         matches=recon_body["matches"],
@@ -164,7 +171,9 @@ def _publish_set(
     return ps
 
 
-def _known_systems(db: Session, inventory_set_id: uuid.UUID | None) -> list[tuple[str, str]]:
+def _known_systems(
+    db: Session, inventory_set_id: uuid.UUID | None
+) -> list[tuple[str, str]]:
     """AI systems a requirement may bind to: this session's proposals + the registry."""
     known: dict[str, str] = {}
     if inventory_set_id is not None:
@@ -180,7 +189,9 @@ def _known_systems(db: Session, inventory_set_id: uuid.UUID | None) -> list[tupl
     return sorted(known.items())
 
 
-def _fail(db: Session, run_id: uuid.UUID, job_id: uuid.UUID, token: str, code: str) -> str:
+def _fail(
+    db: Session, run_id: uuid.UUID, job_id: uuid.UUID, token: str, code: str
+) -> str:
     db.rollback()
     ok = publish_failure(db, run_id, job_id, token, code=code, terminal=True)
     return "failed" if ok else "lost_ownership"
@@ -213,7 +224,9 @@ def _run_live(
             schema=governance_ai.OUTPUT_SCHEMA,
             schema_name="onboarding_governance",
             user_prompt=lambda blocks: governance_ai.build_user_prompt(blocks, known),
-            parse=lambda text, blocks: governance_ai.parse_partition(text, blocks, keys),
+            parse=lambda text, blocks: governance_ai.parse_partition(
+                text, blocks, keys
+            ),
             summarize=lambda r: {
                 "requirement_count": len(r.requirements),
                 "dropped_unverified": r.dropped_unverified,

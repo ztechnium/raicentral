@@ -38,13 +38,21 @@ def upgrade() -> None:
             sa.ForeignKey("onboarding_applications.id", ondelete="SET NULL"),
             nullable=True,
         ),
-        sa.Column("selected", sa.JSON(), nullable=False, server_default=sa.text("'{}'")),
+        sa.Column(
+            "selected", sa.JSON(), nullable=False, server_default=sa.text("'{}'")
+        ),
         sa.Column("selection_digest", sa.String(64), nullable=False, server_default=""),
-        sa.Column("delegation_mode", sa.String(16), nullable=False, server_default="NONE"),
+        sa.Column(
+            "delegation_mode", sa.String(16), nullable=False, server_default="NONE"
+        ),
         sa.Column("row_version", sa.Integer(), nullable=False, server_default="1"),
         sa.Column("updated_by", sa.String(), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), server_default=sa.func.now()
+        ),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now()
+        ),
         sa.CheckConstraint(
             "delegation_mode IN ('NONE','EXPLICIT','TENANT')",
             name="ck_onb_runtime_ctx_delegation",
@@ -77,7 +85,9 @@ def upgrade() -> None:
         sa.Column("payload", sa.JSON(), nullable=False),
         sa.Column("payload_digest", sa.String(64), nullable=False),
         sa.Column("created_by", sa.String(), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now()
+        ),
         sa.Column("discarded_at", sa.DateTime(timezone=True), nullable=True),
         sa.CheckConstraint(
             "status IN ('PREPARED','ACTIVATING','ACTIVATED','FAILED','DISCARDED')",
@@ -97,8 +107,12 @@ def upgrade() -> None:
         sa.Column("scope", sa.String(255), nullable=False),
         sa.Column("key_digest", sa.String(64), nullable=False),
         sa.Column("fingerprint", sa.String(64), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
-        sa.UniqueConstraint("scope", "key_digest", name="uq_onb_activation_receipt_scope_key"),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now()
+        ),
+        sa.UniqueConstraint(
+            "scope", "key_digest", name="uq_onb_activation_receipt_scope_key"
+        ),
     )
 
     op.create_table(
@@ -121,7 +135,9 @@ def upgrade() -> None:
         sa.Column("payload", sa.JSON(), nullable=False),
         sa.Column("payload_digest", sa.String(64), nullable=False),
         sa.Column("created_by", sa.String(), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now()
+        ),
         sa.Column("discarded_at", sa.DateTime(timezone=True), nullable=True),
         sa.CheckConstraint(
             "status IN ('PREPARED','VERIFYING','VERIFIED','FAILED','DISCARDED')",
@@ -152,12 +168,16 @@ def upgrade() -> None:
             nullable=False,
         ),
         sa.Column("outcome", sa.String(16), nullable=True),
-        sa.Column("started_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
+        sa.Column(
+            "started_at", sa.DateTime(timezone=True), server_default=sa.func.now()
+        ),
         sa.Column("ended_at", sa.DateTime(timezone=True), nullable=True),
         sa.UniqueConstraint(
             "plan_id", "attempt_number", name="uq_onb_verification_attempt_number"
         ),
-        sa.CheckConstraint("attempt_number >= 1", name="ck_onb_verification_attempt_number"),
+        sa.CheckConstraint(
+            "attempt_number >= 1", name="ck_onb_verification_attempt_number"
+        ),
     )
 
     op.create_table(
@@ -172,8 +192,12 @@ def upgrade() -> None:
         sa.Column("ordinal", sa.Integer(), nullable=False),
         sa.Column("scenario_key", sa.String(64), nullable=False),
         sa.Column("status", sa.String(16), nullable=False, server_default="PENDING"),
-        sa.Column("evidence", sa.JSON(), nullable=False, server_default=sa.text("'{}'")),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
+        sa.Column(
+            "evidence", sa.JSON(), nullable=False, server_default=sa.text("'{}'")
+        ),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now()
+        ),
         sa.UniqueConstraint(
             "attempt_id", "ordinal", name="uq_onb_verification_dispatch_ordinal"
         ),
@@ -219,9 +243,13 @@ def upgrade() -> None:
 
     op.add_column(
         "evaluation_plans",
-        sa.Column("purpose", sa.String(32), nullable=False, server_default="DEPLOYMENT"),
+        sa.Column(
+            "purpose", sa.String(32), nullable=False, server_default="DEPLOYMENT"
+        ),
     )
-    op.execute("UPDATE evaluation_plans SET purpose = 'DEPLOYMENT' WHERE purpose IS NULL")
+    op.execute(
+        "UPDATE evaluation_plans SET purpose = 'DEPLOYMENT' WHERE purpose IS NULL"
+    )
     op.drop_constraint("uq_evaluation_plan_digest", "evaluation_plans", type_="unique")
     op.create_unique_constraint(
         "uq_evaluation_plan_digest",
@@ -246,8 +274,12 @@ def downgrade() -> None:
         "stage IN ('PREPARE_SOURCES','EXTRACT_SOURCES','DISCOVER_INVENTORY',"
         "'GENERATE_GOVERNANCE','APPLY_CHANGESET')",
     )
-    op.drop_constraint("fk_onb_run_verification_plan", "onboarding_runs", type_="foreignkey")
-    op.drop_constraint("fk_onb_run_activation_plan", "onboarding_runs", type_="foreignkey")
+    op.drop_constraint(
+        "fk_onb_run_verification_plan", "onboarding_runs", type_="foreignkey"
+    )
+    op.drop_constraint(
+        "fk_onb_run_activation_plan", "onboarding_runs", type_="foreignkey"
+    )
     op.drop_column("onboarding_runs", "verification_plan_id")
     op.drop_column("onboarding_runs", "activation_plan_id")
 

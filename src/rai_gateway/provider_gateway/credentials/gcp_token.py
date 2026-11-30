@@ -74,7 +74,9 @@ class GcpAccessTokenProvider:
             try:
                 return json.loads(raw)
             except ValueError as exc:
-                raise GcpTokenError("GCP_SERVICE_ACCOUNT_JSON is not valid JSON") from exc
+                raise GcpTokenError(
+                    "GCP_SERVICE_ACCOUNT_JSON is not valid JSON"
+                ) from exc
         path = (settings.google_application_credentials or "").strip()
         if path:
             try:
@@ -103,7 +105,9 @@ class GcpAccessTokenProvider:
             },
             key,
             algorithm="RS256",
-            headers={"kid": info["private_key_id"]} if info.get("private_key_id") else None,
+            headers={"kid": info["private_key_id"]}
+            if info.get("private_key_id")
+            else None,
         )
         try:
             resp = httpx.post(

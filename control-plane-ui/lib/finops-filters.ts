@@ -39,18 +39,8 @@ export interface FinOpsFilterState {
 }
 
 export const ID_FILTERS = ["ai_system_id", "agent_id", "delegation_id"] as const;
-export const TEXT_FILTERS = [
-  "provider",
-  "model",
-  "environment",
-  "metering_source",
-] as const;
-export const FILTER_KEYS = [
-  ...ID_FILTERS,
-  ...TEXT_FILTERS,
-  "cost_state",
-  "currency",
-] as const;
+export const TEXT_FILTERS = ["provider", "model", "environment", "metering_source"] as const;
+export const FILTER_KEYS = [...ID_FILTERS, ...TEXT_FILTERS, "cost_state", "currency"] as const;
 export type FilterKey = (typeof FILTER_KEYS)[number];
 
 export const FILTER_LABELS: Record<FilterKey, string> = {
@@ -166,9 +156,9 @@ export function filtersToQuery(filters: FinOpsFilterState, now?: Date): FinOpsQu
 }
 
 export function activeFilters(filters: FinOpsFilterState): Array<[FilterKey, string]> {
-  return FILTER_KEYS.flatMap((key) => (filters[key] ? [[key, filters[key] as string]] : [])) as Array<
-    [FilterKey, string]
-  >;
+  return FILTER_KEYS.flatMap((key) =>
+    filters[key] ? [[key, filters[key] as string]] : [],
+  ) as Array<[FilterKey, string]>;
 }
 
 export function periodLabel(filters: FinOpsFilterState): string {

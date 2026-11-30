@@ -33,7 +33,9 @@ _GEMINI_PATH = re.compile(r"/models/(?P<model>[^/:]+)(?::(?P<op>[A-Za-z]+))?")
 logger = logging.getLogger("rai_gateway.provider_gateway.sdk")
 if not logger.handlers:
     _handler = logging.StreamHandler(sys.stderr)
-    _handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s sdk-trace %(message)s"))
+    _handler.setFormatter(
+        logging.Formatter("%(asctime)s %(levelname)s sdk-trace %(message)s")
+    )
     logger.addHandler(_handler)
     logger.setLevel(logging.INFO)
     logger.propagate = False

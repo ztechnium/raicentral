@@ -31,9 +31,7 @@ export function GovernancePanel({
   const [proposals, setProposals] = useState<GovernanceProposalSummary[]>([]);
   const extraction = session.extraction;
   const ready =
-    extraction?.state === "EXTRACTED" &&
-    extraction.coverage_acceptable &&
-    extraction.run_id;
+    extraction?.state === "EXTRACTED" && extraction.coverage_acceptable && extraction.run_id;
 
   const loadProposals = useCallback(async () => {
     const sets = await listGovernanceSets(session.id);

@@ -7,7 +7,9 @@ from uuid import uuid4
 
 import pytest
 
-from rai_gateway.network_enforcement.attestation import compute_runtime_attestation_status
+from rai_gateway.network_enforcement.attestation import (
+    compute_runtime_attestation_status,
+)
 from rai_gateway.network_enforcement.bypass_rules import evaluate_bypass
 from rai_gateway.network_enforcement.dedup import observed_event_dedup_key
 from rai_gateway.network_enforcement.deployment_modes import GatewayNetworkRolloutMode
@@ -41,7 +43,9 @@ def _payload(**kwargs) -> ObservedConnectionPayload:
         ("example.com", None),
     ],
 )
-def test_classify_destination(hostname: str, provider: ProviderDestinationClass | None) -> None:
+def test_classify_destination(
+    hostname: str, provider: ProviderDestinationClass | None
+) -> None:
     assert classify_destination(hostname) == provider
 
 

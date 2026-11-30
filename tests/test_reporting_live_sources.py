@@ -107,8 +107,11 @@ def _assert_live_sources(db_session, system):
     assert risk.open_findings >= 1
     assert risk.severity_distribution.high >= 1
     assert (risk.status_distribution.get("OPEN") or 0) >= 1
+    # The ranking keeps the top ten systems, and other suites share this database,
+    # so look this system up in a report filtered to it.
+    scoped = build_risk_report(db_session, ReportFilters(ai_system_id=system.id))
     system_row = next(
-        item for item in risk.risk_by_ai_system if item.name == system.name
+        item for item in scoped.risk_by_ai_system if item.name == system.name
     )
     assert system_row.value == 1
     assert risk.finding_trends

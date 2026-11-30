@@ -23,9 +23,16 @@ from rai_gateway.onboarding.ai_configuration import (
 )
 from rai_gateway.onboarding.discovery_planner import PARTITION_TARGET_BYTES
 from rai_gateway.onboarding.extraction import configured_limits
-from rai_gateway.onboarding.governance_schemas import GOVERNANCE_LIMITS, GOVERNANCE_PLAN_VERSION
+from rai_gateway.onboarding.governance_schemas import (
+    GOVERNANCE_LIMITS,
+    GOVERNANCE_PLAN_VERSION,
+)
 from rai_gateway.onboarding.governance_snapshot import capture_governance_baseline
-from rai_gateway.onboarding.service import STAGE_EXTRACT, canonical_digest_obj, sha256_hex
+from rai_gateway.onboarding.service import (
+    STAGE_EXTRACT,
+    canonical_digest_obj,
+    sha256_hex,
+)
 from rai_gateway.sdk.domain import BackgroundJobStatus
 
 
@@ -116,7 +123,9 @@ def build_governance_plan(
     include_suggested_controls: bool,
     actor: str,
 ) -> tuple[dict[str, Any], str]:
-    inventory_parent = _require_inventory_parent(db, session_id, inventory_proposal_set_id)
+    inventory_parent = _require_inventory_parent(
+        db, session_id, inventory_proposal_set_id
+    )
     blocks = _policy_blocks(db, extraction_run.id)
     if not blocks:
         raise ValueError("NO_EXTRACTED_BLOCKS")
@@ -205,5 +214,7 @@ def build_governance_plan(
     return body, digest
 
 
-def eligible_extraction_for_governance(db: Session, session_id: uuid.UUID) -> OnboardingRun:
+def eligible_extraction_for_governance(
+    db: Session, session_id: uuid.UUID
+) -> OnboardingRun:
     return _require_extraction(db, session_id)

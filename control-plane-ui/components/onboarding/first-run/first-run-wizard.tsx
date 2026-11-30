@@ -397,9 +397,8 @@ export function FirstRunWizard() {
               <p className="text-xs text-ink-500">
                 Creating also approves each AI system, agent and version in your name, creates a{" "}
                 <strong>development</strong> runtime for each system, issues its credential
-                {ruleCount
-                  ? ` and adds ${ruleCount} ${ruleCount === 1 ? "rule" : "rules"}`
-                  : ""}. These actions are written to the audit log.
+                {ruleCount ? ` and adds ${ruleCount} ${ruleCount === 1 ? "rule" : "rules"}` : ""}.
+                These actions are written to the audit log.
               </p>
             ) : null}
 

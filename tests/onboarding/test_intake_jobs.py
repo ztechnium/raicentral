@@ -29,6 +29,10 @@ ADMIN_ACCESS = Access(
     can_manage=True,
     can_inventory=True,
     can_governance=True,
+    can_apply=True,
+    can_registry_write=True,
+    can_policies_write=True,
+    can_risk_manage=True,
 )
 
 

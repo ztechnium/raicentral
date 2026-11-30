@@ -101,7 +101,9 @@ export default function AssistantPage() {
                     }}
                     className="w-full rounded border border-accent-600 bg-base-50 px-2 py-1 text-sm text-ink-900 outline-none"
                   />
-                  <span className="block pt-1 text-xs text-ink-500">Enter to save · Esc to cancel</span>
+                  <span className="block pt-1 text-xs text-ink-500">
+                    Enter to save · Esc to cancel
+                  </span>
                 </div>
               ) : (
                 <>
@@ -112,7 +114,9 @@ export default function AssistantPage() {
                     title="Double-click to rename"
                     aria-current={c.id === activeId ? "true" : undefined}
                     className={`w-full rounded-lg px-3 py-2 pr-16 text-left transition ${
-                      c.id === activeId ? "bg-accent-50 text-ink-900" : "text-ink-700 hover:bg-base-100"
+                      c.id === activeId
+                        ? "bg-accent-50 text-ink-900"
+                        : "text-ink-700 hover:bg-base-100"
                     }`}
                   >
                     <span className="block truncate text-sm font-medium">{c.title}</span>
@@ -126,7 +130,17 @@ export default function AssistantPage() {
                       onClick={() => startRename(c)}
                       className="flex h-7 w-7 items-center justify-center rounded-full text-ink-500 hover:bg-base-200 hover:text-ink-900"
                     >
-                      <svg aria-hidden width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <svg
+                        aria-hidden
+                        width="14"
+                        height="14"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
                         <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
                       </svg>
                     </button>
@@ -149,7 +163,12 @@ export default function AssistantPage() {
 
       <div className="min-w-0 flex-1">
         {activeId && (
-          <OnboardingChat key={activeId} conversationId={activeId} variant="page" onNewChat={newChat} />
+          <OnboardingChat
+            key={activeId}
+            conversationId={activeId}
+            variant="page"
+            onNewChat={newChat}
+          />
         )}
       </div>
     </div>

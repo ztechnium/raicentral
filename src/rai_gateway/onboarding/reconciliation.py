@@ -129,26 +129,30 @@ def match_proposal(
     elif entity_type in SCOPE_KEY_TYPES:
         table_key, field = SCOPE_KEY_TYPES[entity_type]
         scope = claims.get("scope") or "ORGANIZATION"
-        key = claims.get(field.replace("_key", "_key")) or claims.get(
-            "tool_key"
-        ) or claims.get("server_key") or claims.get("service_key") or claims.get(
-            "data_source_key"
+        key = (
+            claims.get(field.replace("_key", "_key"))
+            or claims.get("tool_key")
+            or claims.get("server_key")
+            or claims.get("service_key")
+            or claims.get("data_source_key")
         )
         if isinstance(key, str):
             idx = f"{scope}:{key}"
-            rid = snapshot.projection["indexes"].get(
-                {
-                    "tool": "tool_by_scope_key",
-                    "mcp_server": "mcp_by_scope_key",
-                    "external_service": "service_by_scope_key",
-                    "data_source": "data_by_scope_key",
-                }[entity_type],
-                {},
-            ).get(idx)
-            if rid:
-                row = next(
-                    r for r in snapshot.projection[table_key] if r["id"] == rid
+            rid = (
+                snapshot.projection["indexes"]
+                .get(
+                    {
+                        "tool": "tool_by_scope_key",
+                        "mcp_server": "mcp_by_scope_key",
+                        "external_service": "service_by_scope_key",
+                        "data_source": "data_by_scope_key",
+                    }[entity_type],
+                    {},
                 )
+                .get(idx)
+            )
+            if rid:
+                row = next(r for r in snapshot.projection[table_key] if r["id"] == rid)
                 candidates.append(
                     {
                         "match_kind": "EXACT_SCOPE_KEY",
@@ -159,15 +163,19 @@ def match_proposal(
                 )
             elif scope == "ORGANIZATION" and key:
                 platform_idx = f"PLATFORM:{key}"
-                pid = snapshot.projection["indexes"].get(
-                    {
-                        "tool": "tool_by_scope_key",
-                        "mcp_server": "mcp_by_scope_key",
-                        "external_service": "service_by_scope_key",
-                        "data_source": "data_by_scope_key",
-                    }[entity_type],
-                    {},
-                ).get(platform_idx)
+                pid = (
+                    snapshot.projection["indexes"]
+                    .get(
+                        {
+                            "tool": "tool_by_scope_key",
+                            "mcp_server": "mcp_by_scope_key",
+                            "external_service": "service_by_scope_key",
+                            "data_source": "data_by_scope_key",
+                        }[entity_type],
+                        {},
+                    )
+                    .get(platform_idx)
+                )
                 if pid:
                     row = next(
                         r for r in snapshot.projection[table_key] if r["id"] == pid
@@ -265,9 +273,7 @@ def _resolve_match_state(
     return "Proposed"
 
 
-def _suggested_action(
-    match_state: str, candidates: list[dict[str, Any]]
-) -> str:
+def _suggested_action(match_state: str, candidates: list[dict[str, Any]]) -> str:
     if match_state == "Matched":
         return "REUSE"
     if any(c.get("match_kind") == "PLATFORM_REUSE_CANDIDATE" for c in candidates):
@@ -281,8 +287,10 @@ def _suggest_create(
     blockers: list[dict[str, Any]],
     candidates: list[dict[str, Any]],
 ) -> dict[str, Any]:
-    if not claims.get("system_key") and not claims.get("agent_key") and not claims.get(
-        "name"
+    if (
+        not claims.get("system_key")
+        and not claims.get("agent_key")
+        and not claims.get("name")
     ):
         blockers.append(
             {
@@ -321,9 +329,7 @@ def _field_diffs(
     }.get(entity_type)
     if table is None:
         return []
-    row = next(
-        (r for r in snapshot.projection[table] if r["id"] == record_id), None
-    )
+    row = next((r for r in snapshot.projection[table] if r["id"] == record_id), None)
     if row is None:
         return []
     diffs: list[dict[str, Any]] = []

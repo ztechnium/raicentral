@@ -23,10 +23,14 @@ def compute_verification_impacts(
     impacts: list[dict[str, Any]] = []
     for ordinal, dispatch in enumerate(dispatches):
         scenario_key = dispatch.get("scenario_key") or f"scenario-{ordinal}"
-        target_digest = (dispatch.get("evidence") or {}).get("target_digest") or "unknown"
+        target_digest = (dispatch.get("evidence") or {}).get(
+            "target_digest"
+        ) or "unknown"
         if material:
             applicability = "STALE"
-            reason = "A governed dependency changed since the recorded verification target"
+            reason = (
+                "A governed dependency changed since the recorded verification target"
+            )
         else:
             applicability = "CURRENT"
             reason = "No material dependency change detected for this scenario"

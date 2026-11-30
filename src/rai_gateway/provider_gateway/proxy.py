@@ -190,9 +190,7 @@ class ProviderProxy:
 
         streaming = adapter.is_streaming(request)
         runtime_key = secret[:16] if secret else None
-        stream_slot = (
-            (runtime_key, adapter.provider_name) if streaming else None
-        )
+        stream_slot = (runtime_key, adapter.provider_name) if streaming else None
         if streaming:
             from rai_gateway.provider_gateway.production.limits import gateway_limits
 
@@ -220,7 +218,9 @@ class ProviderProxy:
             raise errors.credential_scope_denied(exc.reason, decision=decision) from exc
         except ProviderCredentialUnavailable as exc:
             _release_stream_slot(stream_slot)
-            raise errors.credential_unavailable(exc.provider, decision=decision) from exc
+            raise errors.credential_unavailable(
+                exc.provider, decision=decision
+            ) from exc
 
         defer_stream_release = False
         try:
@@ -337,9 +337,7 @@ class ProviderProxy:
         params = dict(credential.query_params) or None
         if not streaming:
             streaming = adapter.is_streaming(request)
-        stream_slot = (
-            (runtime_key, adapter.provider_name) if streaming else None
-        )
+        stream_slot = (runtime_key, adapter.provider_name) if streaming else None
         started = time.monotonic()
         pre_estimate = estimate_for_gateway_execution(
             db,
@@ -530,7 +528,9 @@ class ProviderProxy:
         return ProxyResponse(
             status_code=upstream.status_code,
             headers=adapter.sanitize_response_metadata(dict(upstream.headers)),
-            stream=relay_stream(upstream, collector, on_done, lifecycle=stream_lifecycle),
+            stream=relay_stream(
+                upstream, collector, on_done, lifecycle=stream_lifecycle
+            ),
             receipt_id=_rid(decision),
         )
 
@@ -704,7 +704,11 @@ class ProviderProxy:
         """Withhold a non-streaming response that violates a DENY Content Rule."""
         try:
             parsed = json.loads(body) if body else None
-            text = adapter.extract_response_text(parsed) if isinstance(parsed, dict) else None
+            text = (
+                adapter.extract_response_text(parsed)
+                if isinstance(parsed, dict)
+                else None
+            )
         except Exception:
             return None
         if not text or await self._content_mode(decision) != "ENFORCE":
@@ -754,7 +758,9 @@ class ProviderProxy:
         await self._transport.aclose()
 
 
-def _record_content(receipt_id: Any, content: dict[str, Any], session_scope: Any) -> None:
+def _record_content(
+    receipt_id: Any, content: dict[str, Any], session_scope: Any
+) -> None:
     """Best effort: keep prompt/response evidence if the agent version opted in."""
     try:
         from rai_gateway.evidence.service import TrajectoryService

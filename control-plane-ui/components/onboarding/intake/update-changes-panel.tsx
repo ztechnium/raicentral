@@ -11,10 +11,10 @@ import {
 } from "@/lib/onboarding-api";
 
 async function fetchDeltaSummary(sessionId: string) {
-  const res = await fetch(
-    `/api/productization/onboarding/sessions/${sessionId}/delta/summary`,
-    { credentials: "include", cache: "no-store" },
-  );
+  const res = await fetch(`/api/productization/onboarding/sessions/${sessionId}/delta/summary`, {
+    credentials: "include",
+    cache: "no-store",
+  });
   if (!res.ok) throw await toError(res);
   return res.json();
 }
@@ -90,22 +90,19 @@ export function UpdateChangesPanel({ sessionId }: { sessionId: string }) {
             setBusy(true);
             setError(null);
             try {
-              await fetch(
-                `/api/productization/onboarding/sessions/${sessionId}/delta/preview`,
-                {
-                  method: "POST",
-                  credentials: "include",
-                  headers: {
-                    "Content-Type": "application/json",
-                    "Idempotency-Key": newIdempotencyKey(),
-                  },
-                  body: JSON.stringify({
-                    baseline_id: session.confirmed_baseline_id,
-                    expected_row_version: session.row_version,
-                    requested_input_revision: session.input_revision,
-                  }),
+              await fetch(`/api/productization/onboarding/sessions/${sessionId}/delta/preview`, {
+                method: "POST",
+                credentials: "include",
+                headers: {
+                  "Content-Type": "application/json",
+                  "Idempotency-Key": newIdempotencyKey(),
                 },
-              );
+                body: JSON.stringify({
+                  baseline_id: session.confirmed_baseline_id,
+                  expected_row_version: session.row_version,
+                  requested_input_revision: session.input_revision,
+                }),
+              });
               await reload();
             } catch (e) {
               const api = e instanceof IntakeApiError ? e : null;

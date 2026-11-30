@@ -95,7 +95,10 @@ function MissingRates() {
           ) : (
             <ul className="divide-y divide-base-200" data-testid="missing-rates">
               {data.items.map((row) => (
-                <li key={row.key ?? "none"} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                <li
+                  key={row.key ?? "none"}
+                  className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm"
+                >
                   <span className="break-words font-medium text-ink-900">
                     {row.label ?? "Calls with no model name"}
                   </span>
@@ -263,10 +266,14 @@ export default function FinOpsPricingPage() {
             ]}
             rows={items.map((row) => [
               row.provider,
-              <span key="m" className="break-words">{row.model}</span>,
+              <span key="m" className="break-words">
+                {row.model}
+              </span>,
               pricingStatus(row),
               row.effective_from ? new Date(row.effective_from).toLocaleDateString("en-GB") : "—",
-              row.effective_to ? new Date(row.effective_to).toLocaleDateString("en-GB") : "Open-ended",
+              row.effective_to
+                ? new Date(row.effective_to).toLocaleDateString("en-GB")
+                : "Open-ended",
               row.input_token_price,
               row.output_token_price,
               row.cached_input_token_price ?? "—",
@@ -275,7 +282,13 @@ export default function FinOpsPricingPage() {
               [row.region, row.service_tier].filter(Boolean).join(" / ") || "—",
               verificationLabel(row.verified_at),
               row.source_url ? (
-                <a key="s" href={row.source_url} target="_blank" rel="noreferrer" className="text-accent-700 underline">
+                <a
+                  key="s"
+                  href={row.source_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-accent-700 underline"
+                >
                   Source
                 </a>
               ) : (

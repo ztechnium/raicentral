@@ -23,7 +23,9 @@ from rai_gateway.models.database import Base
 
 class ObservedConnectionEvent(Base):
     __tablename__ = "observed_connection_events"
-    __table_args__ = (UniqueConstraint("dedup_key", name="uq_observed_connection_dedup"),)
+    __table_args__ = (
+        UniqueConstraint("dedup_key", name="uq_observed_connection_dedup"),
+    )
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     observed_at = Column(DateTime(timezone=True), nullable=False, index=True)

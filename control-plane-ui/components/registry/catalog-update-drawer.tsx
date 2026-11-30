@@ -118,10 +118,9 @@ function ModelEditor({
           disabled={saving}
           onChange={(e) => setForm({ ...form, provider: e.target.value })}
         >
-          {form.provider &&
-            !GATEWAY_PROVIDERS.some((p) => p.value === form.provider) && (
-              <option value={form.provider}>{form.provider} (not a gateway provider)</option>
-            )}
+          {form.provider && !GATEWAY_PROVIDERS.some((p) => p.value === form.provider) && (
+            <option value={form.provider}>{form.provider} (not a gateway provider)</option>
+          )}
           {GATEWAY_PROVIDERS.map((p) => (
             <option key={p.value} value={p.value}>
               {p.label}

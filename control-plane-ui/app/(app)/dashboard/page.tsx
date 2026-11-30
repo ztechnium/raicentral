@@ -48,7 +48,15 @@ function formatWhen(value?: string | null) {
   return Number.isNaN(parsed.getTime()) ? null : parsed.toLocaleString();
 }
 
-function KpiLink({ href, label, children }: { href: string; label: string; children: React.ReactNode }) {
+function KpiLink({
+  href,
+  label,
+  children,
+}: {
+  href: string;
+  label: string;
+  children: React.ReactNode;
+}) {
   return (
     <Link
       href={href}
@@ -61,7 +69,13 @@ function KpiLink({ href, label, children }: { href: string; label: string; child
 }
 
 function KpiSkeleton() {
-  return <div role="status" aria-label="Loading metric" className="h-20 animate-pulse rounded-lg bg-base-100" />;
+  return (
+    <div
+      role="status"
+      aria-label="Loading metric"
+      className="h-20 animate-pulse rounded-lg bg-base-100"
+    />
+  );
 }
 
 function DashboardContent() {
@@ -118,7 +132,8 @@ function DashboardContent() {
     if (spendBySystem.status !== "ready") return null;
     const map = new Map<string, number>();
     // Unpriced systems stay absent (unknown), never recorded as 0.
-    for (const item of spendBySystem.data.items) if (item.key && item.cost !== null) map.set(item.key, item.cost);
+    for (const item of spendBySystem.data.items)
+      if (item.key && item.cost !== null) map.set(item.key, item.cost);
     return map;
   }, [spendBySystem]);
   const reviewRows = useMemo(
@@ -139,7 +154,11 @@ function DashboardContent() {
     const actions = portfolio.data.runtime_activity.governed_actions;
     const items = [
       { label: "Register an AI system", done: systems > 0, href: "/governance/registry" },
-      { label: "Run your first governed action", done: (actions ?? 0) > 0, href: "/app/onboarding" },
+      {
+        label: "Run your first governed action",
+        done: (actions ?? 0) > 0,
+        href: "/app/onboarding",
+      },
     ];
     return items.every((item) => item.done) ? null : items;
   }, [portfolio]);
@@ -155,7 +174,11 @@ function DashboardContent() {
             <Badge variant={activeOrganization ? "accent" : "neutral"}>
               {activeOrganization?.name ?? "No organization selected"}
             </Badge>
-            <div role="group" aria-label="Reporting period" className="flex overflow-hidden rounded-md border border-base-200">
+            <div
+              role="group"
+              aria-label="Reporting period"
+              className="flex overflow-hidden rounded-md border border-base-200"
+            >
               {(Object.keys(PERIODS) as PeriodKey[]).map((option) => (
                 <button
                   key={option}
@@ -164,7 +187,9 @@ function DashboardContent() {
                   onClick={() => setPeriod(option)}
                   className={cn(
                     "px-3 py-1.5 text-xs font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-600",
-                    period === option ? "bg-accent-600 text-white" : "bg-base-50 text-ink-600 hover:bg-base-100",
+                    period === option
+                      ? "bg-accent-600 text-white"
+                      : "bg-base-50 text-ink-600 hover:bg-base-100",
                   )}
                 >
                   {PERIODS[option].label}
@@ -185,8 +210,13 @@ function DashboardContent() {
       <SetupEntry />
 
       {setup ? (
-        <section aria-label="Setup checklist" className="rounded-lg border border-accent-200 bg-accent-50 p-4">
-          <h2 className="text-sm font-semibold text-ink-900">Finish setting up your organization</h2>
+        <section
+          aria-label="Setup checklist"
+          className="rounded-lg border border-accent-200 bg-accent-50 p-4"
+        >
+          <h2 className="text-sm font-semibold text-ink-900">
+            Finish setting up your organization
+          </h2>
           <ul className="mt-2 space-y-1 text-sm">
             {setup.map((item) => (
               <li key={item.label} className="flex items-center gap-2">
@@ -194,7 +224,10 @@ function DashboardContent() {
                 {item.done ? (
                   <span className="text-ink-500 line-through">{item.label}</span>
                 ) : (
-                  <Link href={item.href} className="font-semibold text-accent-700 hover:text-accent-500">
+                  <Link
+                    href={item.href}
+                    className="font-semibold text-accent-700 hover:text-accent-500"
+                  >
                     {item.label} →
                   </Link>
                 )}
@@ -235,11 +268,21 @@ function DashboardContent() {
               <KpiCard
                 title="Critical & High Risks"
                 value={String(risk.data.critical_findings + risk.data.high_findings)}
-                tone={risk.data.critical_findings > 0 ? "danger" : risk.data.high_findings > 0 ? "warn" : "neutral"}
+                tone={
+                  risk.data.critical_findings > 0
+                    ? "danger"
+                    : risk.data.high_findings > 0
+                      ? "warn"
+                      : "neutral"
+                }
                 trend={`${risk.data.critical_findings} critical · ${risk.data.high_findings} high · open findings`}
               />
             ) : (
-              <KpiCard title="Critical & High Risks" value="Unavailable" trend="Could not be loaded" />
+              <KpiCard
+                title="Critical & High Risks"
+                value="Unavailable"
+                trend="Could not be loaded"
+              />
             )}
           </KpiLink>
         )}
@@ -251,7 +294,9 @@ function DashboardContent() {
               title={`AI Spend · ${PERIODS[period].label}`}
               value={spend.value}
               tone={
-                finops.status === "ready" && finops.data.budget_pressure.exceeded > 0 ? "danger" : "neutral"
+                finops.status === "ready" && finops.data.budget_pressure.exceeded > 0
+                  ? "danger"
+                  : "neutral"
               }
               trend={
                 finops.status === "ready"
@@ -303,19 +348,26 @@ function DashboardContent() {
         title="Requires your attention"
         description="Prioritized by severity, then due date. Pending approvals assigned to you are not included yet."
         actions={
-          <Link href="/portfolio" className="text-sm font-semibold text-accent-700 hover:text-accent-500">
+          <Link
+            href="/portfolio"
+            className="text-sm font-semibold text-accent-700 hover:text-accent-500"
+          >
             View all
           </Link>
         }
       >
         {attentionLoading && sortedAttention.length === 0 ? (
-          <div role="status" aria-label="Loading attention queue" className="h-24 animate-pulse rounded-md bg-base-100" />
+          <div
+            role="status"
+            aria-label="Loading attention queue"
+            className="h-24 animate-pulse rounded-md bg-base-100"
+          />
         ) : (
           <div className="space-y-3">
             {attentionFailed > 0 ? (
               <p role="alert" className="text-xs text-warn-700">
-                {attentionFailed} source{attentionFailed === 1 ? "" : "s"} could not be loaded or are not
-                permitted for your role, so this list may be incomplete.{" "}
+                {attentionFailed} source{attentionFailed === 1 ? "" : "s"} could not be loaded or
+                are not permitted for your role, so this list may be incomplete.{" "}
                 <button
                   type="button"
                   className="underline"
@@ -340,16 +392,25 @@ function DashboardContent() {
               <ul className="divide-y divide-base-200">
                 {sortedAttention.slice(0, 8).map((item) => (
                   <li key={item.key} className="flex flex-wrap items-center gap-3 py-2.5">
-                    <Badge variant={severityVariant(item.severity)}>{item.severity || "INFO"}</Badge>
+                    <Badge variant={severityVariant(item.severity)}>
+                      {item.severity || "INFO"}
+                    </Badge>
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium text-ink-900">{item.title}</p>
                       <p className="truncate text-xs text-ink-500">
                         {item.reason}
-                        {item.dueAt && formatWhen(item.dueAt) ? ` · Due ${formatWhen(item.dueAt)}` : ""}
-                        {!item.dueAt && formatWhen(item.updatedAt) ? ` · Updated ${formatWhen(item.updatedAt)}` : ""}
+                        {item.dueAt && formatWhen(item.dueAt)
+                          ? ` · Due ${formatWhen(item.dueAt)}`
+                          : ""}
+                        {!item.dueAt && formatWhen(item.updatedAt)
+                          ? ` · Updated ${formatWhen(item.updatedAt)}`
+                          : ""}
                       </p>
                     </div>
-                    <Link href={item.href} className="text-sm font-semibold text-accent-700 hover:text-accent-500">
+                    <Link
+                      href={item.href}
+                      className="text-sm font-semibold text-accent-700 hover:text-accent-500"
+                    >
                       {item.action} →
                     </Link>
                   </li>
@@ -364,7 +425,11 @@ function DashboardContent() {
         <Panel
           title="AI spend over time"
           description={`${PERIODS[period].label} · ${currency}. Cost per bucket as reported by FinOps; estimated and metered amounts are not split in this series.`}
-          actions={<Link href="/finops" className="text-sm font-semibold text-accent-700">View details</Link>}
+          actions={
+            <Link href="/finops" className="text-sm font-semibold text-accent-700">
+              View details
+            </Link>
+          }
         >
           <WidgetBody state={series} label="spend trend" onRetry={retrySeries}>
             {(data) =>
@@ -384,7 +449,11 @@ function DashboardContent() {
         <Panel
           title="New risk findings over time"
           description={`${PERIODS[period].label} · findings raised per bucket.`}
-          actions={<Link href="/risk/findings" className="text-sm font-semibold text-accent-700">View details</Link>}
+          actions={
+            <Link href="/risk/findings" className="text-sm font-semibold text-accent-700">
+              View details
+            </Link>
+          }
         >
           <WidgetBody state={risk} label="risk trend" onRetry={retryRisk}>
             {(data) =>
@@ -425,7 +494,11 @@ function DashboardContent() {
                       ? "Unavailable"
                       : "—"
                     : (formatMoney(row.spend, currency) ?? "Unavailable"),
-                  <Link key={`${row.id}-go`} href={row.href} className="font-semibold text-accent-700">
+                  <Link
+                    key={`${row.id}-go`}
+                    href={row.href}
+                    className="font-semibold text-accent-700"
+                  >
                     Review system
                   </Link>,
                 ])}
@@ -434,15 +507,19 @@ function DashboardContent() {
           }
         </WidgetBody>
         {spendBySystem.status === "error" ? (
-          <button type="button" onClick={retrySpend} className="mt-2 text-xs text-accent-700 underline">
+          <button
+            type="button"
+            onClick={retrySpend}
+            className="mt-2 text-xs text-accent-700 underline"
+          >
             Retry loading spend
           </button>
         ) : null}
       </Panel>
 
       <p className="text-xs text-ink-400">
-        Gateway health is intentionally not shown: no trusted gateway telemetry API is available yet, and
-        gateway availability would not prove policy enforcement.{" "}
+        Gateway health is intentionally not shown: no trusted gateway telemetry API is available
+        yet, and gateway availability would not prove policy enforcement.{" "}
         <Link href="/runtime/trajectories" className="font-semibold text-accent-700">
           View runtime activity
         </Link>

@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
+import json
+import socket
 import uuid
 from datetime import datetime, timedelta, timezone
 
 import pytest
-
-import json
 
 from rai_gateway.alert_integrations.providers import build_delivery
 from rai_gateway.alert_integrations.service import AlertIntegrationService
@@ -19,6 +19,7 @@ from rai_gateway.events.alert_catalog import (
     event_type_matches,
 )
 from rai_gateway.models.productization import WebhookDelivery
+from rai_gateway.sdk import webhooks
 from rai_gateway.sdk.webhooks import WebhookService
 
 
@@ -45,10 +46,16 @@ def test_event_type_wildcards() -> None:
     assert event_type_matches("enforcement.*", ENFORCEMENT_DENY)
     assert event_type_matches("approval.*", "approval.requested")
     assert not event_type_matches("enforcement.deny", RISK_FINDING_CREATED)
-    assert any_subscription_matches(["enforcement.*", "risk.finding.created"], ENFORCEMENT_DENY)
+    assert any_subscription_matches(
+        ["enforcement.*", "risk.finding.created"], ENFORCEMENT_DENY
+    )
 
 
-def test_create_integration_and_list(db_session) -> None:
+def test_create_integration_and_list(db_session, monkeypatch) -> None:
+    # `.test` hosts never resolve. Resolve this one to a public address so the
+    # SSRF check in validate_webhook_url still runs, without real DNS.
+    public = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("8.8.8.8", 443))]
+    monkeypatch.setattr(webhooks.socket, "getaddrinfo", lambda *a, **k: public)
     svc = AlertIntegrationService(db_session)
     row = svc.create_integration(
         name="Ops Slack",
@@ -128,10 +135,8 @@ def test_create_integration_rejects_unknown_provider(db_session) -> None:
             created_by="tester",
         )
 
-def test_slack_delivery_includes_finding_and_trajectory_links(monkeypatch):
-    import json
 
-    from rai_gateway.alert_integrations.providers import build_delivery
+def test_slack_delivery_includes_finding_and_trajectory_links(monkeypatch):
     from rai_gateway.core.config import settings
 
     monkeypatch.setattr(settings, "app_public_url", "https://rai.example.com/")

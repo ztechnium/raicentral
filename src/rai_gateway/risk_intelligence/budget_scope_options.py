@@ -34,7 +34,9 @@ SUPPORTED_SCOPES = {
 }
 
 
-def _opt(value: Any, label: str, detail: str | None = None, **extra: Any) -> dict[str, Any]:
+def _opt(
+    value: Any, label: str, detail: str | None = None, **extra: Any
+) -> dict[str, Any]:
     return {"value": str(value), "label": label, "detail": detail, **extra}
 
 
@@ -158,6 +160,4 @@ def list_scope_options(
         if not ids:
             return []
         q = q.filter(ToolResource.id.in_(ids))
-    return [
-        _opt(t.id, t.name, t.tool_key, tool_name=t.name) for t in q.all()
-    ]
+    return [_opt(t.id, t.name, t.tool_key, tool_name=t.name) for t in q.all()]

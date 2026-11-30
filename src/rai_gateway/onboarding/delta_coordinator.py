@@ -84,7 +84,9 @@ class DeltaUpdateService:
                     "id": str(b.id),
                     "baseline_kind": b.baseline_kind,
                     "domain_digest": b.domain_digest,
-                    "confirmed_at": b.confirmed_at.isoformat() if b.confirmed_at else None,
+                    "confirmed_at": b.confirmed_at.isoformat()
+                    if b.confirmed_at
+                    else None,
                 }
                 for b in confirmed
             ],
@@ -235,7 +237,9 @@ class DeltaUpdateService:
         prev_id = uuid.UUID(str(body["previous_revision_id"]))
         new_id = uuid.UUID(str(body["new_revision_id"]))
         if prev_id == new_id:
-            raise IntakeError(422, "LINEAGE_CYCLE", "Cannot relate a revision to itself")
+            raise IntakeError(
+                422, "LINEAGE_CYCLE", "Cannot relate a revision to itself"
+            )
         row = OnboardingSourceLineage(
             session_id=session_id,
             previous_revision_id=prev_id,
@@ -251,7 +255,9 @@ class DeltaUpdateService:
             self.db.commit()
         except Exception as exc:
             self.db.rollback()
-            raise IntakeError(409, "LINEAGE_CONFLICT", "Lineage already recorded") from exc
+            raise IntakeError(
+                409, "LINEAGE_CONFLICT", "Lineage already recorded"
+            ) from exc
         return {"id": str(row.id), "relationship": row.relationship}
 
     def preview_delta_plan(
@@ -317,18 +323,24 @@ class DeltaUpdateService:
         _require_update_enabled()
         session = self.svc._get_session(session_id, lock=True)
         scope = self.svc._scope("delta_run", session_id)
-        fingerprint = self.svc._fingerprint({"plan_id": str(plan_id), "digest": expected_plan_digest})
+        fingerprint = self.svc._fingerprint(
+            {"plan_id": str(plan_id), "digest": expected_plan_digest}
+        )
         receipt = self.svc._lookup_receipt(scope, idempotency_key, fingerprint)
         if receipt is not None:
             self.db.rollback()
-            return self.svc._run_result(session_id, receipt.resource_id, access, replayed=True)
+            return self.svc._run_result(
+                session_id, receipt.resource_id, access, replayed=True
+            )
         try:
             self.svc._check_mutable(session, expected_row_version, require_idle=False)
             plan = self.db.get(OnboardingDeltaPlan, plan_id)
             if plan is None or plan.session_id != session_id:
                 raise IntakeError(404, "PLAN_NOT_FOUND", "Delta plan not found")
             if plan.digest != expected_plan_digest:
-                raise IntakeError(409, "PLAN_STALE", "Delta plan is stale; preview again")
+                raise IntakeError(
+                    409, "PLAN_STALE", "Delta plan is stale; preview again"
+                )
             if self.svc._active_run(session_id) is not None:
                 raise IntakeError(409, "RUN_ACTIVE", "A session run is already active")
             run = self._create_delta_run(session, plan)
@@ -411,7 +423,9 @@ class DeltaUpdateService:
             self.db.query(OnboardingVerificationImpact)
             .filter(
                 OnboardingVerificationImpact.delta_plan_id == plan.id,
-                OnboardingVerificationImpact.applicability.in_(("STALE", "REVIEW_REQUIRED")),
+                OnboardingVerificationImpact.applicability.in_(
+                    ("STALE", "REVIEW_REQUIRED")
+                ),
             )
             .count()
         )
@@ -532,7 +546,9 @@ class DeltaUpdateService:
             .first()
         )
         if prior and prior.edit_version != expected_version:
-            raise IntakeError(409, "RECONCILIATION_STALE", "Reconciliation version changed")
+            raise IntakeError(
+                409, "RECONCILIATION_STALE", "Reconciliation version changed"
+            )
         difference = reconcile_views(
             baseline_projection=baseline.domain_projection,
             baseline_digest=baseline.domain_digest,
@@ -684,7 +700,9 @@ class DeltaUpdateService:
         return inventory, clauses
 
     @staticmethod
-    def load_applied_bindings(db: Session, baseline_session_id: uuid.UUID) -> list[dict[str, Any]]:
+    def load_applied_bindings(
+        db: Session, baseline_session_id: uuid.UUID
+    ) -> list[dict[str, Any]]:
         app = (
             db.query(OnboardingApplication)
             .filter(

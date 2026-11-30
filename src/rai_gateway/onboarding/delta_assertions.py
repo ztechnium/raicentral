@@ -100,7 +100,13 @@ def inventory_assertions(proposals: list[dict[str, Any]]) -> list[dict[str, Any]
             stable_key = claims.get("system_key")
         elif entity_type == "agent":
             stable_key = claims.get("agent_key")
-        elif entity_type in ("model", "tool", "mcp_server", "data_source", "external_service"):
+        elif entity_type in (
+            "model",
+            "tool",
+            "mcp_server",
+            "data_source",
+            "external_service",
+        ):
             stable_key = claims.get("resource_key") or claims.get("name")
         subject = normalize_identifier(stable_key or proposal.get("id"))
         predicate = normalize_identifier(entity_type)
@@ -108,7 +114,10 @@ def inventory_assertions(proposals: list[dict[str, Any]]) -> list[dict[str, Any]
         identity = assertion_identity(subject, predicate, scope or None)
         normalized_value = {
             "entity_type": entity_type,
-            "claims": {k: normalize_text(v) if isinstance(v, str) else v for k, v in claims.items()},
+            "claims": {
+                k: normalize_text(v) if isinstance(v, str) else v
+                for k, v in claims.items()
+            },
         }
         out.append(
             {
@@ -130,11 +139,17 @@ def governance_assertions(clauses: list[dict[str, Any]]) -> list[dict[str, Any]]
     out: list[dict[str, Any]] = []
     for clause in clauses:
         requirement = clause.get("requirement") or {}
-        subject = normalize_identifier(requirement.get("subject") or requirement.get("title"))
-        predicate = normalize_identifier(requirement.get("predicate") or requirement.get("kind"))
+        subject = normalize_identifier(
+            requirement.get("subject") or requirement.get("title")
+        )
+        predicate = normalize_identifier(
+            requirement.get("predicate") or requirement.get("kind")
+        )
         threshold = normalize_threshold_clause(requirement.get("threshold_text"))
         scope = normalize_identifier(requirement.get("scope"))
-        identity = assertion_identity(subject or f"clause-{clause.get('ordinal')}", predicate, scope or None)
+        identity = assertion_identity(
+            subject or f"clause-{clause.get('ordinal')}", predicate, scope or None
+        )
         normalized_value = {
             "requirement": requirement,
             "threshold": threshold,
@@ -180,7 +195,9 @@ def compare_assertion_sets(
         after = by_id_after.get(identity)
         if before is None and after is not None:
             diffs.append(
-                AssertionDiff("ADDED", identity, None, after, "New assertion in updated source")
+                AssertionDiff(
+                    "ADDED", identity, None, after, "New assertion in updated source"
+                )
             )
             continue
         if before is not None and after is None:
@@ -196,22 +213,46 @@ def compare_assertion_sets(
             continue
         assert before is not None and after is not None
         if before["digest"] == after["digest"]:
-            diffs.append(AssertionDiff("UNCHANGED", identity, before, after, "Semantically unchanged"))
+            diffs.append(
+                AssertionDiff(
+                    "UNCHANGED", identity, before, after, "Semantically unchanged"
+                )
+            )
             continue
-        if before.get("predicate") == after.get("predicate") and before.get("subject") == after.get("subject"):
+        if before.get("predicate") == after.get("predicate") and before.get(
+            "subject"
+        ) == after.get("subject"):
             before_prov = before.get("provenance") or {}
             after_prov = after.get("provenance") or {}
-            if before_prov.get("anchor") and after_prov.get("anchor") and before_prov.get("anchor") != after_prov.get("anchor"):
+            if (
+                before_prov.get("anchor")
+                and after_prov.get("anchor")
+                and before_prov.get("anchor") != after_prov.get("anchor")
+            ):
                 diffs.append(
-                    AssertionDiff("MOVED", identity, before, after, "Source anchor moved; semantics require review")
+                    AssertionDiff(
+                        "MOVED",
+                        identity,
+                        before,
+                        after,
+                        "Source anchor moved; semantics require review",
+                    )
                 )
             else:
                 diffs.append(
-                    AssertionDiff("MODIFIED", identity, before, after, "Material semantic change detected")
+                    AssertionDiff(
+                        "MODIFIED",
+                        identity,
+                        before,
+                        after,
+                        "Material semantic change detected",
+                    )
                 )
         else:
             diffs.append(
-                AssertionDiff("MODIFIED", identity, before, after, "Predicate or subject changed")
+                AssertionDiff(
+                    "MODIFIED", identity, before, after, "Predicate or subject changed"
+                )
             )
     return diffs
 

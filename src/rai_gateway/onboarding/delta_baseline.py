@@ -16,7 +16,9 @@ from rai_gateway.onboarding.registry_snapshot import capture_snapshot
 from rai_gateway.onboarding.service import canonical_digest_obj
 
 
-def _merge_projections(registry: dict[str, Any], governance: dict[str, Any]) -> dict[str, Any]:
+def _merge_projections(
+    registry: dict[str, Any], governance: dict[str, Any]
+) -> dict[str, Any]:
     return {
         "registry": registry,
         "governance": governance,

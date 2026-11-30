@@ -55,9 +55,7 @@ def test_upstream_url_strips_gateway_prefix() -> None:
 
     cred = StaticResolver().resolve("openai")
     req = ProxyRequest("POST", "/providers/openai/v1/embeddings", {}, b"{}")
-    assert (
-        adapter.upstream_url(req, cred) == "https://upstream.test/v1/embeddings"
-    )
+    assert adapter.upstream_url(req, cred) == "https://upstream.test/v1/embeddings"
 
 
 def test_extract_usage_chat_shape() -> None:

@@ -9,13 +9,12 @@ from fastapi import APIRouter, Depends, Header, HTTPException, status
 from sqlalchemy.orm import Session
 
 import rai_gateway.models.network_bypass  # noqa: F401
+from rai_gateway.core.authorization import require_permission
 from rai_gateway.core.config import settings
 from rai_gateway.core.database import get_db
-from rai_gateway.core.authorization import require_permission
 from rai_gateway.core.tenant_context import TenantContext
 from rai_gateway.network_enforcement.domain import (
     ObservedConnectionBatch,
-    ObservedConnectionPayload,
 )
 from rai_gateway.network_enforcement.service import BypassDetectionService
 

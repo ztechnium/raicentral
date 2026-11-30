@@ -12,7 +12,7 @@ from sqlalchemy import text
 
 from rai_gateway.core.config import settings
 from rai_gateway.models.onboarding import OnboardingAIConfiguration
-from rai_gateway.onboarding.ai_configuration import AIConfigService, current_effective
+from rai_gateway.onboarding.ai_configuration import AIConfigService
 from rai_gateway.onboarding.preparation import run_pass
 from rai_gateway.onboarding.reconciliation import proposals_from_fixture_partition
 from rai_gateway.onboarding.storage import get_source_store
@@ -35,9 +35,7 @@ TARGET = {
 @pytest.fixture()
 def discovery_env(monkeypatch):
     monkeypatch.setattr(settings, "onboarding_discovery_fixture", True)
-    monkeypatch.setattr(
-        settings, "onboarding_ai_targets_json", json.dumps([TARGET])
-    )
+    monkeypatch.setattr(settings, "onboarding_ai_targets_json", json.dumps([TARGET]))
     monkeypatch.setenv("ACME_API_KEY", "sk-test")
 
 

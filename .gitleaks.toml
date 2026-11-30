@@ -13,3 +13,15 @@ paths = [
   '''packages/python-sdk/tests/helpers\.py''',
   '''tests/architecture/test_log_redaction\.py''',
 ]
+
+# Two false positives from the generic-api-key rule, matched by line so the
+# rest of each file is still scanned:
+# - a fake key in an onboarding test fixture
+# - the reason code PASSWORD_REQUIRED in the PDF parser
+[[allowlists]]
+description = "Test fixture key and parser reason code, not credentials"
+regexTarget = "line"
+regexes = [
+  '''monkeypatch\.setattr\(settings, "rai_ai_api_key", "AIza-test-key-123456"\)''',
+  '''reason="PASSWORD_REQUIRED"''',
+]

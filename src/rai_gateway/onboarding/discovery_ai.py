@@ -31,7 +31,13 @@ KEY_FIELD = {
     "external_service": "service_key",
     "data_source": "data_source_key",
 }
-_TEXT_CLAIMS = ("description", "business_purpose", "business_unit", "owner_name", "status")
+_TEXT_CLAIMS = (
+    "description",
+    "business_purpose",
+    "business_unit",
+    "owner_name",
+    "status",
+)
 MAX_KEY = 120
 MAX_QUOTE = 300
 MAX_EVIDENCE = 10
@@ -129,8 +135,13 @@ def build_user_prompt(blocks: list[dict[str, Any]]) -> str:
         locator = block.get("locator")
         where = ""
         if locator:
-            where = " " + json.dumps(locator, ensure_ascii=False, separators=(",", ":"))[:120]
-        parts.append(f"[{block['label']}] ({block.get('kind', 'TEXT')}{where})\n{block['text']}")
+            where = (
+                " "
+                + json.dumps(locator, ensure_ascii=False, separators=(",", ":"))[:120]
+            )
+        parts.append(
+            f"[{block['label']}] ({block.get('kind', 'TEXT')}{where})\n{block['text']}"
+        )
     return "\n\n".join(parts)
 
 
@@ -160,7 +171,9 @@ class InvalidModelOutput(ValueError):
 def _loads(text: str) -> Any:
     body = text.strip()
     if body.startswith("```"):
-        body = body.removeprefix("```json").removeprefix("```").removesuffix("```").strip()
+        body = (
+            body.removeprefix("```json").removeprefix("```").removesuffix("```").strip()
+        )
     try:
         return json.loads(body)
     except ValueError as exc:
@@ -190,7 +203,11 @@ def parse_partition(text: str, blocks: list[dict[str, Any]]) -> PartitionResult:
             result.dropped_invalid += 1
             continue
         entity = item.get("entity_type")
-        key = normalize_key(entity, item.get("key", "")) if entity in ENTITY_TYPES else None
+        key = (
+            normalize_key(entity, item.get("key", ""))
+            if entity in ENTITY_TYPES
+            else None
+        )
         if key is None:
             result.dropped_invalid += 1
             continue
@@ -290,7 +307,9 @@ def link_parents(
     for agents whose claimed parent resolved; unresolved claims stay as plain text.
     """
     system_ids = {
-        g["claims"]["system_key"]: pid for pid, entity, g in proposals if entity == "ai_system"
+        g["claims"]["system_key"]: pid
+        for pid, entity, g in proposals
+        if entity == "ai_system"
     }
     out: dict[str, dict[str, Any]] = {}
     for pid, entity, generated in proposals:
@@ -348,5 +367,8 @@ def deconflict_agent_keys(
         while candidate in taken:
             candidate, n = f"{base}-{n}", n + 1
         taken.add(candidate)
-        out[pid] = {**generated, "claims": {**claims, "agent_key": candidate, "requested_key": key}}
+        out[pid] = {
+            **generated,
+            "claims": {**claims, "agent_key": candidate, "requested_key": key},
+        }
     return out

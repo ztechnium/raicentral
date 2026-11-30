@@ -12,7 +12,11 @@ from rai_gateway.provider_gateway.adapters.common import (
     strip_route_prefix,
     usage_from_mapping,
 )
-from rai_gateway.provider_gateway.domain import ProviderCredential, ProxyRequest, UsageInfo
+from rai_gateway.provider_gateway.domain import (
+    ProviderCredential,
+    ProxyRequest,
+    UsageInfo,
+)
 from rai_gateway.runtime_enforcement.gateway_action import (
     GatewayAction,
     GatewayActionType,

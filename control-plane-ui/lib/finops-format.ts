@@ -1,12 +1,5 @@
 export type CostState =
-  | "ACTUAL"
-  | "ESTIMATED"
-  | "METERED"
-  | "BILLED"
-  | "UNAVAILABLE"
-  | "MIXED"
-  | "NO_DATA"
-  | string;
+  "ACTUAL" | "ESTIMATED" | "METERED" | "BILLED" | "UNAVAILABLE" | "MIXED" | "NO_DATA" | string;
 
 const SOURCE_LABELS: Record<string, string> = {
   PROVIDER_RESPONSE: "Provider reported",

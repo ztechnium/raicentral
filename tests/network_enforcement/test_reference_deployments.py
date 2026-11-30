@@ -56,5 +56,12 @@ def test_gcp_firewall_documents_enforce_toggle() -> None:
 
 
 def test_helm_network_enforcement_template_exists() -> None:
-    tpl = REPO_ROOT / "deploy" / "helm" / "rai-control-plane" / "templates" / "networkpolicy-gateway-egress.yaml"
+    tpl = (
+        REPO_ROOT
+        / "deploy"
+        / "helm"
+        / "rai-control-plane"
+        / "templates"
+        / "networkpolicy-gateway-egress.yaml"
+    )
     assert "{{- if .Values.networkEnforcement.enabled }}" in _read(tpl)

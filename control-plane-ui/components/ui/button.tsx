@@ -31,10 +31,7 @@ export function Button({
   };
 
   return (
-    <button
-      className={cn(styles[variant], sizes[size], className)}
-      {...props}
-    >
+    <button className={cn(styles[variant], sizes[size], className)} {...props}>
       {children}
     </button>
   );

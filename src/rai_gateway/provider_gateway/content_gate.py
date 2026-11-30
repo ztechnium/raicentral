@@ -83,7 +83,9 @@ def evaluate_content_gate(
     Nothing is recorded here; call :func:`record_evaluations` after the receipt has
     been finalized so the trajectory never sees a half-finished receipt.
     """
-    from rai_gateway.risk_intelligence.content_evaluation import ContentEvaluationService
+    from rai_gateway.risk_intelligence.content_evaluation import (
+        ContentEvaluationService,
+    )
     from rai_gateway.risk_intelligence.domain import (
         ContentEvaluationMode,
         ContentEvaluationStatus,
@@ -227,11 +229,15 @@ def record_evaluations(
                 content_handling_mode="METADATA_ONLY",
             )
             if blocked:
-                _record_block(evidence, trajectory, receipt, content_type, summary, violated)
+                _record_block(
+                    evidence, trajectory, receipt, content_type, summary, violated
+                )
         session.commit()
     except Exception:  # noqa: BLE001
         session.rollback()
-        logger.exception("Recording content evaluation evidence failed for %s", receipt_id)
+        logger.exception(
+            "Recording content evaluation evidence failed for %s", receipt_id
+        )
 
 
 def _rule_rows(session: Session, evaluation: dict[str, Any]) -> list[dict[str, Any]]:

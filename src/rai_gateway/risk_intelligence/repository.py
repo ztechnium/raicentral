@@ -85,7 +85,9 @@ class RiskIntelligenceRepository:
         unified, _problem = try_load_ai_config()
         provider = (settings.content_evaluator_provider or "").strip().lower()
         if provider:
-            same = unified is not None and normalize_provider(provider) == unified.provider
+            same = (
+                unified is not None and normalize_provider(provider) == unified.provider
+            )
             model = settings.content_evaluator_model or (unified.model if same else "")
         elif unified is not None:
             provider, model = unified.provider, unified.model
@@ -250,7 +252,6 @@ class RiskIntelligenceRepository:
             .filter(RuntimeRiskFinding.id == finding_id)
             .first()
         )
-
 
     _ACCOUNTABILITY_COLUMNS = (
         "business_owner_membership_id",

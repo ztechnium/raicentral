@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from rai_gateway.approval.api import router as approval_router
+from rai_gateway.assistant.api import register as register_assistant
 from rai_gateway.auth.api import router as auth_router
 from rai_gateway.client_hooks.api import router as client_hooks_router
 from rai_gateway.core.auth import ApiKeyContext, get_api_key_context
@@ -43,6 +44,7 @@ from rai_gateway.finops.api import router as finops_router
 from rai_gateway.governance.api import router as governance_router
 from rai_gateway.identity.api import router as identity_router
 from rai_gateway.lineage.api import router as lineage_router
+from rai_gateway.mcp.integration import integrate_management_mcp
 from rai_gateway.models.database import Case, ExecutionAudit
 from rai_gateway.network_enforcement.api import router as network_enforcement_router
 from rai_gateway.onboarding.api import register as register_onboarding_intake
@@ -63,8 +65,6 @@ from rai_gateway.services.prompt_catalog import PromptCatalogService
 from rai_gateway.services.provider_settings_store import (
     load_provider_settings_into_runtime,
 )
-from rai_gateway.assistant.api import register as register_assistant
-from rai_gateway.mcp.integration import integrate_management_mcp
 from rai_gateway.services.rai_guard import RaiGuardService
 
 app = FastAPI(

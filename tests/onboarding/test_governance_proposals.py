@@ -12,7 +12,7 @@ from sqlalchemy import text
 
 from rai_gateway.core.config import settings
 from rai_gateway.models.onboarding import OnboardingAIConfiguration
-from rai_gateway.onboarding.ai_configuration import AIConfigService, current_effective
+from rai_gateway.onboarding.ai_configuration import AIConfigService
 from rai_gateway.onboarding.governance_compiler import compile_clause
 from rai_gateway.onboarding.governance_proposals import (
     clauses_from_fixture_partition,
@@ -40,9 +40,7 @@ TARGET = {
 def governance_env(monkeypatch):
     monkeypatch.setattr(settings, "onboarding_discovery_fixture", True)
     monkeypatch.setattr(settings, "onboarding_governance_fixture", True)
-    monkeypatch.setattr(
-        settings, "onboarding_ai_targets_json", json.dumps([TARGET])
-    )
+    monkeypatch.setattr(settings, "onboarding_ai_targets_json", json.dumps([TARGET]))
     monkeypatch.setenv("ACME_API_KEY", "sk-test")
 
 
@@ -92,8 +90,7 @@ def test_calendar_month_budget_not_silent_conversion():
     assert budget["window_intent"] == "calendar_month"
     assert budget["window_seconds"] is None
     assert any(
-        g["code"] == "CALENDAR_WINDOW_UNSUPPORTED"
-        for g in budget["capability_gaps"]
+        g["code"] == "CALENDAR_WINDOW_UNSUPPORTED" for g in budget["capability_gaps"]
     )
 
 
@@ -237,6 +234,10 @@ def test_governance_fixture_pipeline(api, client, session_factory, db_session):
         headers=api.headers,
     ).json()["items"]
     assert any(p["proposal_family"] == "runtime_budget" for p in proposals)
-    before_sources = db_session.execute(text("SELECT count(*) FROM policy_sources")).scalar()
-    after_sources = db_session.execute(text("SELECT count(*) FROM policy_sources")).scalar()
+    before_sources = db_session.execute(
+        text("SELECT count(*) FROM policy_sources")
+    ).scalar()
+    after_sources = db_session.execute(
+        text("SELECT count(*) FROM policy_sources")
+    ).scalar()
     assert before_sources == after_sources

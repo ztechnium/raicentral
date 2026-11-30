@@ -40,7 +40,9 @@ class ProposalService:
         return (
             self.db.query(OnboardingProposalEdit)
             .filter(OnboardingProposalEdit.set_id == self.set_id)
-            .order_by(OnboardingProposalEdit.edit_version, OnboardingProposalEdit.created_at)
+            .order_by(
+                OnboardingProposalEdit.edit_version, OnboardingProposalEdit.created_at
+            )
             .all()
         )
 
@@ -84,7 +86,9 @@ class ProposalService:
         ps = self._set()
         if ps.current_reconciliation_id is None:
             return None
-        return self.db.get(OnboardingReconciliationSnapshot, ps.current_reconciliation_id)
+        return self.db.get(
+            OnboardingReconciliationSnapshot, ps.current_reconciliation_id
+        )
 
     def append_edit(
         self,

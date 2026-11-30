@@ -14,9 +14,9 @@ export async function hasCompleteOnboardingInventory(): Promise<boolean> {
   ]);
   if (!systems.data.length || !runtimes.data.length || rules.data.total === 0) return false;
 
-  const agents = (
-    await Promise.all(systems.data.map((system) => getAgents(system.id)))
-  ).flatMap((response) => response.data);
+  const agents = (await Promise.all(systems.data.map((system) => getAgents(system.id)))).flatMap(
+    (response) => response.data,
+  );
   if (!agents.length) return false;
 
   const versions = await Promise.all(agents.map((agent) => getAgentVersions(agent.id)));

@@ -6,7 +6,10 @@ import uuid
 
 from sqlalchemy.orm import Session
 
-from rai_gateway.models.onboarding import OnboardingVerificationAttempt, OnboardingVerificationDispatch
+from rai_gateway.models.onboarding import (
+    OnboardingVerificationAttempt,
+    OnboardingVerificationDispatch,
+)
 from rai_gateway.onboarding.service import sha256_hex, utcnow
 
 
@@ -44,6 +47,8 @@ def lookup_dispatch_for_session(
 ) -> OnboardingVerificationDispatch | None:
     return (
         db.query(OnboardingVerificationDispatch)
-        .filter(OnboardingVerificationDispatch.external_session_id == external_session_id)
+        .filter(
+            OnboardingVerificationDispatch.external_session_id == external_session_id
+        )
         .one_or_none()
     )

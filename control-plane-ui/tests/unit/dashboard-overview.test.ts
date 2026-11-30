@@ -22,7 +22,10 @@ function item(over: Partial<AttentionItem>): AttentionItem {
   };
 }
 
-function finops(totals: Record<string, unknown>, pressure = { healthy: 0, warning: 0, exceeded: 0 }) {
+function finops(
+  totals: Record<string, unknown>,
+  pressure = { healthy: 0, warning: 0, exceeded: 0 },
+) {
   return {
     totals: { currency: "USD", cost_state: "METERED", unavailable_cost_count: 0, ...totals },
     budget_pressure: pressure,
@@ -57,7 +60,13 @@ describe("dashboard overview logic", () => {
   it("never shows missing spend as zero", () => {
     expect(spendKpi(null).value).toBe("Unavailable");
     const none = spendKpi(
-      finops({ cost_state: "UNAVAILABLE", metered_cost: 0, actual_cost: 0, estimated_cost: 0, unavailable_cost_count: 3 }),
+      finops({
+        cost_state: "UNAVAILABLE",
+        metered_cost: 0,
+        actual_cost: 0,
+        estimated_cost: 0,
+        unavailable_cost_count: 3,
+      }),
     );
     expect(none.value).toBe("Unavailable");
     expect(none.available).toBe(false);

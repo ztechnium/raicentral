@@ -193,9 +193,9 @@ class WebhookService:
         eid = event_id or str(uuid4())
         for endpoint in endpoints:
             types = endpoint.event_types or []
-            if not any_subscription_matches(types, event_type) and not self._legacy_decided_match(
-                event_type, types
-            ):
+            if not any_subscription_matches(
+                types, event_type
+            ) and not self._legacy_decided_match(event_type, types):
                 continue
             delivery = WebhookDelivery(
                 endpoint_id=endpoint.id,

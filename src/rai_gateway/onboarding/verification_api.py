@@ -11,7 +11,12 @@ from rai_gateway.core.authorization import require_permission
 from rai_gateway.core.database import get_db
 from rai_gateway.core.tenant_context import TenantContext
 from rai_gateway.onboarding.activation import ActivationCoordinator
-from rai_gateway.onboarding.api import SOURCES_PERMISSION, _no_store, _service, idempotency_key
+from rai_gateway.onboarding.api import (
+    SOURCES_PERMISSION,
+    _no_store,
+    _service,
+    idempotency_key,
+)
 from rai_gateway.onboarding.runtime_context import RuntimeContextService
 from rai_gateway.onboarding.service import (
     POLICIES_WRITE_PERMISSION,
@@ -70,7 +75,9 @@ def get_runtime_context(
 ):
     tenant, access = pair
     _no_store(response)
-    return RuntimeContextService(_service(db, tenant)).get_runtime_context(session_id, access)
+    return RuntimeContextService(_service(db, tenant)).get_runtime_context(
+        session_id, access
+    )
 
 
 @session_router.patch("/{session_id}/runtime-context")
@@ -127,7 +134,9 @@ def activate_controls(
     if plan is None:
         from rai_gateway.core.errors import ErrorCode, RaiException
 
-        raise RaiException(error_code=ErrorCode.NOT_FOUND, message="Activation plan not found")
+        raise RaiException(
+            error_code=ErrorCode.NOT_FOUND, message="Activation plan not found"
+        )
     return ActivationCoordinator(_service(db, tenant)).enqueue_activate(
         plan.session_id,
         plan_id=plan_id,
@@ -153,8 +162,12 @@ def activation_result(
     if plan is None:
         from rai_gateway.core.errors import ErrorCode, RaiException
 
-        raise RaiException(error_code=ErrorCode.NOT_FOUND, message="Activation plan not found")
-    return ActivationCoordinator(_service(db, tenant)).get_plan(plan.session_id, plan_id, access)
+        raise RaiException(
+            error_code=ErrorCode.NOT_FOUND, message="Activation plan not found"
+        )
+    return ActivationCoordinator(_service(db, tenant)).get_plan(
+        plan.session_id, plan_id, access
+    )
 
 
 @session_router.post("/{session_id}/verification-plans")
@@ -191,8 +204,12 @@ def get_verification_plan(
     if plan is None:
         from rai_gateway.core.errors import ErrorCode, RaiException
 
-        raise RaiException(error_code=ErrorCode.NOT_FOUND, message="Verification plan not found")
-    return VerificationCoordinator(_service(db, tenant)).get_plan(plan.session_id, plan_id, access)
+        raise RaiException(
+            error_code=ErrorCode.NOT_FOUND, message="Verification plan not found"
+        )
+    return VerificationCoordinator(_service(db, tenant)).get_plan(
+        plan.session_id, plan_id, access
+    )
 
 
 @plan_router.post("/verification-plans/{plan_id}/start", status_code=202)
@@ -212,7 +229,9 @@ def start_verification(
     if plan is None:
         from rai_gateway.core.errors import ErrorCode, RaiException
 
-        raise RaiException(error_code=ErrorCode.NOT_FOUND, message="Verification plan not found")
+        raise RaiException(
+            error_code=ErrorCode.NOT_FOUND, message="Verification plan not found"
+        )
     return VerificationCoordinator(_service(db, tenant)).enqueue_verify(
         plan.session_id,
         plan_id=plan_id,

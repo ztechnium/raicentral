@@ -142,7 +142,9 @@ class SearchIntegrationService:
     ) -> dict[str, Any]:
         url = (config.get("url") or "").strip()
         if not url:
-            raise SdkError(SdkErrorCode.INVALID_REQUEST, "Elasticsearch URL is required")
+            raise SdkError(
+                SdkErrorCode.INVALID_REQUEST, "Elasticsearch URL is required"
+            )
         prefix = (config.get("index_prefix") or "rai").strip() or "rai"
         verify_raw = str(config.get("verify_tls", "true")).lower()
         verify_tls = verify_raw not in {"0", "false", "no"}
@@ -196,7 +198,9 @@ class SearchIntegrationService:
                 .first()
             )
         if not row:
-            raise SdkError(SdkErrorCode.NOT_FOUND, "Elasticsearch integration not configured")
+            raise SdkError(
+                SdkErrorCode.NOT_FOUND, "Elasticsearch integration not configured"
+            )
         client = self.build_client(row)
         try:
             info = client.ping()

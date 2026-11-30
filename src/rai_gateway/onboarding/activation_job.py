@@ -10,14 +10,24 @@ from sqlalchemy.orm import Session
 from rai_gateway.models.onboarding import OnboardingActivationPlan, OnboardingRun
 from rai_gateway.models.productization import BackgroundJob
 from rai_gateway.onboarding.activation import ActivationCoordinator
-from rai_gateway.onboarding.preparation import TerminalError, publish_failure, publish_success
-from rai_gateway.onboarding.service import ACTIVATE_JOB_TYPE, STAGE_ACTIVATE, IntakeService
+from rai_gateway.onboarding.preparation import (
+    TerminalError,
+    publish_failure,
+    publish_success,
+)
+from rai_gateway.onboarding.service import (
+    ACTIVATE_JOB_TYPE,
+    STAGE_ACTIVATE,
+    IntakeService,
+)
 from rai_gateway.onboarding.storage import OnboardingSourceStore, get_source_store
 
 SessionFactory = Callable[[], Session]
 
 
-def _validate_binding(db: Session, job: BackgroundJob) -> tuple[OnboardingRun, OnboardingActivationPlan]:
+def _validate_binding(
+    db: Session, job: BackgroundJob
+) -> tuple[OnboardingRun, OnboardingActivationPlan]:
     payload = job.payload if isinstance(job.payload, dict) else {}
     try:
         run_id = uuid.UUID(str(payload.get("run_id")))
@@ -69,7 +79,9 @@ def process_activate_job(
             IntakeService(db, get_source_store(), actor=actor)
         )
         try:
-            outcome = coordinator.execute_activation_job(db, plan_id=plan_id, actor=actor)
+            outcome = coordinator.execute_activation_job(
+                db, plan_id=plan_id, actor=actor
+            )
             db.commit()
         except Exception:
             db.rollback()

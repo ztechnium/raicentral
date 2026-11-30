@@ -47,7 +47,10 @@ Label AI workload namespaces: `rai.ztechnium.com/network-enforcement: enforce`
 ## Provider catalog in application code
 
 ```python
-from rai_gateway.network_enforcement import classify_hostname, load_provider_destination_catalog
+from rai_gateway.network_enforcement import (
+    classify_hostname,
+    load_provider_destination_catalog,
+)
 ```
 
 The built-in classifier matches `deploy/network-enforcement/catalog/provider-destinations.yaml` (verified in CI).

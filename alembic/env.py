@@ -25,14 +25,14 @@ import rai_gateway.models.governance  # noqa: F401 — organizations FK for AI s
 import rai_gateway.models.identity  # noqa: F401
 import rai_gateway.models.lineage  # noqa: F401
 import rai_gateway.models.metering  # noqa: F401 — runtime metering spans
+import rai_gateway.models.network_bypass  # noqa: F401 — Step 7 bypass detection
+import rai_gateway.models.onboarding  # noqa: F401 — Step 02 intake
 import rai_gateway.models.policy_engine  # noqa: F401 — policy engine tables
 import rai_gateway.models.policy_library  # noqa: F401 — Policy Library sources
 import rai_gateway.models.portfolio  # noqa: F401
 import rai_gateway.models.productization  # noqa: F401
 import rai_gateway.models.registry  # noqa: F401 — WP1 registry tables
 import rai_gateway.models.risk_intelligence  # noqa: F401 — WP6
-import rai_gateway.models.onboarding  # noqa: F401 — Step 02 intake
-import rai_gateway.models.network_bypass  # noqa: F401 — Step 7 bypass detection
 import rai_gateway.models.runtime_enforcement  # noqa: F401
 from rai_gateway.core.config import settings
 from rai_gateway.models.database import Base

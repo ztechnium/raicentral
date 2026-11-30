@@ -23,10 +23,17 @@ def upgrade() -> None:
         sa.Column("id", sa.UUID(), nullable=False),
         sa.Column("name", sa.String(), nullable=False),
         sa.Column("provider", sa.String(), nullable=False),
-        sa.Column("enabled", sa.Boolean(), nullable=False, server_default=sa.text("false")),
-        sa.Column("sync_logs", sa.Boolean(), nullable=False, server_default=sa.text("true")),
         sa.Column(
-            "use_for_search", sa.Boolean(), nullable=False, server_default=sa.text("true")
+            "enabled", sa.Boolean(), nullable=False, server_default=sa.text("false")
+        ),
+        sa.Column(
+            "sync_logs", sa.Boolean(), nullable=False, server_default=sa.text("true")
+        ),
+        sa.Column(
+            "use_for_search",
+            sa.Boolean(),
+            nullable=False,
+            server_default=sa.text("true"),
         ),
         sa.Column("status", sa.String(), nullable=False, server_default="ACTIVE"),
         sa.Column("config", sa.JSON(), nullable=False),
@@ -59,7 +66,8 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.drop_index(
-        "ix_search_backend_integrations_status", table_name="search_backend_integrations"
+        "ix_search_backend_integrations_status",
+        table_name="search_backend_integrations",
     )
     op.drop_index(
         "ix_search_backend_integrations_provider",

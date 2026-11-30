@@ -36,10 +36,14 @@ def test_expired_monitors_are_flipped_and_hidden(db_session, runtime_stack):
     assert expired.status == "EXPIRED"
 
 
-def test_policy_monitor_is_labelled_with_source_and_scope_name(db_session, runtime_stack):
+def test_policy_monitor_is_labelled_with_source_and_scope_name(
+    db_session, runtime_stack
+):
     svc = RiskIntelligenceService(db_session)
     system, identity = runtime_stack["system"], runtime_stack["identity"]
-    _monitor(svc._repo, system, identity, expires_in=600, reason="Budget MONITOR: x", count=3)
+    _monitor(
+        svc._repo, system, identity, expires_in=600, reason="Budget MONITOR: x", count=3
+    )
     db_session.commit()
 
     item = svc.list_monitors(ai_system_id=system.id, status="ACTIVE", limit=50)[0]

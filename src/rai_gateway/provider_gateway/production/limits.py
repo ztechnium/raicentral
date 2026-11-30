@@ -72,9 +72,7 @@ class GatewayLimits:
                 self._per_provider[provider] += 1
         return LimitCheckResult(True)
 
-    def release_stream(
-        self, *, runtime_key: str | None, provider: str | None
-    ) -> None:
+    def release_stream(self, *, runtime_key: str | None, provider: str | None) -> None:
         with self._lock:
             self._global_streams = max(0, self._global_streams - 1)
             if runtime_key:

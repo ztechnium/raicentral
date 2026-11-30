@@ -426,15 +426,11 @@ function ContentEvaluationDetails({ event }: { event: EvidenceEvent }) {
                 className="rounded-md border border-base-200 bg-base-50 p-3 text-xs"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-semibold text-ink-900">
-                    {rule.title ?? rule.rule_id}
-                  </span>
+                  <span className="font-semibold text-ink-900">{rule.title ?? rule.rule_id}</span>
                   <span
                     className={cn(
                       "rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase",
-                      rule.violated
-                        ? "bg-red-100 text-red-700"
-                        : "bg-emerald-100 text-emerald-700",
+                      rule.violated ? "bg-red-100 text-red-700" : "bg-emerald-100 text-emerald-700",
                     )}
                   >
                     {rule.violated ? "Violated" : "Passed"}

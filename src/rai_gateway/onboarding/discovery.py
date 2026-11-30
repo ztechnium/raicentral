@@ -23,12 +23,16 @@ from rai_gateway.onboarding.preparation import (
     publish_failure,
     publish_success,
 )
-from rai_gateway.onboarding.registry_snapshot import RegistrySnapshot, capture_snapshot
 from rai_gateway.onboarding.reconciliation import (
     proposals_from_fixture_partition,
     reconcile_proposals,
 )
-from rai_gateway.onboarding.service import DISCOVER_JOB_TYPE, STAGE_DISCOVER, canonical_digest_obj
+from rai_gateway.onboarding.registry_snapshot import RegistrySnapshot, capture_snapshot
+from rai_gateway.onboarding.service import (
+    DISCOVER_JOB_TYPE,
+    STAGE_DISCOVER,
+    canonical_digest_obj,
+)
 
 SessionFactory = Callable[[], Session]
 
@@ -69,7 +73,9 @@ def _execute_plan(db: Session, run: OnboardingRun) -> dict[str, Any]:
     fixture_mode = bool(plan.get("fixture_mode"))
     proposals: list[dict[str, Any]] = []
     for part in partitions:
-        texts = [_partition_text(db, bid) for bid in part.get("primary_block_ids") or []]
+        texts = [
+            _partition_text(db, bid) for bid in part.get("primary_block_ids") or []
+        ]
         merged = "\n".join(texts)
         if fixture_mode:
             proposals.extend(proposals_from_fixture_partition(merged))
@@ -155,7 +161,9 @@ def _publish_set(
     return ps
 
 
-def _fail(db: Session, run_id: uuid.UUID, job_id: uuid.UUID, token: str, code: str) -> str:
+def _fail(
+    db: Session, run_id: uuid.UUID, job_id: uuid.UUID, token: str, code: str
+) -> str:
     db.rollback()
     ok = publish_failure(db, run_id, job_id, token, code=code, terminal=True)
     return "failed" if ok else "lost_ownership"

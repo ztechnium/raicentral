@@ -51,7 +51,9 @@ def upgrade() -> None:
         sa.Column("body", sa.JSON(), nullable=False),
         sa.Column("digest", sa.String(64), nullable=False),
         sa.Column("created_by", sa.String(), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now()
+        ),
     )
     op.create_index(
         "ix_onboarding_governance_plans_session_id",
@@ -103,7 +105,9 @@ def upgrade() -> None:
         sa.Column("usage", sa.JSON(), nullable=True),
         sa.Column("latency_ms", sa.Integer(), nullable=True),
         sa.Column("error_code", sa.String(64), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now()
+        ),
         sa.UniqueConstraint("run_id", "ordinal", name="uq_onb_governance_call_ordinal"),
         sa.CheckConstraint("ordinal >= 0", name="ck_onb_governance_call_ordinal"),
         sa.CheckConstraint(
@@ -144,7 +148,9 @@ def upgrade() -> None:
         sa.Column("provenance", sa.JSON(), nullable=False),
         sa.Column("edit_version", sa.Integer(), nullable=False, server_default="1"),
         sa.Column("current_reconciliation_id", UUID, nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now()
+        ),
         sa.CheckConstraint(
             "edit_version >= 1", name="ck_onb_governance_set_edit_version"
         ),
@@ -168,8 +174,12 @@ def upgrade() -> None:
         sa.Column("requirement", sa.JSON(), nullable=False),
         sa.Column("outcome", sa.String(32), nullable=False),
         sa.Column("evidence", sa.JSON(), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
-        sa.UniqueConstraint("set_id", "ordinal", name="uq_onb_governance_clause_ordinal"),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now()
+        ),
+        sa.UniqueConstraint(
+            "set_id", "ordinal", name="uq_onb_governance_clause_ordinal"
+        ),
         sa.CheckConstraint("ordinal >= 0", name="ck_onb_governance_clause_ordinal"),
     )
     op.create_index(
@@ -189,7 +199,9 @@ def upgrade() -> None:
         ),
         sa.Column("proposal_family", sa.String(32), nullable=False),
         sa.Column("generated", sa.JSON(), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now()
+        ),
     )
     op.create_index(
         "ix_onboarding_governance_proposals_set_id",
@@ -213,9 +225,13 @@ def upgrade() -> None:
         sa.Column("matches", sa.JSON(), nullable=False),
         sa.Column("capabilities", sa.JSON(), nullable=False),
         sa.Column("questions", sa.JSON(), nullable=False, server_default="[]"),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now()
+        ),
         sa.UniqueConstraint(
-            "set_id", "edit_version", name="uq_onb_governance_reconciliation_set_version"
+            "set_id",
+            "edit_version",
+            name="uq_onb_governance_reconciliation_set_version",
         ),
         sa.CheckConstraint(
             "edit_version >= 1", name="ck_onb_governance_reconciliation_edit_version"
@@ -251,7 +267,9 @@ def upgrade() -> None:
         sa.Column("edit_version", sa.Integer(), nullable=False),
         sa.Column("evidence", sa.JSON(), nullable=False),
         sa.Column("actor", sa.String(), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now()
+        ),
         sa.CheckConstraint(
             "edit_version >= 1", name="ck_onb_governance_proposal_edit_version"
         ),
@@ -276,7 +294,9 @@ def upgrade() -> None:
         sa.Column("supersedes_id", UUID, nullable=True),
         sa.Column("digest", sa.String(64), nullable=False),
         sa.Column("author", sa.String(), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now()
+        ),
         sa.CheckConstraint(
             "answer_revision >= 1", name="ck_onb_governance_answer_revision"
         ),
@@ -306,7 +326,9 @@ def downgrade() -> None:
     op.drop_table("onboarding_governance_clauses")
     op.drop_table("onboarding_governance_proposal_sets")
     op.drop_table("onboarding_governance_calls")
-    op.drop_constraint("fk_onb_run_governance_plan", "onboarding_runs", type_="foreignkey")
+    op.drop_constraint(
+        "fk_onb_run_governance_plan", "onboarding_runs", type_="foreignkey"
+    )
     op.drop_constraint("ck_onb_run_stage", "onboarding_runs", type_="check")
     op.create_check_constraint(
         "ck_onb_run_stage",

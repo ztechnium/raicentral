@@ -41,7 +41,7 @@ export function ConnectVerifyPanel({
   const saveSelection = async () => {
     if (!ctx || ctx.eligibility !== "READY" || !ctx.application) return;
     const ai = ctx.selectable.ai_systems[0]?.id;
-  const rules = ctx.selectable.content_rules.map((r) => r.id);
+    const rules = ctx.selectable.content_rules.map((r) => r.id);
     if (!ai) {
       setError("No AI system binding available from the last application.");
       return;
@@ -76,7 +76,9 @@ export function ConnectVerifyPanel({
         expected_row_version: ctx.context.row_version,
         expected_selection_digest: ctx.context.selection_digest,
       });
-      setHint(`Activation plan ${plan.id.slice(0, 8)} prepared (controls remain staged until worker runs).`);
+      setHint(
+        `Activation plan ${plan.id.slice(0, 8)} prepared (controls remain staged until worker runs).`,
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not prepare activation");
     } finally {

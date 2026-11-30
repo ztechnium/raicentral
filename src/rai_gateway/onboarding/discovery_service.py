@@ -7,21 +7,21 @@ from typing import Any
 
 from sqlalchemy import func
 
+from rai_gateway.core.config import settings
 from rai_gateway.models.onboarding import (
-    OnboardingClarificationAnswer,
     OnboardingDiscoveryPlan,
     OnboardingInventoryProposal,
-    OnboardingProposalEdit,
     OnboardingProposalSet,
     OnboardingReconciliationSnapshot,
     OnboardingRun,
     OnboardingSession,
 )
-from rai_gateway.models.productization import BackgroundJob
-from rai_gateway.onboarding.discovery_planner import build_discovery_plan, eligible_extraction
+from rai_gateway.onboarding.discovery_planner import (
+    build_discovery_plan,
+)
 from rai_gateway.onboarding.proposal_service import ProposalService
-from rai_gateway.onboarding.registry_snapshot import capture_snapshot
 from rai_gateway.onboarding.reconciliation import reconcile_proposals
+from rai_gateway.onboarding.registry_snapshot import capture_snapshot
 from rai_gateway.onboarding.service import (
     DISCOVER_JOB_TYPE,
     STAGE_DISCOVER,
@@ -29,12 +29,8 @@ from rai_gateway.onboarding.service import (
     IntakeError,
     IntakeService,
     canonical_digest_obj,
-    utcnow,
 )
-from rai_gateway.sdk.domain import BackgroundJobStatus
 from rai_gateway.sdk.jobs import JobQueue
-from rai_gateway.core.config import settings
-
 
 _PREREQUISITE_MESSAGES = {
     "AI_TEST_REQUIRED": (
@@ -70,7 +66,9 @@ class DiscoveryService:
         access: Access,
     ) -> dict[str, Any]:
         if not access.can_inventory:
-            raise IntakeError(403, "NOT_ALLOWED", "Missing registry or source permission")
+            raise IntakeError(
+                403, "NOT_ALLOWED", "Missing registry or source permission"
+            )
         session = self.svc._get_session(session_id, lock=True)
         try:
             self.svc._check_mutable(session, expected_row_version, require_idle=False)
@@ -86,7 +84,9 @@ class DiscoveryService:
                 or extraction.session_id != session_id
                 or extraction.stage != "EXTRACT_SOURCES"
             ):
-                raise IntakeError(404, "EXTRACTION_NOT_FOUND", "Extraction run not found")
+                raise IntakeError(
+                    404, "EXTRACTION_NOT_FOUND", "Extraction run not found"
+                )
             try:
                 body, digest = build_discovery_plan(
                     self.db,
@@ -151,7 +151,9 @@ class DiscoveryService:
         access: Access,
     ) -> dict[str, Any]:
         if not access.can_inventory:
-            raise IntakeError(403, "NOT_ALLOWED", "Missing registry or source permission")
+            raise IntakeError(
+                403, "NOT_ALLOWED", "Missing registry or source permission"
+            )
         scope = self.svc._scope("inventory_analyze", session_id)
         fingerprint = self.svc._fingerprint(
             {
@@ -343,7 +345,14 @@ class DiscoveryService:
             snapshot = capture_snapshot(self.db)
             proposals = ProposalService(self.svc, set_id).raw_proposals()
             recon = reconcile_proposals(
-                [{"id": str(p.id), "entity_type": p.entity_type, "generated": p.generated} for p in proposals],
+                [
+                    {
+                        "id": str(p.id),
+                        "entity_type": p.entity_type,
+                        "generated": p.generated,
+                    }
+                    for p in proposals
+                ],
                 snapshot,
             )
             row = OnboardingReconciliationSnapshot(

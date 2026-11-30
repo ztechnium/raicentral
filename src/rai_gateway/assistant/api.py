@@ -38,7 +38,9 @@ class ChatBody(BaseModel):
 
 
 class ExecuteBody(BaseModel):
-    calls: list[dict[str, Any]] = Field(min_length=1, max_length=engine.MAX_PROPOSED_CALLS)
+    calls: list[dict[str, Any]] = Field(
+        min_length=1, max_length=engine.MAX_PROPOSED_CALLS
+    )
 
 
 def _bearer(request: Request) -> str:
@@ -63,7 +65,10 @@ def _make_api_caller(request: Request) -> engine.ApiCaller:
                     path,
                     params=query or None,
                     json=body,
-                    headers={"Authorization": authorization, "Accept": "application/json"},
+                    headers={
+                        "Authorization": authorization,
+                        "Accept": "application/json",
+                    },
                 )
         except httpx.HTTPError as exc:
             return engine.ApiResult(False, 0, {"error": type(exc).__name__})
@@ -130,7 +135,8 @@ def _make_llm(config: ai_provider.AIConfig) -> engine.Llm:
 
 def _unavailable(message: str, status: int = 409) -> JSONResponse:
     return JSONResponse(
-        status_code=status, content={"error": {"code": "ASSISTANT_UNAVAILABLE", "message": message}}
+        status_code=status,
+        content={"error": {"code": "ASSISTANT_UNAVAILABLE", "message": message}},
     )
 
 
@@ -143,7 +149,8 @@ async def chat(
     config, problem = ai_provider.try_load_ai_config()
     if config is None:
         return _unavailable(
-            problem or "The AI connection is not configured. Set RAI_AI_* on the server."
+            problem
+            or "The AI connection is not configured. Set RAI_AI_* on the server."
         )
     try:
         outcome = await engine.run_chat(
@@ -153,7 +160,9 @@ async def chat(
             describe=_make_describer(request),
         )
     except ai_provider.AIProviderError as exc:
-        return _unavailable(f"The AI provider could not answer ({exc.kind}). Try again.", 502)
+        return _unavailable(
+            f"The AI provider could not answer ({exc.kind}). Try again.", 502
+        )
     return {
         "reply": outcome.reply,
         "pending_action": outcome.pending_action,
@@ -169,10 +178,13 @@ async def execute(
     _tenant: TenantContext = Depends(require_tenant),
 ):
     try:
-        results = await engine.execute_calls(body.calls, call_api=_make_api_caller(request))
+        results = await engine.execute_calls(
+            body.calls, call_api=_make_api_caller(request)
+        )
     except engine.ToolArgError as exc:
         return JSONResponse(
-            status_code=422, content={"error": {"code": "INVALID_ACTION", "message": str(exc)}}
+            status_code=422,
+            content={"error": {"code": "INVALID_ACTION", "message": str(exc)}},
         )
     return {"results": results}
 

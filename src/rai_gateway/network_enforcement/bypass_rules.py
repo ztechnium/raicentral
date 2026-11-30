@@ -65,7 +65,10 @@ def evaluate_bypass(
         severity = IncidentSeverity.LOW.value
 
     shadow = False
-    if authorized_providers is not None and provider_guess.value not in authorized_providers:
+    if (
+        authorized_providers is not None
+        and provider_guess.value not in authorized_providers
+    ):
         shadow = True
         if severity == IncidentSeverity.LOW.value:
             severity = IncidentSeverity.MEDIUM.value

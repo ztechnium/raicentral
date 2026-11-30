@@ -194,9 +194,7 @@ export function Sidebar() {
 
             return (
               <div className="mb-5" key={section.label}>
-                <p className="rai-eyebrow px-2 pb-2 text-sidebar-text">
-                  {section.label}
-                </p>
+                <p className="rai-eyebrow px-2 pb-2 text-sidebar-text">{section.label}</p>
                 {visibleItems.map((item) => {
                   const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
                   const Icon = NAV_ICONS[item.icon];

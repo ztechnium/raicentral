@@ -22,7 +22,11 @@ from rai_gateway.provider_gateway.adapters.gemini import (
     gemini_response_text,
     gemini_stream_usage_collector,
 )
-from rai_gateway.provider_gateway.domain import ProviderCredential, ProxyRequest, UsageInfo
+from rai_gateway.provider_gateway.domain import (
+    ProviderCredential,
+    ProxyRequest,
+    UsageInfo,
+)
 from rai_gateway.runtime_enforcement.gateway_action import (
     GatewayAction,
     GatewayActionType,
@@ -134,7 +138,7 @@ class VertexAIAdapter(ProviderProtocolAdapter):
             suffix = (
                 f"/projects/{project}/locations/{location}/publishers/"
                 f"{match.group('publisher')}/models/{match.group('model')}"
-                f"{suffix[match.end():]}"
+                f"{suffix[match.end() :]}"
             )
         return f"{base}{suffix}{forward_safe_query(request.query)}"
 
@@ -150,7 +154,10 @@ class VertexAIAdapter(ProviderProtocolAdapter):
         return gemini_response_text(response_body)
 
     def is_streaming(self, request: ProxyRequest) -> bool:
-        return ":streamRawPredict" in request.path or ":streamGenerateContent" in request.path
+        return (
+            ":streamRawPredict" in request.path
+            or ":streamGenerateContent" in request.path
+        )
 
     def extract_usage(
         self, response_body: Mapping[str, Any] | None

@@ -35,7 +35,9 @@ def _normalize_provider(raw: str | None) -> str | None:
     return _PROVIDER_ALIASES.get(lowered, key if len(key) <= 32 else None)
 
 
-def authorized_providers_for_runtime(db: Session, runtime_identity_id: UUID) -> frozenset[str]:
+def authorized_providers_for_runtime(
+    db: Session, runtime_identity_id: UUID
+) -> frozenset[str]:
     """Providers authorized for the runtime's pinned agent version (MODEL dependencies)."""
     runtime = (
         db.query(AgentRuntimeIdentity)

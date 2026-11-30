@@ -42,7 +42,9 @@ class ElasticsearchClient:
         response.raise_for_status()
         return response.json()
 
-    def ensure_index(self, index: str, *, mappings: dict[str, Any] | None = None) -> None:
+    def ensure_index(
+        self, index: str, *, mappings: dict[str, Any] | None = None
+    ) -> None:
         head = self._client.head(f"/{index}")
         if head.status_code == 200:
             return

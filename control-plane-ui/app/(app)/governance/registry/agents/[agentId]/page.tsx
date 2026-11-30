@@ -1,9 +1,6 @@
 "use client";
 
-import {
-  PersonSelect,
-  useOrganizationDirectory,
-} from "@/components/organization/directory-fields";
+import { PersonSelect, useOrganizationDirectory } from "@/components/organization/directory-fields";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -174,7 +171,8 @@ export default function AgentDetailPage() {
                 {
                   label: "Owner",
                   value: agent.owner_id
-                    ? (directory.people.find((p) => p.userId === agent.owner_id)?.label ?? agent.owner_id)
+                    ? (directory.people.find((p) => p.userId === agent.owner_id)?.label ??
+                      agent.owner_id)
                     : "—",
                 },
                 { label: "Status", value: <StatusBadge status={agent.status} /> },

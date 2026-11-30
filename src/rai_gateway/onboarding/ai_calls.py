@@ -66,7 +66,8 @@ def resolve_context(db: Session, plan: dict[str, Any]) -> LiveContext:
     # The stored token limit only caps the connection test; real work gets the plan's
     # per-call limit bounded by what the approved target allows.
     max_tokens = min(
-        int(limits.get("max_output_tokens_per_call", 6000)), int(target.max_output_tokens)
+        int(limits.get("max_output_tokens_per_call", 6000)),
+        int(target.max_output_tokens),
     )
     return LiveContext(
         snapshot=snapshot,
@@ -113,7 +114,9 @@ def execute_partitions(
                 }
             )
         call = call_model(
-            run_id=run_id, ordinal=ordinal, request_digest=part.get("request_digest", "")
+            run_id=run_id,
+            ordinal=ordinal,
+            request_digest=part.get("request_digest", ""),
         )
         db.add(call)
         db.flush()
@@ -147,7 +150,9 @@ def execute_partitions(
         call.usage = result.usage
         if result.text is None:
             call.outcome = (
-                "OUTCOME_UNKNOWN" if result.outcome == ai_adapter.OUTCOME_UNKNOWN else "FAILED"
+                "OUTCOME_UNKNOWN"
+                if result.outcome == ai_adapter.OUTCOME_UNKNOWN
+                else "FAILED"
             )
             call.error_code = result.error_code
             db.commit()

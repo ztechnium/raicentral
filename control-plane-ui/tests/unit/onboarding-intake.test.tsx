@@ -125,8 +125,17 @@ beforeEach(() => {
   auth.permissions = MANAGER;
   api.fetchRevisionText.mockResolvedValue("Onboard our support bots");
   api.newIdempotencyKey.mockReturnValue("key-fixed-0001");
+  // The step panels load their own data through functions this file does not
+  // mock. Keep those requests pending so no test reaches the network.
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() => new Promise<Response>(() => {})),
+  );
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 describe("intake access and copy", () => {
   it("separates progress, content and management permissions", () => {

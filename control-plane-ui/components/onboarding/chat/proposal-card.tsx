@@ -57,7 +57,11 @@ function errorDetail(data: unknown): string {
     const d = data as Record<string, unknown>;
     const err = (d.error ?? d.detail ?? d.message) as unknown;
     if (typeof err === "string") return err;
-    if (err && typeof err === "object" && typeof (err as { message?: unknown }).message === "string") {
+    if (
+      err &&
+      typeof err === "object" &&
+      typeof (err as { message?: unknown }).message === "string"
+    ) {
       return (err as { message: string }).message;
     }
   }

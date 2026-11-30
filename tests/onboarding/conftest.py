@@ -20,6 +20,47 @@ from rai_gateway.models.database import AdminCredential, UserAccount, UserRole
 from rai_gateway.models.governance import OrganizationMembership
 from rai_gateway.services.admin_console import _ensure_default_rbac_seed
 
+_FOREIGN_KEYS = """
+SELECT child.relname, child_col.attname, parent_col.attname, NOT child_col.attnotnull
+FROM pg_constraint c
+JOIN pg_class child ON child.oid = c.conrelid
+JOIN pg_class parent ON parent.oid = c.confrelid
+JOIN pg_namespace ns ON ns.oid = parent.relnamespace
+JOIN pg_attribute child_col
+  ON child_col.attrelid = c.conrelid AND child_col.attnum = c.conkey[1]
+JOIN pg_attribute parent_col
+  ON parent_col.attrelid = c.confrelid AND parent_col.attnum = c.confkey[1]
+WHERE c.contype = 'f' AND array_length(c.conkey, 1) = 1
+  AND ns.nspname = :schema AND parent.relname = :parent
+"""
+
+
+def _purge(conn, schema: str, table: str, condition: str, depth: int = 0) -> None:
+    """Delete matching rows after clearing every row that references them.
+
+    The test schema is shared by the whole session, so other test packages leave
+    committed rows (agent versions, budget checks, trajectories...) that point at
+    the AI systems and agents this cleanup removes. Nullable references are set to
+    NULL; required ones are purged the same way.
+    """
+    if depth > 8:  # pragma: no cover - guards against an unexpected FK cycle
+        raise RuntimeError(f"foreign key chain too deep at {table}")
+    for child, column, parent_column, nullable in conn.execute(
+        text(_FOREIGN_KEYS), {"schema": schema, "parent": table}
+    ).all():
+        if child == table:
+            continue
+        selected = f"SELECT {parent_column} FROM {table} WHERE {condition}"
+        if nullable:
+            conn.execute(
+                text(
+                    f"UPDATE {child} SET {column} = NULL WHERE {column} IN ({selected})"
+                )
+            )
+        else:
+            _purge(conn, schema, child, f"{column} IN ({selected})", depth + 1)
+    conn.execute(text(f"DELETE FROM {table} WHERE {condition}"))
+
 
 @pytest.fixture(autouse=True)
 def clean_onboarding(request):
@@ -55,6 +96,14 @@ def clean_onboarding(request):
         "DELETE FROM content_rules WHERE policy_collection_id IN (SELECT id FROM "
         "policy_collections WHERE ai_system_id IN (SELECT id FROM ai_systems "
         "WHERE created_by != 'seed'))",
+        # Budget checks are evidence rows that reference both the budget and the AI
+        # system. Other test packages create them, so remove them before the budgets.
+        (
+            "DELETE FROM runtime_budget_checks WHERE budget_id IN (SELECT id FROM "
+            "runtime_budgets WHERE ai_system_id IN (SELECT id FROM ai_systems "
+            "WHERE created_by != 'seed')) OR ai_system_id IN (SELECT id FROM ai_systems "
+            "WHERE created_by != 'seed')"
+        ),
         "DELETE FROM runtime_budget_windows WHERE budget_id IN (SELECT id FROM runtime_budgets "
         "WHERE ai_system_id IN (SELECT id FROM ai_systems WHERE created_by != 'seed'))",
         "DELETE FROM runtime_budgets WHERE ai_system_id IN "
@@ -103,7 +152,12 @@ def clean_onboarding(request):
     ]
     with db_engine["engine"].begin() as conn:
         for statement in statements:
-            conn.execute(text(statement))
+            if statement == "DELETE FROM agents WHERE created_by != 'seed'":
+                _purge(conn, db_engine["schema"], "agents", "created_by != 'seed'")
+            elif statement == "DELETE FROM ai_systems WHERE created_by != 'seed'":
+                _purge(conn, db_engine["schema"], "ai_systems", "created_by != 'seed'")
+            else:
+                conn.execute(text(statement))
     yield
 
 

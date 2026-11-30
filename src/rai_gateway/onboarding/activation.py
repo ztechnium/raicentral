@@ -46,9 +46,13 @@ class ActivationCoordinator:
     ) -> dict[str, Any]:
         if not access.can_apply:
             raise IntakeError(403, "NOT_ALLOWED", "Missing apply permission")
-        ctx = self.context_svc.require_context(session_id, expected_row_version=expected_row_version)
+        ctx = self.context_svc.require_context(
+            session_id, expected_row_version=expected_row_version
+        )
         if ctx.selection_digest != expected_selection_digest:
-            raise IntakeError(409, "SELECTION_STALE", "Runtime selection digest mismatch")
+            raise IntakeError(
+                409, "SELECTION_STALE", "Runtime selection digest mismatch"
+            )
         payload = {
             "contract_version": RUNTIME_CONTRACT_VERSION,
             "runtime_context_id": str(ctx.id),

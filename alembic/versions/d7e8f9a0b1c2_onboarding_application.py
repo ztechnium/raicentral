@@ -51,7 +51,9 @@ def upgrade() -> None:
         sa.Column("payload_digest", sa.String(64), nullable=False),
         sa.Column("review_digest", sa.String(64), nullable=True),
         sa.Column("created_by", sa.String(), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now()
+        ),
         sa.Column("discarded_at", sa.DateTime(timezone=True), nullable=True),
         sa.CheckConstraint(
             "status IN ('PREPARED','DISCARDED','APPLYING','APPLIED')",
@@ -79,7 +81,9 @@ def upgrade() -> None:
         sa.Column("source_domain", sa.String(16), nullable=True),
         sa.Column("source_proposal_id", UUID, nullable=True),
         sa.Column("action_payload", sa.JSON(), nullable=False),
-        sa.Column("dependency_ordinals", sa.JSON(), nullable=False, server_default="[]"),
+        sa.Column(
+            "dependency_ordinals", sa.JSON(), nullable=False, server_default="[]"
+        ),
         sa.Column("status", sa.String(16), nullable=False, server_default="PENDING"),
         sa.UniqueConstraint(
             "change_set_id", "ordinal", name="uq_onb_change_op_ordinal"
@@ -116,7 +120,9 @@ def upgrade() -> None:
         ),
         sa.Column("decision", sa.String(8), nullable=False),
         sa.Column("actor", sa.String(), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now()
+        ),
         sa.UniqueConstraint(
             "change_set_id", "operation_id", name="uq_onb_review_decision_op"
         ),
@@ -143,7 +149,9 @@ def upgrade() -> None:
         ),
         sa.Column("status", sa.String(16), nullable=False, server_default="QUEUED"),
         sa.Column("created_by", sa.String(), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now()
+        ),
         sa.CheckConstraint(
             "status IN ('QUEUED','RUNNING','SUCCEEDED','FAILED','CANCELLED')",
             name="ck_onb_application_status",
@@ -178,14 +186,14 @@ def upgrade() -> None:
             nullable=False,
         ),
         sa.Column("outcome", sa.String(16), nullable=True),
-        sa.Column("started_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
+        sa.Column(
+            "started_at", sa.DateTime(timezone=True), server_default=sa.func.now()
+        ),
         sa.Column("ended_at", sa.DateTime(timezone=True), nullable=True),
         sa.UniqueConstraint(
             "application_id", "attempt_number", name="uq_onb_app_attempt_number"
         ),
-        sa.CheckConstraint(
-            "attempt_number >= 1", name="ck_onb_app_attempt_number"
-        ),
+        sa.CheckConstraint("attempt_number >= 1", name="ck_onb_app_attempt_number"),
     )
 
     op.create_table(
@@ -206,7 +214,9 @@ def upgrade() -> None:
         sa.Column("target_kind", sa.String(32), nullable=False),
         sa.Column("target_id", UUID, nullable=False),
         sa.Column("binding_key", sa.String(128), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now()
+        ),
         sa.UniqueConstraint(
             "application_id", "operation_id", name="uq_onb_applied_binding_op"
         ),
@@ -224,7 +234,9 @@ def upgrade() -> None:
         sa.Column("scope", sa.String(255), nullable=False),
         sa.Column("key_digest", sa.String(64), nullable=False),
         sa.Column("fingerprint", sa.String(64), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now()
+        ),
         sa.UniqueConstraint("scope", "key_digest", name="uq_onb_app_receipt_scope_key"),
     )
 

@@ -891,9 +891,7 @@ def list_proposal_sets(
 
     tenant, access = pair
     _no_store(response)
-    return DiscoveryService(_service(db, tenant)).list_proposal_sets(
-        session_id, access
-    )
+    return DiscoveryService(_service(db, tenant)).list_proposal_sets(session_id, access)
 
 
 @router.get("/{session_id}/proposal-sets/{set_id}")
@@ -1032,7 +1030,9 @@ def list_governance_sets(
 
     tenant, access = pair
     _no_store(response)
-    return GovernanceService(_service(db, tenant)).list_governance_sets(session_id, access)
+    return GovernanceService(_service(db, tenant)).list_governance_sets(
+        session_id, access
+    )
 
 
 @router.get("/{session_id}/governance-sets/{set_id}")
@@ -1064,7 +1064,9 @@ def list_governance_clauses(
 
     tenant, access = pair
     _no_store(response)
-    return GovernanceService(_service(db, tenant)).list_clauses(session_id, set_id, access)
+    return GovernanceService(_service(db, tenant)).list_clauses(
+        session_id, set_id, access
+    )
 
 
 @router.get("/{session_id}/governance-sets/{set_id}/proposals")
@@ -1079,7 +1081,9 @@ def list_governance_proposals(
 
     tenant, access = pair
     _no_store(response)
-    return GovernanceService(_service(db, tenant)).list_proposals(session_id, set_id, access)
+    return GovernanceService(_service(db, tenant)).list_proposals(
+        session_id, set_id, access
+    )
 
 
 @router.get("/{session_id}/governance-sets/{set_id}/proposals/{proposal_id}")
@@ -1130,7 +1134,9 @@ def save_governance_answer(
     db: Session = Depends(get_db),
     pair: tuple[TenantContext, Access] = Depends(governance_access),
 ):
-    from rai_gateway.onboarding.governance_clarifications import GovernanceClarificationService
+    from rai_gateway.onboarding.governance_clarifications import (
+        GovernanceClarificationService,
+    )
 
     tenant, access = pair
     _no_store(response)
@@ -1155,7 +1161,9 @@ def get_governance_answer(
     db: Session = Depends(get_db),
     pair: tuple[TenantContext, Access] = Depends(governance_access),
 ):
-    from rai_gateway.onboarding.governance_clarifications import GovernanceClarificationService
+    from rai_gateway.onboarding.governance_clarifications import (
+        GovernanceClarificationService,
+    )
 
     tenant, access = pair
     _no_store(response)

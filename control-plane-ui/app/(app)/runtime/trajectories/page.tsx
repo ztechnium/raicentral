@@ -156,9 +156,7 @@ export default function TrajectoriesPage() {
         setItems(res.data.items ?? []);
         setTotal(res.data.total ?? res.data.items?.length ?? 0);
         if (res.data.metrics) setMetrics(res.data.metrics);
-        setSearchBackend(
-          (res.data as { search_backend?: string }).search_backend ?? null,
-        );
+        setSearchBackend((res.data as { search_backend?: string }).search_backend ?? null);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to load trajectories");
       } finally {

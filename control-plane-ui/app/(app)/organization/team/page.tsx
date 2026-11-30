@@ -751,7 +751,8 @@ export default function OrganizationTeamPage() {
 
   const onUpdateDepartment = (id: string, name: string, description: string) =>
     runDepartmentAction(
-      () => updateOrganizationDepartment(id, { name: name.trim(), description: description.trim() }),
+      () =>
+        updateOrganizationDepartment(id, { name: name.trim(), description: description.trim() }),
       "Department updated.",
       "Failed to update department",
     );
@@ -893,83 +894,84 @@ export default function OrganizationTeamPage() {
                 </Panel>
               )}
 
-              {tab === "members" && (canInvite ? (
-                <Panel
-                  title="Invite a teammate"
-                  description={`The new membership is created in ${activeOrganization.name}.`}
-                >
-                  <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-                    <FormField label="Full name" required>
-                      <Input
-                        value={fullName}
-                        onChange={(event) => setFullName(event.target.value)}
-                        placeholder="Jane Doe"
-                        autoComplete="name"
-                      />
-                    </FormField>
-                    <FormField label="Work email" required>
-                      <Input
-                        type="email"
-                        value={email}
-                        onChange={(event) => setEmail(event.target.value)}
-                        placeholder="jane@company.com"
-                        autoComplete="email"
-                      />
-                    </FormField>
-                    <FormField label="Role">
-                      <Select
-                        value={role}
-                        onChange={(event) => setRole(event.target.value)}
-                        aria-label="Role"
+              {tab === "members" &&
+                (canInvite ? (
+                  <Panel
+                    title="Invite a teammate"
+                    description={`The new membership is created in ${activeOrganization.name}.`}
+                  >
+                    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+                      <FormField label="Full name" required>
+                        <Input
+                          value={fullName}
+                          onChange={(event) => setFullName(event.target.value)}
+                          placeholder="Jane Doe"
+                          autoComplete="name"
+                        />
+                      </FormField>
+                      <FormField label="Work email" required>
+                        <Input
+                          type="email"
+                          value={email}
+                          onChange={(event) => setEmail(event.target.value)}
+                          placeholder="jane@company.com"
+                          autoComplete="email"
+                        />
+                      </FormField>
+                      <FormField label="Role">
+                        <Select
+                          value={role}
+                          onChange={(event) => setRole(event.target.value)}
+                          aria-label="Role"
+                        >
+                          {TEAM_ROLES.map((option) => (
+                            <option key={option.value} value={option.value}>
+                              {option.label}
+                            </option>
+                          ))}
+                        </Select>
+                      </FormField>
+                      <FormField label="Department" required>
+                        <Select
+                          value={departmentId}
+                          onChange={(event) => setDepartmentId(event.target.value)}
+                          aria-label="Department"
+                        >
+                          <option value="">Select a department</option>
+                          {departments.map((department) => (
+                            <option key={department.id} value={department.id}>
+                              {department.name}
+                            </option>
+                          ))}
+                        </Select>
+                      </FormField>
+                    </div>
+                    <div className="mt-4 flex justify-end">
+                      <Button
+                        onClick={() => void onInvite()}
+                        disabled={busy || !email.trim() || !fullName.trim() || !departmentId}
                       >
-                        {TEAM_ROLES.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </Select>
-                    </FormField>
-                    <FormField label="Department" required>
-                      <Select
-                        value={departmentId}
-                        onChange={(event) => setDepartmentId(event.target.value)}
-                        aria-label="Department"
-                      >
-                        <option value="">Select a department</option>
-                        {departments.map((department) => (
-                          <option key={department.id} value={department.id}>
-                            {department.name}
-                          </option>
-                        ))}
-                      </Select>
-                    </FormField>
-                  </div>
-                  <div className="mt-4 flex justify-end">
-                    <Button
-                      onClick={() => void onInvite()}
-                      disabled={busy || !email.trim() || !fullName.trim() || !departmentId}
-                    >
-                      {busy ? "Inviting…" : "Send invite"}
-                    </Button>
-                  </div>
-                  <p className="mt-3 text-xs text-ink-400">
-                    New accounts receive a one-time temporary password here, plus a verification
-                    email when delivery is configured. Organization admins assign governance roles
-                    only.
-                  </p>
-                </Panel>
-              ) : (
-                <Panel
-                  title="Invites"
-                  description="Adding teammates requires an organization admin membership."
-                >
-                  <p className="text-sm text-ink-500">
-                    {orgOpen
-                      ? `You can review the ${activeOrganization.name} directory. An organization admin sends invites.`
-                      : `${activeOrganization.name} is ${activeOrganization.status.toLowerCase()}, so new invites are paused.`}
-                  </p>
-                </Panel>
-              ))}
+                        {busy ? "Inviting…" : "Send invite"}
+                      </Button>
+                    </div>
+                    <p className="mt-3 text-xs text-ink-400">
+                      New accounts receive a one-time temporary password here, plus a verification
+                      email when delivery is configured. Organization admins assign governance roles
+                      only.
+                    </p>
+                  </Panel>
+                ) : (
+                  <Panel
+                    title="Invites"
+                    description="Adding teammates requires an organization admin membership."
+                  >
+                    <p className="text-sm text-ink-500">
+                      {orgOpen
+                        ? `You can review the ${activeOrganization.name} directory. An organization admin sends invites.`
+                        : `${activeOrganization.name} is ${activeOrganization.status.toLowerCase()}, so new invites are paused.`}
+                    </p>
+                  </Panel>
+                ))}
 
               {tab === "hierarchy" && (
                 <Panel
@@ -1004,173 +1006,176 @@ export default function OrganizationTeamPage() {
               )}
 
               {tab === "members" && (
-              <Panel
-                title="Directory"
-                description={
-                  loading
-                    ? "Loading members of this organization."
-                    : `${visiblePeople.length} of ${people.length} people in ${activeOrganization.name}.`
-                }
-              >
-                <div className="-mx-4 -mb-4 border-t border-base-200">
-                  <FilterToolbar
-                    value={query}
-                    onChange={setQuery}
-                    placeholder="Search name, email, or role"
-                    filters={[
-                      {
-                        label: "Role",
-                        value: roleFilter,
-                        onChange: setRoleFilter,
-                        options: TEAM_ROLES.map((option) => ({
-                          value: option.value,
-                          label: option.label,
-                        })),
-                      },
-                    ]}
-                  />
-                  {loading ? (
-                    <p className="px-4 py-6 text-sm text-ink-500">Loading team members…</p>
-                  ) : visiblePeople.length === 0 ? (
-                    <p className="px-4 py-8 text-sm text-ink-500">
-                      {people.length === 0
-                        ? "This organization has no members yet."
-                        : "No people match this search."}
-                    </p>
-                  ) : (
-                    <ul className="divide-y divide-base-200">
-                      {visiblePeople.map((person) => (
-                        <li
-                          key={person.userId}
-                          data-testid={`member-${person.userId}`}
-                          className="flex flex-col gap-3 px-4 py-3"
-                        >
-                          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                            <div className="flex min-w-0 flex-1 items-center gap-3">
-                              <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent-100 text-xs font-semibold text-accent-700">
-                                {initials(person.name)}
-                              </div>
-                              <div className="min-w-0">
-                                <p className="truncate text-sm font-semibold text-ink-900">
-                                  {person.name}
-                                </p>
-                                <p className="truncate text-xs text-ink-500">
-                                  {person.email || "Email unavailable"}
-                                  {personDepartment(person).name
-                                    ? ` · ${personDepartment(person).name}`
-                                    : ""}
-                                </p>
-                              </div>
-                            </div>
-                            <div className="flex flex-col items-start gap-2 sm:items-end">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                {person.roles.map((membership) => (
-                                  <Badge key={membership.id} variant="neutral">
-                                    {roleLabel(membership.role)}
-                                  </Badge>
-                                ))}
-                                {Array.from(
-                                  new Set(person.roles.map((membership) => membership.status)),
-                                ).map((status) => (
-                                  <StatusBadge key={`${person.userId}-${status}`} status={status} />
-                                ))}
-                              </div>
-                              {canInvite && (
-                                <div className="flex flex-wrap gap-2">
-                                  {person.roles.map((membership) => (
-                                    <Button
-                                      key={membership.id}
-                                      variant="outline"
-                                      size="sm"
-                                      onClick={() => {
-                                        setEditingId(membership.id);
-                                        setEditRole(membership.role);
-                                        setEditStatus(membership.status);
-                                      }}
-                                    >
-                                      Edit {roleLabel(membership.role)}
-                                    </Button>
-                                  ))}
-                                  <Button
-                                    variant="danger"
-                                    size="sm"
-                                    disabled={actingId === person.userId}
-                                    onClick={() => void onRemovePerson(person)}
-                                  >
-                                    Remove
-                                  </Button>
+                <Panel
+                  title="Directory"
+                  description={
+                    loading
+                      ? "Loading members of this organization."
+                      : `${visiblePeople.length} of ${people.length} people in ${activeOrganization.name}.`
+                  }
+                >
+                  <div className="-mx-4 -mb-4 border-t border-base-200">
+                    <FilterToolbar
+                      value={query}
+                      onChange={setQuery}
+                      placeholder="Search name, email, or role"
+                      filters={[
+                        {
+                          label: "Role",
+                          value: roleFilter,
+                          onChange: setRoleFilter,
+                          options: TEAM_ROLES.map((option) => ({
+                            value: option.value,
+                            label: option.label,
+                          })),
+                        },
+                      ]}
+                    />
+                    {loading ? (
+                      <p className="px-4 py-6 text-sm text-ink-500">Loading team members…</p>
+                    ) : visiblePeople.length === 0 ? (
+                      <p className="px-4 py-8 text-sm text-ink-500">
+                        {people.length === 0
+                          ? "This organization has no members yet."
+                          : "No people match this search."}
+                      </p>
+                    ) : (
+                      <ul className="divide-y divide-base-200">
+                        {visiblePeople.map((person) => (
+                          <li
+                            key={person.userId}
+                            data-testid={`member-${person.userId}`}
+                            className="flex flex-col gap-3 px-4 py-3"
+                          >
+                            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                              <div className="flex min-w-0 flex-1 items-center gap-3">
+                                <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent-100 text-xs font-semibold text-accent-700">
+                                  {initials(person.name)}
                                 </div>
-                              )}
-                            </div>
-                          </div>
-                          {canInvite &&
-                            person.roles
-                              .filter((membership) => membership.id === editingId)
-                              .map((membership) => (
-                                <div
-                                  key={`${membership.id}-edit`}
-                                  className="grid w-full gap-3 border-t border-base-200 pt-3 md:grid-cols-[1fr_1fr_auto]"
-                                >
-                                  <FormField label="Role">
-                                    <Select
-                                      aria-label={`Role for ${person.name}`}
-                                      value={editRole}
-                                      onChange={(event) => setEditRole(event.target.value)}
-                                    >
-                                      {TEAM_ROLES.map((option) => (
-                                        <option key={option.value} value={option.value}>
-                                          {option.label}
-                                        </option>
-                                      ))}
-                                    </Select>
-                                  </FormField>
-                                  <FormField label="Status">
-                                    <Select
-                                      aria-label={`Status for ${person.name}`}
-                                      value={editStatus}
-                                      onChange={(event) => setEditStatus(event.target.value)}
-                                    >
-                                      {MEMBERSHIP_STATUSES.map((status) => (
-                                        <option key={status} value={status}>
-                                          {status.toLowerCase()}
-                                        </option>
-                                      ))}
-                                    </Select>
-                                  </FormField>
-                                  <div className="flex items-end gap-2">
+                                <div className="min-w-0">
+                                  <p className="truncate text-sm font-semibold text-ink-900">
+                                    {person.name}
+                                  </p>
+                                  <p className="truncate text-xs text-ink-500">
+                                    {person.email || "Email unavailable"}
+                                    {personDepartment(person).name
+                                      ? ` · ${personDepartment(person).name}`
+                                      : ""}
+                                  </p>
+                                </div>
+                              </div>
+                              <div className="flex flex-col items-start gap-2 sm:items-end">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  {person.roles.map((membership) => (
+                                    <Badge key={membership.id} variant="neutral">
+                                      {roleLabel(membership.role)}
+                                    </Badge>
+                                  ))}
+                                  {Array.from(
+                                    new Set(person.roles.map((membership) => membership.status)),
+                                  ).map((status) => (
+                                    <StatusBadge
+                                      key={`${person.userId}-${status}`}
+                                      status={status}
+                                    />
+                                  ))}
+                                </div>
+                                {canInvite && (
+                                  <div className="flex flex-wrap gap-2">
+                                    {person.roles.map((membership) => (
+                                      <Button
+                                        key={membership.id}
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => {
+                                          setEditingId(membership.id);
+                                          setEditRole(membership.role);
+                                          setEditStatus(membership.status);
+                                        }}
+                                      >
+                                        Edit {roleLabel(membership.role)}
+                                      </Button>
+                                    ))}
                                     <Button
+                                      variant="danger"
                                       size="sm"
-                                      disabled={actingId === membership.id}
-                                      onClick={() => void onSaveMembership(membership.id)}
+                                      disabled={actingId === person.userId}
+                                      onClick={() => void onRemovePerson(person)}
                                     >
-                                      Save
-                                    </Button>
-                                    <Button
-                                      variant="outline"
-                                      size="sm"
-                                      disabled={actingId === membership.id}
-                                      onClick={() =>
-                                        void onDeleteMembership(membership, person.name)
-                                      }
-                                    >
-                                      Remove role
-                                    </Button>
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      onClick={() => setEditingId(null)}
-                                    >
-                                      Cancel
+                                      Remove
                                     </Button>
                                   </div>
-                                </div>
-                              ))}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              </Panel>
+                                )}
+                              </div>
+                            </div>
+                            {canInvite &&
+                              person.roles
+                                .filter((membership) => membership.id === editingId)
+                                .map((membership) => (
+                                  <div
+                                    key={`${membership.id}-edit`}
+                                    className="grid w-full gap-3 border-t border-base-200 pt-3 md:grid-cols-[1fr_1fr_auto]"
+                                  >
+                                    <FormField label="Role">
+                                      <Select
+                                        aria-label={`Role for ${person.name}`}
+                                        value={editRole}
+                                        onChange={(event) => setEditRole(event.target.value)}
+                                      >
+                                        {TEAM_ROLES.map((option) => (
+                                          <option key={option.value} value={option.value}>
+                                            {option.label}
+                                          </option>
+                                        ))}
+                                      </Select>
+                                    </FormField>
+                                    <FormField label="Status">
+                                      <Select
+                                        aria-label={`Status for ${person.name}`}
+                                        value={editStatus}
+                                        onChange={(event) => setEditStatus(event.target.value)}
+                                      >
+                                        {MEMBERSHIP_STATUSES.map((status) => (
+                                          <option key={status} value={status}>
+                                            {status.toLowerCase()}
+                                          </option>
+                                        ))}
+                                      </Select>
+                                    </FormField>
+                                    <div className="flex items-end gap-2">
+                                      <Button
+                                        size="sm"
+                                        disabled={actingId === membership.id}
+                                        onClick={() => void onSaveMembership(membership.id)}
+                                      >
+                                        Save
+                                      </Button>
+                                      <Button
+                                        variant="outline"
+                                        size="sm"
+                                        disabled={actingId === membership.id}
+                                        onClick={() =>
+                                          void onDeleteMembership(membership, person.name)
+                                        }
+                                      >
+                                        Remove role
+                                      </Button>
+                                      <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={() => setEditingId(null)}
+                                      >
+                                        Cancel
+                                      </Button>
+                                    </div>
+                                  </div>
+                                ))}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </Panel>
               )}
             </>
           )}

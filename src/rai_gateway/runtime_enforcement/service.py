@@ -155,7 +155,9 @@ class RuntimeEnforcementService:
                         amount = None
                     break
             decision = receipt.enforcement_decision or "ALLOW"
-            if decision == "DENY" and str(receipt.reason_code or "").startswith("BUDGET_"):
+            if decision == "DENY" and str(receipt.reason_code or "").startswith(
+                "BUDGET_"
+            ):
                 # Budgets control cost and tokens. A budget denial is not a security or
                 # policy event, so it raises no risk signals, anomalies or findings.
                 return
@@ -188,7 +190,9 @@ class RuntimeEnforcementService:
     @staticmethod
     def _monitor_reason(receipt: Any) -> str | None:
         """Human reason for a budget-triggered MONITOR, from the receipt's budget checks."""
-        policy = receipt.policy_decision if isinstance(receipt.policy_decision, dict) else {}
+        policy = (
+            receipt.policy_decision if isinstance(receipt.policy_decision, dict) else {}
+        )
         for check in policy.get("budget_checks") or []:
             if not isinstance(check, dict) or check.get("status") != "EXCEEDED":
                 continue

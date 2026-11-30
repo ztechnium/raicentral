@@ -25,7 +25,9 @@ UUID = postgresql.UUID(as_uuid=True)
 def upgrade() -> None:
     op.add_column(
         "onboarding_sessions",
-        sa.Column("clarification_revision", sa.Integer(), nullable=False, server_default="0"),
+        sa.Column(
+            "clarification_revision", sa.Integer(), nullable=False, server_default="0"
+        ),
     )
     op.create_check_constraint(
         "ck_onb_session_clarification_revision",
@@ -46,7 +48,9 @@ def upgrade() -> None:
         sa.Column("body", sa.JSON(), nullable=False),
         sa.Column("digest", sa.String(64), nullable=False),
         sa.Column("created_by", sa.String(), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now()
+        ),
     )
     op.create_index(
         "ix_onboarding_discovery_plans_session_id",
@@ -98,7 +102,9 @@ def upgrade() -> None:
         sa.Column("usage", sa.JSON(), nullable=True),
         sa.Column("latency_ms", sa.Integer(), nullable=True),
         sa.Column("error_code", sa.String(64), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now()
+        ),
         sa.UniqueConstraint("run_id", "ordinal", name="uq_onb_discovery_call_ordinal"),
         sa.CheckConstraint("ordinal >= 0", name="ck_onb_discovery_call_ordinal"),
         sa.CheckConstraint(
@@ -132,8 +138,12 @@ def upgrade() -> None:
         sa.Column("provenance", sa.JSON(), nullable=False),
         sa.Column("edit_version", sa.Integer(), nullable=False, server_default="1"),
         sa.Column("current_reconciliation_id", UUID, nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
-        sa.CheckConstraint("edit_version >= 1", name="ck_onb_proposal_set_edit_version"),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now()
+        ),
+        sa.CheckConstraint(
+            "edit_version >= 1", name="ck_onb_proposal_set_edit_version"
+        ),
     )
     op.create_index(
         "ix_onboarding_proposal_sets_session_id",
@@ -152,7 +162,9 @@ def upgrade() -> None:
         ),
         sa.Column("entity_type", sa.String(32), nullable=False),
         sa.Column("generated", sa.JSON(), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now()
+        ),
         sa.CheckConstraint(
             "entity_type IN ('ai_system','agent','agent_version','model','tool',"
             "'mcp_server','external_service','data_source','dependency')",
@@ -180,11 +192,15 @@ def upgrade() -> None:
         sa.Column("matching_rule_version", sa.String(16), nullable=False),
         sa.Column("matches", sa.JSON(), nullable=False),
         sa.Column("questions", sa.JSON(), nullable=False, server_default="[]"),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now()
+        ),
         sa.UniqueConstraint(
             "set_id", "edit_version", name="uq_onb_reconciliation_set_version"
         ),
-        sa.CheckConstraint("edit_version >= 1", name="ck_onb_reconciliation_edit_version"),
+        sa.CheckConstraint(
+            "edit_version >= 1", name="ck_onb_reconciliation_edit_version"
+        ),
     )
     op.create_index(
         "ix_onboarding_reconciliation_snapshots_set_id",
@@ -221,7 +237,9 @@ def upgrade() -> None:
         sa.Column("edit_version", sa.Integer(), nullable=False),
         sa.Column("evidence", sa.JSON(), nullable=False),
         sa.Column("actor", sa.String(), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now()
+        ),
         sa.CheckConstraint("edit_version >= 1", name="ck_onb_proposal_edit_version"),
     )
     op.create_index(
@@ -254,7 +272,9 @@ def upgrade() -> None:
         ),
         sa.Column("digest", sa.String(64), nullable=False),
         sa.Column("author", sa.String(), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now()
+        ),
         sa.CheckConstraint("answer_revision >= 1", name="ck_onb_answer_revision"),
     )
     op.create_index(
@@ -268,13 +288,17 @@ def downgrade() -> None:
     op.drop_table("onboarding_clarification_answers")
     op.drop_table("onboarding_proposal_edits")
     op.drop_constraint(
-        "fk_onb_proposal_set_reconciliation", "onboarding_proposal_sets", type_="foreignkey"
+        "fk_onb_proposal_set_reconciliation",
+        "onboarding_proposal_sets",
+        type_="foreignkey",
     )
     op.drop_table("onboarding_reconciliation_snapshots")
     op.drop_table("onboarding_inventory_proposals")
     op.drop_table("onboarding_proposal_sets")
     op.drop_table("onboarding_discovery_calls")
-    op.drop_constraint("fk_onb_run_discovery_plan", "onboarding_runs", type_="foreignkey")
+    op.drop_constraint(
+        "fk_onb_run_discovery_plan", "onboarding_runs", type_="foreignkey"
+    )
     op.drop_column("onboarding_runs", "discovery_plan_id")
     op.drop_column("onboarding_runs", "extraction_run_id")
     op.drop_constraint("ck_onb_run_stage", "onboarding_runs", type_="check")

@@ -12,8 +12,12 @@ def test_unknown_mode_fails_closed_to_enforce() -> None:
 
 
 def test_enforce_blocks_direct_egress() -> None:
-    assert infrastructure_blocks_direct_provider_egress(GatewayNetworkRolloutMode.ENFORCE)
+    assert infrastructure_blocks_direct_provider_egress(
+        GatewayNetworkRolloutMode.ENFORCE
+    )
 
 
 def test_observe_does_not_block_direct_egress() -> None:
-    assert not infrastructure_blocks_direct_provider_egress(GatewayNetworkRolloutMode.OBSERVE)
+    assert not infrastructure_blocks_direct_provider_egress(
+        GatewayNetworkRolloutMode.OBSERVE
+    )

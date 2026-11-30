@@ -341,9 +341,7 @@ export default function RiskBudgetsPage() {
                     value={form.scope_id}
                     onChange={(e) => setForm({ ...form, scope_id: e.target.value })}
                   >
-                    <option value="">
-                      Every {scopeMeta.noun} (each one gets its own limit)
-                    </option>
+                    <option value="">Every {scopeMeta.noun} (each one gets its own limit)</option>
                     {scopeOptions.map((o) => (
                       <option key={o.value} value={o.value}>
                         {o.label}
@@ -410,11 +408,13 @@ export default function RiskBudgetsPage() {
                 The limit is a rate, not a lifetime total. Usage is added up inside the current
                 window, and when the window ends the counter resets to zero. With a limit of{" "}
                 <strong>{form.limit_value || "N"}</strong> per{" "}
-                <strong>{WINDOWS.find((w) => w.value === form.window)?.label ?? form.window}</strong>
+                <strong>
+                  {WINDOWS.find((w) => w.value === form.window)?.label ?? form.window}
+                </strong>
                 , the {form.metric.toLowerCase().replace("_", " ")} is capped at that amount in
                 every {WINDOWS.find((w) => w.value === form.window)?.label ?? form.window} period.
-                Short windows stop bursts and runaway loops; long windows (24 hours to 30 days)
-                cap daily or monthly spend.
+                Short windows stop bursts and runaway loops; long windows (24 hours to 30 days) cap
+                daily or monthly spend.
               </p>
             </div>
             <FormField label="Effect on exceed">

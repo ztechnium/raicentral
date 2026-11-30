@@ -32,13 +32,17 @@ def upgrade() -> None:
         sa.Column("protocol", sa.String(), nullable=True),
         sa.Column("cloud_resource_identity", sa.String(), nullable=True),
         sa.Column("runtime_identity_id", postgresql.UUID(as_uuid=True), nullable=True),
-        sa.Column("gateway_used", sa.Boolean(), nullable=False, server_default=sa.false()),
+        sa.Column(
+            "gateway_used", sa.Boolean(), nullable=False, server_default=sa.false()
+        ),
         sa.Column("provider_guess", sa.String(), nullable=True),
         sa.Column("action", sa.String(), nullable=False, server_default="OBSERVED"),
         sa.Column("collector_source", sa.String(), nullable=True),
         sa.Column("classifier_version", sa.String(), nullable=False),
         sa.Column("dedup_key", sa.String(), nullable=False),
-        sa.Column("bypass_detected", sa.Boolean(), nullable=False, server_default=sa.false()),
+        sa.Column(
+            "bypass_detected", sa.Boolean(), nullable=False, server_default=sa.false()
+        ),
         sa.Column("incident_id", postgresql.UUID(as_uuid=True), nullable=True),
         sa.Column("correlation", sa.JSON(), nullable=True),
         sa.Column(
@@ -47,7 +51,9 @@ def upgrade() -> None:
             server_default=sa.text("now()"),
             nullable=True,
         ),
-        sa.ForeignKeyConstraint(["incident_id"], ["ai_incidents.id"], ondelete="SET NULL"),
+        sa.ForeignKeyConstraint(
+            ["incident_id"], ["ai_incidents.id"], ondelete="SET NULL"
+        ),
         sa.UniqueConstraint("dedup_key", name="uq_observed_connection_dedup"),
     )
     op.create_index(

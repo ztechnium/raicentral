@@ -179,7 +179,9 @@ def delta_findings(
 ):
     tenant, access = pair
     _no_store(response)
-    return DeltaUpdateService(_service(db, tenant)).list_findings(session_id, plan_id, access)
+    return DeltaUpdateService(_service(db, tenant)).list_findings(
+        session_id, plan_id, access
+    )
 
 
 @session_router.get("/{session_id}/delta/impacts")
@@ -192,7 +194,9 @@ def delta_impacts(
 ):
     tenant, access = pair
     _no_store(response)
-    return DeltaUpdateService(_service(db, tenant)).list_impacts(session_id, plan_id, access)
+    return DeltaUpdateService(_service(db, tenant)).list_impacts(
+        session_id, plan_id, access
+    )
 
 
 @session_router.get("/{session_id}/delta/reconciliation")

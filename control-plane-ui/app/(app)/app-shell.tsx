@@ -22,7 +22,10 @@ function AppShellContent({ children }: { children: ReactNode }) {
   const { user, isAuthenticated, isLoading } = useAuth();
   const { theme } = useDashboardTheme();
   const [resendMsg, setResendMsg] = useState<string | null>(null);
-  const shellClass = cn("console min-h-screen bg-base-100 text-ink-900", theme === "dark" && "console-dark");
+  const shellClass = cn(
+    "console min-h-screen bg-base-100 text-ink-900",
+    theme === "dark" && "console-dark",
+  );
 
   useEffect(() => {
     if (isLoading) return;
@@ -45,9 +48,7 @@ function AppShellContent({ children }: { children: ReactNode }) {
 
   if (isLoading) {
     return (
-      <div className={cn(shellClass, "p-6 text-sm text-ink-500")}>
-        Loading authentication...
-      </div>
+      <div className={cn(shellClass, "p-6 text-sm text-ink-500")}>Loading authentication...</div>
     );
   }
 

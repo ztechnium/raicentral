@@ -1,3 +1,5 @@
+import { newId as newRandomId } from "@/lib/first-run";
+
 /**
  * Browser-local history of assistant conversations. Each conversation owns its messages and
  * the onboarding session its attached files were saved to, so "new chat" starts with an empty
@@ -27,15 +29,15 @@ const MAX_CONVERSATIONS = 30;
 export const CHANGED_EVENT = "rai-assistant-conversations-changed";
 export const NEW_TITLE = "New chat";
 
-let seq = 0;
-const newId = () => `c${Date.now().toString(36)}${(seq++).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+const newId = () => `c${newRandomId()}`;
 
 function read(): Store {
   try {
     const raw = window.localStorage.getItem(STORE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Store;
-      if (parsed && Array.isArray(parsed.items)) return { activeId: parsed.activeId ?? null, items: parsed.items };
+      if (parsed && Array.isArray(parsed.items))
+        return { activeId: parsed.activeId ?? null, items: parsed.items };
     }
     // One-time migration of the single pre-history conversation.
     const legacy = window.localStorage.getItem(LEGACY_HISTORY_KEY);
@@ -64,7 +66,9 @@ function read(): Store {
 }
 
 function write(store: Store) {
-  const items = [...store.items].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, MAX_CONVERSATIONS);
+  const items = [...store.items]
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .slice(0, MAX_CONVERSATIONS);
   const payload = { activeId: store.activeId, items };
   try {
     window.localStorage.setItem(STORE_KEY, JSON.stringify(payload));
@@ -137,7 +141,10 @@ export function startConversation(): string {
   return conv.id;
 }
 
-export function saveConversation(id: string, update: { messages: unknown[]; sessionId: string | null }) {
+export function saveConversation(
+  id: string,
+  update: { messages: unknown[]; sessionId: string | null },
+) {
   const store = read();
   const existing = store.items.find((c) => c.id === id);
   const now = Date.now();
@@ -187,7 +194,8 @@ export function renameConversation(id: string, title: string) {
 export function deleteConversation(id: string): string {
   const store = read();
   const items = store.items.filter((c) => c.id !== id);
-  const nextActive = store.activeId === id ? (items.find((c) => c.messages.length > 0)?.id ?? null) : store.activeId;
+  const nextActive =
+    store.activeId === id ? (items.find((c) => c.messages.length > 0)?.id ?? null) : store.activeId;
   write({ activeId: nextActive, items });
   return nextActive ?? startConversation();
 }

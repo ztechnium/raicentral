@@ -105,7 +105,8 @@ export function OnboardingChat({
   // Restore this conversation and, if it saved files, its reviewed change set.
   useEffect(() => {
     const stored = getConversation(conversationId);
-    if (stored?.messages.length) setMessages([WELCOME_MESSAGE, ...(stored.messages as ChatMessage[])]);
+    if (stored?.messages.length)
+      setMessages([WELCOME_MESSAGE, ...(stored.messages as ChatMessage[])]);
     setSessionId(stored?.sessionId ?? null);
     setHydrated(true);
   }, [conversationId]);
@@ -206,7 +207,10 @@ export function OnboardingChat({
       });
       if (rerun) {
         if (!sessionId) {
-          push({ role: "assistant", text: "No files are saved yet. Attach them with the + button." });
+          push({
+            role: "assistant",
+            text: "No files are saved yet. Attach them with the + button.",
+          });
         } else {
           await runAnalysis("", []);
         }
@@ -245,7 +249,9 @@ export function OnboardingChat({
           onStep: (step, status) =>
             setMessages((all) =>
               all.map((m) =>
-                m.id === progressId ? { ...m, steps: { ...(m.steps as StepState), [step]: status } } : m,
+                m.id === progressId
+                  ? { ...m, steps: { ...(m.steps as StepState), [step]: status } }
+                  : m,
               ),
             ),
         });
@@ -262,7 +268,8 @@ export function OnboardingChat({
         id = created.id;
         outcome = await run(id);
       }
-      pendingChangeSet.current = outcome.changeSet?.status === "PREPARED" ? outcome.changeSet : null;
+      pendingChangeSet.current =
+        outcome.changeSet?.status === "PREPARED" ? outcome.changeSet : null;
       const attention = outcome.attention.length
         ? ` Note: ${outcome.attention.map((a) => a.label).join(", ")} could only be partly read.`
         : "";
@@ -317,7 +324,9 @@ export function OnboardingChat({
         if (!composerDisabled) addFiles(Array.from(e.dataTransfer.files));
       }}
     >
-      <header className={`flex items-center justify-between gap-3 border-b border-base-200 ${widget ? "px-4 py-3" : "px-6 py-3"}`}>
+      <header
+        className={`flex items-center justify-between gap-3 border-b border-base-200 ${widget ? "px-4 py-3" : "px-6 py-3"}`}
+      >
         <div className="min-w-0">
           <h1 className="text-base font-semibold text-ink-900">RAI assistant</h1>
           <p className="truncate text-xs text-ink-500">
@@ -516,7 +525,17 @@ function MessageBubble({ message }: { message: ChatMessage }) {
 
 function ExpandIcon() {
   return (
-    <svg aria-hidden width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <svg
+      aria-hidden
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
       <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
     </svg>
   );
@@ -548,7 +567,11 @@ function StepList({ steps }: { steps: StepState }) {
           <li
             key={id}
             className={`flex items-center gap-2 text-xs ${
-              status === "pending" ? "text-ink-500" : status === "failed" ? "text-danger-600" : "text-ink-800"
+              status === "pending"
+                ? "text-ink-500"
+                : status === "failed"
+                  ? "text-danger-600"
+                  : "text-ink-800"
             }`}
           >
             <span aria-hidden className={status === "running" ? "animate-pulse" : ""}>
@@ -580,7 +603,11 @@ function errorText(error: unknown): string {
   if (error instanceof ChatPipelineError) {
     return `${STEP_LABELS[error.step]} did not finish: ${error.message}`;
   }
-  if (error instanceof IntakeApiError && error.status === 409 && error.code === "REVISION_CONFLICT") {
+  if (
+    error instanceof IntakeApiError &&
+    error.status === 409 &&
+    error.code === "REVISION_CONFLICT"
+  ) {
     return "The conversation changed in another tab. Send your message again.";
   }
   return error instanceof Error ? error.message : "Something went wrong. Send your message again.";

@@ -14,6 +14,7 @@ from collections.abc import AsyncIterator, Callable
 from fastapi import Request
 from fastapi.responses import Response, StreamingResponse
 from sqlalchemy.orm import Session
+
 from rai_gateway.core.config import settings
 from rai_gateway.provider_gateway import sdk_trace
 from rai_gateway.provider_gateway.domain import ProxyRequest, ProxyResponse

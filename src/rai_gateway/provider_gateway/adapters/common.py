@@ -164,6 +164,7 @@ def sse_json_lines_collector(
 
     return _Collector
 
+
 def forward_safe_query(query: str | None) -> str:
     """Query string to relay upstream: only ``alt=sse`` (streaming framing).
 

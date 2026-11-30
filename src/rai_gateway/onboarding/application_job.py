@@ -26,7 +26,9 @@ from rai_gateway.onboarding.storage import OnboardingSourceStore, get_source_sto
 SessionFactory = Callable[[], Session]
 
 
-def _validate_binding(db: Session, job: BackgroundJob) -> tuple[OnboardingRun, OnboardingApplication]:
+def _validate_binding(
+    db: Session, job: BackgroundJob
+) -> tuple[OnboardingRun, OnboardingApplication]:
     payload = job.payload if isinstance(job.payload, dict) else {}
     try:
         run_id = uuid.UUID(str(payload.get("run_id")))

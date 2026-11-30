@@ -13,9 +13,7 @@ TF_DIR = (
     / "terraform"
 )
 
-_FIREWALL_DECL = re.compile(
-    r'resource\s+"google_compute_firewall"\s+"([^"]+)"'
-)
+_FIREWALL_DECL = re.compile(r'resource\s+"google_compute_firewall"\s+"([^"]+)"')
 
 
 def test_gcp_firewall_resources_declared_once() -> None:

@@ -65,7 +65,10 @@ export function buildNeedsAttention(
         title: `${unavailable}% of metered calls have no cost`,
         detail:
           "These calls are counted as unknown, not as zero, so known spend is a floor. Check the pricing catalog for the models involved.",
-        href: withFilters("/finops/usage", filters, { dimension: "model", cost_state: "UNAVAILABLE" }),
+        href: withFilters("/finops/usage", filters, {
+          dimension: "model",
+          cost_state: "UNAVAILABLE",
+        }),
         linkLabel: "See unpriced usage",
       });
     }

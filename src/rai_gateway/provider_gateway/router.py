@@ -55,6 +55,4 @@ async def provider_gateway_route(
     db: Session = Depends(get_db),
 ) -> Response:
     del provider_name, api_version, path
-    return await handle_provider_request(
-        request, proxy=get_provider_proxy(db), db=db
-    )
+    return await handle_provider_request(request, proxy=get_provider_proxy(db), db=db)

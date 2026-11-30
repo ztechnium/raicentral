@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 from rai_gateway.onboarding.reconciliation import match_proposal, reconcile_proposals
-from rai_gateway.onboarding.registry_snapshot import MATCHING_RULE_VERSION, RegistrySnapshot
+from rai_gateway.onboarding.registry_snapshot import (
+    MATCHING_RULE_VERSION,
+    RegistrySnapshot,
+)
 
 
 def _empty_snapshot() -> RegistrySnapshot:
