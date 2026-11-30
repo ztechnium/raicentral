@@ -1,4 +1,5 @@
 import { ADMIN_AUTH_TOKEN_STORAGE_KEY, refreshAccessTokenIfNeeded } from "@/lib/api";
+import { newId } from "@/lib/first-run";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8001";
 const BASE = `${API_BASE_URL}/v1/productization/onboarding/sessions`;
@@ -143,7 +144,9 @@ export class IntakeApiError extends Error {
 
 export function newIdempotencyKey(): string {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
-  return `k-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+  // Plain-HTTP origins lack randomUUID but still have getRandomValues. Never fall back to
+  // Math.random: a guessable key would let another request replay this one's result.
+  return newId();
 }
 
 function token(): string | null {

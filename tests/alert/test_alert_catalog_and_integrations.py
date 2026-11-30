@@ -137,9 +137,6 @@ def test_create_integration_rejects_unknown_provider(db_session) -> None:
 
 
 def test_slack_delivery_includes_finding_and_trajectory_links(monkeypatch):
-    import json
-
-    from rai_gateway.alert_integrations.providers import build_delivery
     from rai_gateway.core.config import settings
 
     monkeypatch.setattr(settings, "app_public_url", "https://rai.example.com/")

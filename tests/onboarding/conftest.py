@@ -98,9 +98,12 @@ def clean_onboarding(request):
         "WHERE created_by != 'seed'))",
         # Budget checks are evidence rows that reference both the budget and the AI
         # system. Other test packages create them, so remove them before the budgets.
-        "DELETE FROM runtime_budget_checks WHERE budget_id IN (SELECT id FROM runtime_budgets "
-        "WHERE ai_system_id IN (SELECT id FROM ai_systems WHERE created_by != 'seed')) "
-        "OR ai_system_id IN (SELECT id FROM ai_systems WHERE created_by != 'seed')",
+        (
+            "DELETE FROM runtime_budget_checks WHERE budget_id IN (SELECT id FROM "
+            "runtime_budgets WHERE ai_system_id IN (SELECT id FROM ai_systems "
+            "WHERE created_by != 'seed')) OR ai_system_id IN (SELECT id FROM ai_systems "
+            "WHERE created_by != 'seed')"
+        ),
         "DELETE FROM runtime_budget_windows WHERE budget_id IN (SELECT id FROM runtime_budgets "
         "WHERE ai_system_id IN (SELECT id FROM ai_systems WHERE created_by != 'seed'))",
         "DELETE FROM runtime_budgets WHERE ai_system_id IN "
