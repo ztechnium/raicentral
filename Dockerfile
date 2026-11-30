@@ -25,8 +25,9 @@ RUN uv sync --frozen --no-dev
 
 # The app runs from /app/.venv, which uv manages. The base image's own pip is never used
 # at runtime, and its bundled copies of msgpack, urllib3 and setuptools show up as
-# vulnerabilities in image scans, so remove it.
-RUN python -m pip uninstall --yes pip
+# vulnerabilities in image scans, so remove it. Call the system interpreter explicitly:
+# `python` on PATH is /app/.venv/bin/python, which has no pip.
+RUN /usr/local/bin/python -m pip uninstall --yes pip
 
 COPY alembic/ ./alembic/
 COPY alembic.ini ./
