@@ -40,6 +40,27 @@ Sign in at http://localhost:3000 with `admin@raigateway.local` / `ChangeMe123!` 
 - Do not add demo customers, transcripts, or jurisdiction dumps to the default startup path. Local credentials belong in `.env.example` and must be obviously unsafe for production.
 - Do not commit `.env`, API keys, or real passwords.
 
+## Tests are required
+
+- Every new feature must come with automated tests that cover it.
+- Every bug fix must come with a test that fails without the fix.
+- Backend tests go under `tests/` (pytest). UI unit tests use Vitest and end-to-end checks use Playwright in `control-plane-ui/tests/`.
+- A pull request that lowers test coverage needs a reason in its description.
+
+## Adding a dependency
+
+New third-party packages must follow the [Open Source Policy](docs/governance/OPEN_SOURCE_POLICY.md). In short:
+
+- Licenses in the *allowed* list (MIT, BSD, Apache-2.0, ISC and similar) are fine. Say which license it is in the pull request.
+- Licenses in the *review* list (LGPL, MPL, EPL) need approval from the OSS compliance owner before merge.
+- GPL, AGPL, SSPL, BUSL, or packages with no license are not accepted without written approval.
+- Do not add a package that has a known high or critical vulnerability with a fix available.
+- Commit the updated lock file (`uv.lock`, `pnpm-lock.yaml`).
+
+## Changelog
+
+Add a line under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md) for any change a user or operator would notice.
+
 ## Checks before a pull request
 
 ```bash

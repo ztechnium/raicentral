@@ -168,7 +168,9 @@ More detail is in [examples/developer_lab/README.md](examples/developer_lab/READ
 - [Integration quickstart](docs/public/getting-started/quickstart.md)
 - [Contributing](CONTRIBUTING.md)
 - [Security](SECURITY.md)
+- [Changelog](CHANGELOG.md)
+- [Open Source Policy](docs/governance/OPEN_SOURCE_POLICY.md)
 
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). Each release includes an SBOM and a vulnerability report. Questions about open source compliance or security go to [opensource@ztechnium.com](mailto:opensource@ztechnium.com).
