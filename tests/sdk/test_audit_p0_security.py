@@ -8,10 +8,10 @@ import time
 import uuid
 from types import SimpleNamespace
 
+import jwt
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
-from jose import jwt
 
 from rai_gateway.approval.authorization import (
     STEP_UP_VERIFIED,

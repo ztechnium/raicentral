@@ -869,7 +869,7 @@ def require_admin(
 
     bearer_token = _extract_bearer_token(authorization)
     if bearer_token:
-        from jose import JWTError, jwt
+        import jwt
 
         from rai_gateway.auth.tokens import USER_SESSION_TYPE, decode_user_access_token
         from rai_gateway.core.errors import RaiException
@@ -877,9 +877,9 @@ def require_admin(
 
         token_type = None
         try:
-            unverified = jwt.get_unverified_claims(bearer_token)
+            unverified = jwt.decode(bearer_token, options={"verify_signature": False})
             token_type = unverified.get("type")
-        except JWTError:
+        except jwt.PyJWTError:
             token_type = None
 
         if token_type == USER_SESSION_TYPE:

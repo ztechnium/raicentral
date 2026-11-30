@@ -9,7 +9,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Any
 
-from jose import JWTError, jwt
+import jwt
 from sqlalchemy.orm import Session
 
 from rai_gateway.core.config import settings
@@ -109,8 +109,8 @@ class OIDCAuthenticator(RuntimeAuthenticator):
             )
         try:
             header = jwt.get_unverified_header(token)
-            unverified = jwt.get_unverified_claims(token)
-        except JWTError as exc:
+            unverified = jwt.decode(token, options={"verify_signature": False})
+        except jwt.PyJWTError as exc:
             raise SdkError(
                 SdkErrorCode.AUTHENTICATION_FAILED,
                 f"Invalid OIDC token: {exc}",
@@ -242,16 +242,13 @@ class OIDCAuthenticator(RuntimeAuthenticator):
         try:
             return jwt.decode(
                 token,
-                key,
+                jwt.PyJWK(key, algorithm=alg).key,
                 algorithms=[alg],
                 audience=audience,
                 issuer=issuer,
-                options={
-                    "verify_at_hash": False,
-                    "leeway": self._clock_skew,
-                },
+                leeway=self._clock_skew,
             )
-        except JWTError as exc:
+        except jwt.PyJWTError as exc:
             raise SdkError(
                 SdkErrorCode.AUTHENTICATION_FAILED,
                 f"OIDC signature validation failed: {exc}",

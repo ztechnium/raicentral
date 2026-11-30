@@ -10,7 +10,7 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
-from jose import JWTError, jwt
+import jwt
 
 from rai_gateway.core.config import settings
 from rai_gateway.core.errors import ErrorCode, RaiException
@@ -65,7 +65,7 @@ class AdminOidcVerifier:
 
         try:
             header = jwt.get_unverified_header(id_token)
-        except JWTError as exc:
+        except jwt.PyJWTError as exc:
             raise RaiException(
                 error_code=ErrorCode.UNAUTHENTICATED,
                 message=f"Invalid IdP token header: {exc}",
@@ -167,16 +167,13 @@ class AdminOidcVerifier:
         try:
             return jwt.decode(
                 token,
-                key,
+                jwt.PyJWK(key, algorithm=alg).key,
                 algorithms=[alg],
                 audience=audience,
                 issuer=issuer,
-                options={
-                    "verify_at_hash": False,
-                    "leeway": self._clock_skew,
-                },
+                leeway=self._clock_skew,
             )
-        except JWTError as exc:
+        except jwt.PyJWTError as exc:
             raise RaiException(
                 error_code=ErrorCode.UNAUTHENTICATED,
                 message=f"IdP signature validation failed: {exc}",

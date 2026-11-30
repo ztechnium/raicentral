@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import UUID
 
-from jose import JWTError, jwt
+import jwt
 
 from rai_gateway.core.config import settings
 from rai_gateway.core.errors import ErrorCode, RaiException
@@ -94,7 +94,7 @@ def decode_user_access_token(token: str) -> Principal:
             amr=amr,
             auth_time=int(auth_time) if auth_time is not None else None,
         )
-    except (JWTError, ValueError) as err:
+    except (jwt.PyJWTError, ValueError) as err:
         raise RaiException(
             error_code=ErrorCode.UNAUTHENTICATED,
             message="Invalid session token",

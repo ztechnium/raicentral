@@ -34,6 +34,12 @@ and a vulnerability report as release assets. See the
 
 ### Security
 
+- Replaced the unmaintained `python-jose` with PyJWT for session tokens, OIDC verification
+  and Google service-account assertions. This removes `python-jose`, `ecdsa`, `rsa`,
+  `pyasn1` and `six`, clears the critical `python-jose` and high `ecdsa` findings, and
+  CI's dependency audit no longer ignores any advisory.
+- Upgraded Vitest to 4.1.12 and pinned `postcss-selector-parser` to 6.1.5 or later, for
+  four moderate advisories in UI build and test tooling. `pnpm audit` reports none.
 - Removed 2 critical and 66 high-severity findings (Trivy) from the UI image, all in build
   tooling that the image no longer ships.
 - Upgraded Next.js to 15.5.29.

@@ -165,12 +165,9 @@ jobs:
         run: uv sync --extra dev
 
       - name: Python dependency audit
-        # Both ignored advisories come from python-jose, used only by the optional
-        # `cryptography` extra, and neither has a published fix:
-        # PYSEC-2026-1325 is ecdsa 0.19.2, which python-jose pulls in.
-        # PYSEC-2026-4298 is python-jose 3.5.0 itself; the package is unmaintained.
-        # Replacing python-jose clears both. Review these exceptions at every release.
-        run: uv run pip-audit --ignore-vuln PYSEC-2026-1325 --ignore-vuln PYSEC-2026-4298
+        # No ignored advisories. Any exception must be documented here with the reason
+        # and a review date, as the Open Source Policy (section 5.2) requires.
+        run: uv run pip-audit
 
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
         with:

@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
-from jose import jwt
+import jwt
 
 from rai_gateway.core.config import settings
 
