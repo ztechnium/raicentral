@@ -12,6 +12,11 @@ and a vulnerability report as release assets. See the
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-11-30
+
+Security and maintenance release. No API or database changes; upgrading from 1.0.0 needs
+no migration.
+
 ### Added
 
 - README states the problem RaiCentral solves and links the website, docs, API references,
@@ -89,5 +94,6 @@ Apache License 2.0.
 - Documented a secure Community Edition deployment path (`.env.production.example`,
   `docker-compose.prod.yml`)
 
-[Unreleased]: https://github.com/ztechnium/raicentral/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/ztechnium/raicentral/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/ztechnium/raicentral/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/ztechnium/raicentral/releases/tag/v1.0.0

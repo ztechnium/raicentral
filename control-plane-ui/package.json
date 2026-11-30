@@ -1,6 +1,6 @@
 {
   "name": "rai-control-plane-ui",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Administrative and oversight UI for the RAI Control Plane",
   "license": "Apache-2.0",
