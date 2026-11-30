@@ -176,11 +176,11 @@ jobs:
         with:
           version: 9.15.0
 
+      # No `cache: pnpm` here: `pnpm audit` reads the lockfile and installs nothing, so the
+      # store directory never exists and saving the cache fails whenever the lockfile changes.
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: pnpm
-          cache-dependency-path: control-plane-ui/pnpm-lock.yaml
 
       - name: Frontend dependency audit
         working-directory: control-plane-ui
