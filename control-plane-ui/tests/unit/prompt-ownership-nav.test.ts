@@ -35,8 +35,12 @@ describe("prompt ownership navigation", () => {
     expect(items).not.toContain("/pilot");
   });
 
-  it("does not keep a standalone Integrations nav entry", () => {
-    const labels = navSections.flatMap((s) => s.items.map((i) => i.label));
-    expect(labels).not.toContain("Integrations");
+  it("keeps a single Integrations entry, under Organization", () => {
+    const entries = navSections.flatMap((s) =>
+      s.items
+        .filter((i) => i.label === "Integrations")
+        .map((i) => ({ section: s.label, href: i.href })),
+    );
+    expect(entries).toEqual([{ section: "Organization", href: "/settings/integrations" }]);
   });
 });

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import socket
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -18,6 +19,7 @@ from rai_gateway.events.alert_catalog import (
     event_type_matches,
 )
 from rai_gateway.models.productization import WebhookDelivery
+from rai_gateway.sdk import webhooks
 from rai_gateway.sdk.webhooks import WebhookService
 
 
@@ -49,7 +51,11 @@ def test_event_type_wildcards() -> None:
     )
 
 
-def test_create_integration_and_list(db_session) -> None:
+def test_create_integration_and_list(db_session, monkeypatch) -> None:
+    # `.test` hosts never resolve. Resolve this one to a public address so the
+    # SSRF check in validate_webhook_url still runs, without real DNS.
+    public = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("8.8.8.8", 443))]
+    monkeypatch.setattr(webhooks.socket, "getaddrinfo", lambda *a, **k: public)
     svc = AlertIntegrationService(db_session)
     row = svc.create_integration(
         name="Ops Slack",

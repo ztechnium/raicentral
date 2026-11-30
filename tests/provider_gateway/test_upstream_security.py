@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import socket
+
 import pytest
 
 from rai_gateway.core.config import settings
@@ -46,8 +48,12 @@ def test_private_endpoint_suffix_allowed(monkeypatch) -> None:
 
 def test_dns_rebind_detected(monkeypatch) -> None:
     host = "api.openai.com"
+    # Resolve the host to a fixed public address so the pin does not depend on live DNS.
+    public = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("8.8.8.8", 443))]
+    monkeypatch.setattr(upstream_guard.socket, "getaddrinfo", lambda *a, **k: public)
     upstream_guard._resolve_pinned_addresses.cache_clear()
     validated = validate_upstream_url(f"https://{host}/v1/chat/completions")
+    upstream_guard._resolve_pinned_addresses.cache_clear()
     pins = validated.pinned_addresses
 
     original = upstream_guard._resolve_pinned_addresses

@@ -7,7 +7,14 @@ vi.mock("@/lib/api", () => ({
   getAISystems: vi.fn().mockResolvedValue({ data: [] }),
   getAgents: vi.fn().mockResolvedValue({ data: [] }),
   getAgentVersions: vi.fn().mockResolvedValue({ data: [] }),
+  getDelegations: vi.fn().mockResolvedValue({ data: [] }),
   createRuntimeIdentity: vi.fn(),
+  listOrganizationTeam: vi.fn().mockResolvedValue({
+    data: { items: [], organization_id: "org-1" },
+  }),
+  listOrganizationDepartments: vi.fn().mockResolvedValue({
+    data: { items: [], organization_id: "org-1" },
+  }),
 }));
 
 describe("RuntimeIdentitiesPage", () => {

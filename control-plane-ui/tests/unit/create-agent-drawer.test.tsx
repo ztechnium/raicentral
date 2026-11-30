@@ -32,6 +32,12 @@ vi.mock("@/lib/api", () => ({
   getAISystemConfigurationProvenance: vi.fn().mockResolvedValue({
     data: { ai_system_id: "sys-1", found: false },
   }),
+  listOrganizationTeam: vi.fn().mockResolvedValue({
+    data: { items: [], organization_id: "org-1" },
+  }),
+  listOrganizationDepartments: vi.fn().mockResolvedValue({
+    data: { items: [], organization_id: "org-1" },
+  }),
   getRuntimeIdentities: vi.fn().mockResolvedValue({ data: [] }),
   getTrajectories: vi.fn().mockResolvedValue({ data: { items: [], total: 0 } }),
   transitionAISystem: vi.fn(),

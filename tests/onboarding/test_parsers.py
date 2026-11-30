@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import os
+import sys
 import time
 
 import pytest
@@ -22,6 +23,7 @@ from rai_gateway.onboarding.parsers import (
     OptionsError,
     effective_options,
     parse_file,
+    runner,
     validate_options,
 )
 from rai_gateway.onboarding.parsers.profile import parser_profile
@@ -393,9 +395,21 @@ def test_child_process_runs_with_minimal_environment_and_reports_limits(
         assert res["limits_active"] == {"memory": True, "cpu": True}
 
 
-def test_wall_time_limit_kills_the_child_and_parent_stays_usable(tmp_path):
+def test_wall_time_limit_kills_the_child_and_parent_stays_usable(tmp_path, monkeypatch):
     path = tmp_path / "a.txt"
     path.write_text("hello")
+    # A tiny file can parse inside any wall limit on a fast machine, so the first
+    # child just sleeps. That makes the timeout certain instead of a race.
+    real_popen = runner.subprocess.Popen
+    calls = {"n": 0}
+
+    def slow_first_child(args, **kwargs):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            args = [sys.executable, "-c", "import time; time.sleep(30)"]
+        return real_popen(args, **kwargs)
+
+    monkeypatch.setattr(runner.subprocess, "Popen", slow_first_child)
     started = time.monotonic()
     res = run_parser(
         str(path),

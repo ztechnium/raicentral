@@ -37,6 +37,7 @@ def env(monkeypatch):
             "rai_ai_gcp_service_account_json": None,
             "rai_ai_structured_mode": None,
             "gcp_project_id": None,
+            "gcp_location": None,
         }
         for key, value in {**defaults, **values}.items():
             monkeypatch.setattr(settings, key, value)
