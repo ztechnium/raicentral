@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { newId } from "@/lib/first-run";
 import { ExtractionPanel } from "@/components/onboarding/intake/extraction-panel";
 import { GovernancePanel } from "@/components/onboarding/intake/governance-panel";
 import { InventoryPanel } from "@/components/onboarding/intake/inventory-panel";
@@ -213,7 +214,7 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
 
   async function uploadFiles(files: File[], replaceSourceId?: string) {
     for (const file of files) {
-      const id = `${file.name}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const id = `${file.name}-${newId()}`;
       setUploads((u) => [...u, { id, name: file.name, progress: 0, status: "uploading" }]);
       const current = sessionRef.current;
       if (!current) return;

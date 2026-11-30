@@ -1,3 +1,5 @@
+import { newId as newRandomId } from "@/lib/first-run";
+
 /**
  * Browser-local history of assistant conversations. Each conversation owns its messages and
  * the onboarding session its attached files were saved to, so "new chat" starts with an empty
@@ -27,9 +29,7 @@ const MAX_CONVERSATIONS = 30;
 export const CHANGED_EVENT = "rai-assistant-conversations-changed";
 export const NEW_TITLE = "New chat";
 
-let seq = 0;
-const newId = () =>
-  `c${Date.now().toString(36)}${(seq++).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+const newId = () => `c${newRandomId()}`;
 
 function read(): Store {
   try {
