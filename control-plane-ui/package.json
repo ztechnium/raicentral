@@ -46,7 +46,7 @@
     "@vitejs/plugin-react": "^4.3.4",
     "autoprefixer": "^10.4.19",
     "eslint": "^8.57.1",
-    "eslint-config-next": "^15.5.28",
+    "eslint-config-next": "^15.5.29",
     "jsdom": "^25.0.1",
     "postcss": "^8.5.18",
     "prettier": "^3.4.2",
