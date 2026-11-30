@@ -12,6 +12,34 @@ and a vulnerability report as release assets. See the
 
 ## [Unreleased]
 
+### Changed
+
+- The control plane UI image now runs the standalone Next.js server on plain `node`. It no
+  longer ships the full `node_modules`, pnpm, npm, corepack or yarn, and applies Alpine
+  security updates at build time. The image is about 360 MB instead of 1.56 GB.
+- One version for the control plane: `pyproject.toml`. The API, CLI, MCP server and health
+  endpoints read it instead of hardcoding their own.
+- CI builds and scans the UI image with Trivy on every pull request, as it does the backend.
+
+### Fixed
+
+- Backend and frontend test suites pass in CI: test isolation on the shared database,
+  stale mocks, and tests that depended on live DNS or timing.
+
+### Security
+
+- Removed 2 critical and 66 high-severity findings (Trivy) from the UI image, all in build
+  tooling that the image no longer ships.
+- Upgraded Next.js to 15.5.29.
+- Idempotency keys and chat conversation IDs use `crypto.getRandomValues` instead of
+  `Math.random()` where `crypto.randomUUID` is unavailable.
+- Scorecard action updated to v2.6.0, whose image is still published.
+
+## [1.0.0] - 2026-11-30
+
+First tagged release of the RaiCentral Community Edition control plane, under the
+Apache License 2.0.
+
 ### Added
 
 - First-run setup API, AI system extraction, and policy creation for new installs
@@ -49,8 +77,5 @@ and a vulnerability report as release assets. See the
 - Documented a secure Community Edition deployment path (`.env.production.example`,
   `docker-compose.prod.yml`)
 
-No version of the control plane has been tagged yet. The first release will be
-`0.1.0`, the version in `pyproject.toml` and `control-plane-ui/package.json`, and
-will take the entries above.
-
-[Unreleased]: https://github.com/ztechnium/raicentral/commits/main
+[Unreleased]: https://github.com/ztechnium/raicentral/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/ztechnium/raicentral/releases/tag/v1.0.0

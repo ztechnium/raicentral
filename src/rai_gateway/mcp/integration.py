@@ -24,6 +24,7 @@ from pydantic import AnyHttpUrl
 from starlette.routing import Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from rai_gateway import __version__
 from rai_gateway.core.config import settings
 from rai_gateway.mcp.api_client import bind_gateway_app
 from rai_gateway.mcp.login_routes import register_mcp_login_routes
@@ -121,7 +122,7 @@ def integrate_management_mcp(app: FastAPI) -> None:
             "credentials, delegations, resource catalog, RAI rules, trajectories, "
             "audit explorer, findings, and monitoring."
         ),
-        version="0.1.0",
+        version=__version__,
         auth=auth,
         auth_server_provider=provider,
     )
