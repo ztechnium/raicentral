@@ -8,7 +8,7 @@ Governance for one organization, powered by [Ztechnium](https://ztechnium.com). 
 
 This edition is a single instance. It is not a hosted multi-organization service. There is no public marketing site, no company signup, and no organization switcher. Sign in, invite teammates, and use the console.
 
-This repository is an **alpha**. It is not certified, and it is not a compliance attestation. [Current status](docs/releases/SYSTEM_STATUS.md) describes what the code implements today.
+The current release is **1.0.0** ([changelog](CHANGELOG.md)). It is not certified, and it is not a compliance attestation. [Current status](docs/releases/SYSTEM_STATUS.md) describes what the code implements today.
 
 ## What you need
 

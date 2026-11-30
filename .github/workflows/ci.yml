@@ -176,11 +176,11 @@ jobs:
         with:
           version: 9.15.0
 
+      # No `cache: pnpm` here: `pnpm audit` reads the lockfile and installs nothing, so the
+      # store directory never exists and saving the cache fails whenever the lockfile changes.
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: pnpm
-          cache-dependency-path: control-plane-ui/pnpm-lock.yaml
 
       - name: Frontend dependency audit
         working-directory: control-plane-ui
@@ -206,3 +206,9 @@ jobs:
           docker build -t rai-gateway:scan .
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
             aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb image --severity HIGH,CRITICAL rai-gateway:scan
+
+      - name: Build and scan control plane UI image
+        run: |
+          docker build -t rai-control-plane-ui:scan control-plane-ui
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb image --severity HIGH,CRITICAL rai-control-plane-ui:scan

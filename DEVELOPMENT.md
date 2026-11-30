@@ -59,7 +59,7 @@ Local setup for the RaiCentral community edition. This tree is one organization.
 |---------|---------|
 | `make setup` | Install backend (uv) and frontend (pnpm) dependencies |
 | `make dev` | Docker Compose with hot-reload (API `--reload`, UI `next dev`) |
-| `make up` | Production-style Compose (UI image builds then runs `next start`) |
+| `make up` | Production-style Compose (UI image builds, then runs the standalone Next.js server) |
 | `make lint` | Ruff + ESLint |
 | `make format` | Ruff format + Prettier |
 | `make format-check` | Check formatting without writes |

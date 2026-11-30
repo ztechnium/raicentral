@@ -6,9 +6,10 @@ RaiCentral Community Edition is a single-organization product, powered by [Ztech
 
 | Version | Supported |
 |---|---|
-| 0.1.x (repository `main`) | Yes |
+| 1.0.x (latest release and repository `main`) | Yes |
+| Earlier commits (pre-1.0) | No |
 
-This repository is an alpha. Security reports are welcome. A fix in `main` is not a certification or a production-readiness claim.
+Security fixes are released as 1.0.x patch releases. Security reports are welcome. A release is not a certification or a compliance attestation.
 
 ## Reporting a vulnerability
 

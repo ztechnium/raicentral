@@ -8,6 +8,8 @@ from functools import lru_cache
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as pkg_version
 
+from rai_gateway import __version__
+
 SERVICE_NAME = "rai-control-plane-api"
 
 
@@ -17,7 +19,7 @@ def get_service_version() -> str:
     try:
         return pkg_version("rai-gateway")
     except PackageNotFoundError:
-        return os.environ.get("SERVICE_VERSION", "0.1.0")
+        return os.environ.get("SERVICE_VERSION", __version__)
 
 
 def get_commit_sha() -> str:

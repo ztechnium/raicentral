@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from rai_gateway import __version__
 from rai_gateway.approval.api import router as approval_router
 from rai_gateway.assistant.api import register as register_assistant
 from rai_gateway.auth.api import router as auth_router
@@ -70,7 +71,7 @@ from rai_gateway.services.rai_guard import RaiGuardService
 app = FastAPI(
     title="RAI Gateway - LLM Controller",
     description="Central orchestration service for responsible AI governance",
-    version="0.1.0",
+    version=__version__,
 )
 
 # Release 1 Option A: built-in admin console (token-gated)
@@ -328,7 +329,7 @@ async def startup_event():
             logger.info("provider_settings_loaded", keys=sorted(list(loaded.keys())))
     finally:
         db.close()
-    logger.info("LLM Controller started", version="0.1.0")
+    logger.info("LLM Controller started", version=__version__)
 
 
 @app.post("/v1/execute", response_model=ExecuteResponse)

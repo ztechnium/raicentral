@@ -2,6 +2,7 @@
 
 from fastapi import FastAPI
 
+from rai_gateway import __version__
 from rai_gateway.core.config import settings
 from rai_gateway.core.database import init_db
 from rai_gateway.core.observability import instrument_app, logger, setup_telemetry
@@ -47,7 +48,7 @@ def create_app() -> FastAPI:
             logger.warning("database_not_ready_at_startup")
         logger.info(
             "rai_gateway_started",
-            version="0.1.0",
+            version=__version__,
             environment=settings.environment,
         )
 
