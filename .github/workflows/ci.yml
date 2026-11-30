@@ -206,3 +206,9 @@ jobs:
           docker build -t rai-gateway:scan .
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
             aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb image --severity HIGH,CRITICAL rai-gateway:scan
+
+      - name: Build and scan control plane UI image
+        run: |
+          docker build -t rai-control-plane-ui:scan control-plane-ui
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb image --severity HIGH,CRITICAL rai-control-plane-ui:scan

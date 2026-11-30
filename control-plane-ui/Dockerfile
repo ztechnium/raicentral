@@ -1,4 +1,4 @@
-# Production image: build once, serve with `next start`.
+# Production image: build once, serve the standalone Next.js server.
 # Local hot-reload continues via docker-compose.dev.yml (`next dev`).
 
 FROM node:22-alpine AS deps
@@ -20,6 +20,8 @@ ENV NEXT_PUBLIC_API_BASE_URL=$NEXT_PUBLIC_API_BASE_URL
 # Fixed empty, with no matching ARG, so a build argument cannot inject it.
 ENV NEXT_PUBLIC_ADMIN_TOKEN=""
 ENV NEXT_TELEMETRY_DISABLED=1
+# Emit .next/standalone: the server plus only the modules it needs at runtime.
+ENV NEXT_OUTPUT=standalone
 
 # Next.js apps may omit `public/`; ensure it exists for the runner COPY.
 RUN mkdir -p public && pnpm run build
@@ -31,16 +33,19 @@ ENV NEXT_TELEMETRY_DISABLED=1
 ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
 
-RUN corepack enable && corepack prepare pnpm@9.15.0 --activate \
+# The server runs on plain `node`. Remove the package managers bundled with the base image
+# (npm, corepack, yarn) so their dependencies are not shipped or scanned as part of RaiCentral.
+# Apply Alpine security updates published since the base image was built.
+RUN apk upgrade --no-cache \
+  && rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx \
+      /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-* \
   && addgroup -S nodejs && adduser -S nextjs -G nodejs
 
-COPY --from=builder /app/package.json /app/pnpm-lock.yaml ./
-COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/public ./public
-COPY --from=builder /app/.next ./.next
-COPY --from=builder /app/next.config.mjs ./
+COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
+COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+COPY --from=builder --chown=nextjs:nodejs /app/public ./public
 
 USER nextjs
 EXPOSE 3000
 
-CMD ["pnpm", "exec", "next", "start", "-H", "0.0.0.0", "-p", "3000"]
+CMD ["node", "server.js"]

@@ -28,7 +28,7 @@ docker compose up --build
 
 | Service | Host address | Notes |
 |---|---|---|
-| UI | http://localhost:3000 | Next.js production build (`next start`) |
+| UI | http://localhost:3000 | Next.js standalone production server (`node server.js`) |
 | API | http://localhost:8001 | Container listens on port 8000 |
 | PostgreSQL | `localhost:5434` | User `rai_user`, database `rai_gateway`, password from `POSTGRES_PASSWORD` |
 | Redis | `localhost:6380` | No authentication |
