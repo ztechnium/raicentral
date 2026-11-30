@@ -26,6 +26,7 @@ and a vulnerability report as release assets. See the
 - Path-prefixed API deployments behind a reverse proxy
 - CodeQL and OpenSSF Scorecard workflows, Dependabot configuration, and a release SBOM workflow
 - Open Source Policy covering license compliance and security assurance
+- `LICENSING.md` explaining the Apache-2.0 Community Edition and paid enterprise services
 
 ### Changed
 
@@ -42,12 +43,14 @@ and a vulnerability report as release assets. See the
 
 ### Security
 
+- Upgraded msgpack to 1.2.4, opentelemetry to 1.45.2, and pyasn1 to 0.6.5 to fix
+  known vulnerabilities
+- Pinned GitHub Actions to commit SHAs, and verified checksums for gitleaks and Grype
 - Documented a secure Community Edition deployment path (`.env.production.example`,
   `docker-compose.prod.yml`)
 
-## [0.1.1] - 2026-09-22
+No version of the control plane has been tagged yet. The first release will be
+`0.1.0`, the version in `pyproject.toml` and `control-plane-ui/package.json`, and
+will take the entries above.
 
-First tagged release of the RaiCentral Community Edition control plane.
-
-[Unreleased]: https://github.com/ztechnium/raicentral/compare/v0.1.1...HEAD
-[0.1.1]: https://github.com/ztechnium/raicentral/releases/tag/v0.1.1
+[Unreleased]: https://github.com/ztechnium/raicentral/commits/main

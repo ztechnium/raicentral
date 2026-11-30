@@ -1,3 +1,6 @@
+# packages/python-sdk and packages/typescript-sdk are mirrors. Their own
+# repositories (rai-python-sdk, rai-typescript-sdk) should carry Dependabot.
+
 version: 2
 
 updates:
@@ -18,9 +21,6 @@ updates:
     groups:
       ui-minor-and-patch:
         update-types: [minor, patch]
-
-# packages/python-sdk and packages/typescript-sdk are mirrors. Their own
-# repositories (rai-python-sdk, rai-typescript-sdk) should carry Dependabot.
 
   - package-ecosystem: docker
     directories:

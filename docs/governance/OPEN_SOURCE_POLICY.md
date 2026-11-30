@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Owner | Ztechnium, OSS Program Office |
-| Applies to | RaiCentral control plane, its Docker images, and the Python and TypeScript SDKs |
+| Applies to | RaiCentral Community Edition (control plane, Docker images, Python and TypeScript SDKs), and software Ztechnium delivers to enterprise customers through paid implementation work |
 | Standards | OpenChain ISO/IEC 5230:2020 (license compliance) and ISO/IEC 18974:2023 (security assurance) |
 | Version | 1.0 (draft) |
 | Approved by | _TODO: name, title_ |
@@ -21,6 +21,8 @@ Ztechnium uses, ships, and contributes to open source software. This policy make
 3. Contribute to outside projects safely and with permission.
 
 It applies to every employee and contractor who writes, reviews, builds, or releases software in scope.
+
+**Outbound license.** RaiCentral Community Edition is distributed under Apache-2.0. Paid enterprise work is a service and does not change that license (see [LICENSING.md](../../LICENSING.md)). Custom software delivered to a customer is a distribution too: it needs the same license review, SBOM, and compliance artifacts as a public release (§4.3, §4.4).
 
 ## 2. Roles and responsibilities
 

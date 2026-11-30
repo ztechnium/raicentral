@@ -24,7 +24,7 @@ jobs:
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ env.TAG }}
 
@@ -35,7 +35,7 @@ jobs:
         run: docker build -t rai-control-plane-ui:${TAG} control-plane-ui
 
       - name: SBOM for source tree (CycloneDX)
-        uses: anchore/sbom-action@v0
+        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0
         with:
           path: .
           format: cyclonedx-json
@@ -44,7 +44,7 @@ jobs:
           upload-release-assets: false
 
       - name: SBOM for source tree (SPDX)
-        uses: anchore/sbom-action@v0
+        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0
         with:
           path: .
           format: spdx-json
@@ -53,7 +53,7 @@ jobs:
           upload-release-assets: false
 
       - name: SBOM for backend image (CycloneDX)
-        uses: anchore/sbom-action@v0
+        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0
         with:
           image: rai-gateway:${{ env.TAG }}
           format: cyclonedx-json
@@ -61,8 +61,17 @@ jobs:
           upload-artifact: false
           upload-release-assets: false
 
+      - name: SBOM for backend image (SPDX)
+        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0
+        with:
+          image: rai-gateway:${{ env.TAG }}
+          format: spdx-json
+          output-file: raicentral-${{ env.TAG }}-backend-image.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
       - name: SBOM for UI image (CycloneDX)
-        uses: anchore/sbom-action@v0
+        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0
         with:
           image: rai-control-plane-ui:${{ env.TAG }}
           format: cyclonedx-json
@@ -70,11 +79,21 @@ jobs:
           upload-artifact: false
           upload-release-assets: false
 
+      - name: SBOM for UI image (SPDX)
+        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0
+        with:
+          image: rai-control-plane-ui:${{ env.TAG }}
+          format: spdx-json
+          output-file: raicentral-${{ env.TAG }}-ui-image.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
       - name: Vulnerability report for each SBOM
         run: |
-          GRYPE_VERSION=v0.86.1
-          curl -sSfL "https://raw.githubusercontent.com/anchore/grype/${GRYPE_VERSION}/install.sh" \
-            | sh -s -- -b /tmp "${GRYPE_VERSION}"
+          curl -sSfL -o /tmp/grype.tar.gz \
+            "https://github.com/anchore/grype/releases/download/v0.86.1/grype_0.86.1_linux_amd64.tar.gz"
+          echo "2d1533dae213a27b741e0cb31b2cd354159a283325475512ae90c1c2412f4098  /tmp/grype.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/grype.tar.gz -C /tmp grype
           for f in raicentral-${TAG}-source.cdx.json raicentral-${TAG}-backend-image.cdx.json raicentral-${TAG}-ui-image.cdx.json; do
             /tmp/grype "sbom:$f" -o table > "${f%.cdx.json}.vulns.txt"
             /tmp/grype "sbom:$f" -o json > "${f%.cdx.json}.vulns.json"
@@ -93,7 +112,7 @@ jobs:
             --clobber
 
       - name: Keep a copy as a workflow artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: sbom-${{ env.TAG }}
           path: raicentral-${{ env.TAG }}-*
