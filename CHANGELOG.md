@@ -12,6 +12,12 @@ and a vulnerability report as release assets. See the
 
 ## [Unreleased]
 
+### Added
+
+- README states the problem RaiCentral solves and links the website, docs, API references,
+  issues and contribution guide. CONTRIBUTING describes the pull request process and the
+  coding standards. Bug report and feature request issue forms, and a pull request template.
+
 ### Changed
 
 - The control plane UI image now runs the standalone Next.js server on plain `node`. It no

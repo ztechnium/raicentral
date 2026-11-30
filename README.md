@@ -4,9 +4,18 @@
 
 # RaiCentral Community Edition
 
-Governance for one organization, powered by [Ztechnium](https://ztechnium.com). Register the AI systems that may run, decide who is accountable, enforce policy before a tool or model action proceeds, and keep evidence of those decisions.
+Open-source runtime governance for AI agents, powered by [Ztechnium](https://ztechnium.com).
 
-This edition is a single instance. It is not a hosted multi-organization service. There is no public marketing site, no company signup, and no organization switcher. Sign in, invite teammates, and use the console.
+**The problem:** AI agents now call tools, change records and spend money, but their ownership, permissions and policies usually live in documents that nothing checks when an agent acts. Logs, approvals and model costs sit in separate systems, so no one can show what an agent did, why it was allowed, or what it cost.
+
+**What RaiCentral does:** it is the decision point between your agents and the systems they act on. You register each AI system and agent, name who is accountable, and define what it may do. Before a governed action runs, your application asks RaiCentral, which checks it against policy, budgets and human-approval rules and returns allow, deny or "needs approval". Every decision produces a receipt that links the outcome and its cost, so reviewers can trace what happened.
+
+- **Website and documentation:** [raicentral.com](https://raicentral.com) · [docs](https://raicentral.com/docs)
+- **Get it:** clone this repository and follow [Run with Docker](#run-with-docker), or the [quickstart](https://raicentral.com/docs/quick-start)
+- **Report a bug or request a feature:** [GitHub issues](https://github.com/ztechnium/raicentral/issues/new/choose)
+- **Contribute:** [CONTRIBUTING.md](CONTRIBUTING.md)
+
+This edition is a single instance for one organization, run on your own infrastructure. It is not a hosted multi-organization service: the console has no company signup and no organization switcher. Sign in, invite teammates, and use the console.
 
 The current release is **1.0.0** ([changelog](CHANGELOG.md)). It is not certified, and it is not a compliance attestation. [Current status](docs/releases/SYSTEM_STATUS.md) describes what the code implements today.
 
@@ -162,6 +171,11 @@ More detail is in [examples/developer_lab/README.md](examples/developer_lab/READ
 
 ## Documentation
 
+- [Online documentation](https://raicentral.com/docs): guides, concepts and integration references
+- API reference:
+  - [SDK REST API (`/sdk/v1`)](https://raicentral.com/docs/rest-api), with its OpenAPI contract in [docs/api/sdk-v1-openapi.yaml](docs/api/sdk-v1-openapi.yaml)
+  - [Management API](https://raicentral.com/docs/management-api) and [Decisions and errors](https://raicentral.com/docs/decisions-errors)
+  - A running instance serves interactive API docs at `http://localhost:8001/docs` and the full OpenAPI schema at `/openapi.json`
 - [Deploy with Docker](docs/deployment/docker.md)
 - [Development guide](DEVELOPMENT.md)
 - [Documentation index](docs/DOCUMENTATION_INDEX.md)
@@ -171,6 +185,15 @@ More detail is in [examples/developer_lab/README.md](examples/developer_lab/READ
 - [Changelog](CHANGELOG.md)
 - [Licensing](LICENSING.md)
 - [Open Source Policy](docs/governance/OPEN_SOURCE_POLICY.md)
+
+## Feedback and contributing
+
+- **Bugs and feature requests:** open a [GitHub issue](https://github.com/ztechnium/raicentral/issues/new/choose). The forms ask for what we need to reproduce or evaluate it. Search [existing issues](https://github.com/ztechnium/raicentral/issues?q=is%3Aissue) first.
+- **Questions and proposals:** open an issue too. Issues are public, searchable and linkable, and anyone with a GitHub account can join the discussion.
+- **Code and documentation changes:** send a pull request. [CONTRIBUTING.md](CONTRIBUTING.md) describes the process, the coding standards and the checks a change must pass.
+- **Security vulnerabilities:** report them privately as described in [SECURITY.md](SECURITY.md), never in a public issue.
+
+The project works in English: issues, pull requests, code review and documentation.
 
 ## License
 
