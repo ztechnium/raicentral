@@ -168,7 +168,14 @@ More detail is in [examples/developer_lab/README.md](examples/developer_lab/READ
 - [Integration quickstart](docs/public/getting-started/quickstart.md)
 - [Contributing](CONTRIBUTING.md)
 - [Security](SECURITY.md)
+- [Changelog](CHANGELOG.md)
+- [Licensing](LICENSING.md)
+- [Open Source Policy](docs/governance/OPEN_SOURCE_POLICY.md)
 
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+RaiCentral Community Edition is open source under the [Apache License 2.0](LICENSE). You can use it, change it, and run it in production, including commercially, at no cost. See [NOTICE](NOTICE) for attribution.
+
+Ztechnium offers paid custom implementation and support for enterprise companies. These are services under a separate agreement; they do not change this license, and nothing in this repository is held back for paying customers. [LICENSING.md](LICENSING.md) explains the details.
+
+Each release includes an SBOM and a vulnerability report. Questions about open source compliance or security go to [opensource@ztechnium.com](mailto:opensource@ztechnium.com).

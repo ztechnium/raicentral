@@ -1,0 +1,38 @@
+# packages/python-sdk and packages/typescript-sdk are mirrors. Their own
+# repositories (rai-python-sdk, rai-typescript-sdk) should carry Dependabot.
+
+version: 2
+
+updates:
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 10
+    groups:
+      python-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /control-plane-ui
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 10
+    groups:
+      ui-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directories:
+      - /
+      - /control-plane-ui
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

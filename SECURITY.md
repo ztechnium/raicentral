@@ -12,7 +12,12 @@ This repository is an alpha. Security reports are welcome. A fix in `main` is no
 
 ## Reporting a vulnerability
 
-Email [opensource@ztechnium.com](mailto:opensource@ztechnium.com). Please do not file a public GitHub issue for an unfixed vulnerability.
+Report privately in one of two ways:
+
+- Email [opensource@ztechnium.com](mailto:opensource@ztechnium.com)
+- Use GitHub private vulnerability reporting: **Security → Report a vulnerability** on this repository
+
+Please do not file a public GitHub issue for an unfixed vulnerability.
 
 Include:
 
@@ -21,7 +26,21 @@ Include:
 - Steps to reproduce, or a proof of concept
 - A suggested fix, if you have one
 
-We aim to acknowledge reports within 3 business days.
+## What happens next
+
+| Step | Target |
+|---|---|
+| Acknowledge your report | 3 business days |
+| Initial assessment and severity (CVSS v3.1 or v4.0) | 14 days |
+| Fix released for a critical issue | 30 days |
+| Fix released for a high issue | 60 days |
+| Fix released for a medium or low issue | 90 days, or the next release |
+
+We keep you updated at least every 14 days until the issue is closed. When a fix ships, we publish a GitHub Security Advisory, request a CVE where one applies, and note it under **Security** in [CHANGELOG.md](CHANGELOG.md). We credit reporters who want to be credited. Please give us until the fix is released, or 90 days, whichever comes first, before you disclose publicly.
+
+## Vulnerabilities in dependencies
+
+Dependencies are checked on every pull request (`pip-audit`, `pnpm audit`, Trivy, Semgrep, CodeQL) and weekly by Dependabot. Each release carries an SBOM and a vulnerability report as release assets. The same response targets apply when a known vulnerability in a third-party component affects RaiCentral. The full process is in the [Open Source Policy](docs/governance/OPEN_SOURCE_POLICY.md#4-security-assurance-isoiec-18974).
 
 ## Deployment defaults
 
