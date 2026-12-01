@@ -145,3 +145,65 @@ def set_csrf_cookie(response, csrf_token: Optional[str] = None) -> str:
         )
 
     return csrf_token
+
+
+_SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS", "TRACE"})
+# Signing in starts a session; it carries no session to forge.
+_CSRF_EXEMPT_SUFFIXES = ("/v1/auth/login",)
+
+
+def _csrf_rejection(code: str, message: str):
+    from starlette.responses import JSONResponse
+
+    return JSONResponse(
+        status_code=403, content={"detail": {"error": code, "message": message}}
+    )
+
+
+class CookieCsrfMiddleware:
+    """Double-submit CSRF check for requests authenticated only by a session cookie.
+
+    Browsers attach cookies automatically, so a state-changing request whose only
+    credential is the session cookie must also carry the CSRF token: the
+    ``X-CSRF-Token`` header has to match the ``rai_csrf`` cookie and carry a valid
+    signature. Requests with an ``Authorization`` header (the console, SDKs,
+    agents) cannot be forged cross-site and are not affected, nor are requests
+    without a session cookie, safe methods, or deployments with cookies disabled.
+    """
+
+    def __init__(self, app) -> None:
+        self.app = app
+
+    async def __call__(self, scope, receive, send) -> None:
+        if (
+            scope["type"] != "http"
+            or not settings.auth_set_cookies
+            or scope["method"] in _SAFE_METHODS
+            or scope["path"].endswith(_CSRF_EXEMPT_SUFFIXES)
+        ):
+            await self.app(scope, receive, send)
+            return
+
+        request = Request(scope)
+        cookie_authenticated = request.cookies.get(
+            settings.auth_access_cookie_name
+        ) or request.cookies.get(settings.auth_refresh_cookie_name)
+        if not cookie_authenticated or request.headers.get("authorization"):
+            await self.app(scope, receive, send)
+            return
+
+        cookie_token = request.cookies.get(CSRFProtection.COOKIE_NAME) or ""
+        header_token = request.headers.get(CSRFProtection.HEADER_NAME) or ""
+        if not cookie_token or not header_token:
+            response = _csrf_rejection(
+                "CSRF_TOKEN_MISSING",
+                "Cookie-authenticated requests need the X-CSRF-Token header",
+            )
+        elif not hmac.compare_digest(
+            cookie_token, header_token
+        ) or not CSRFProtection.verify_token(cookie_token):
+            response = _csrf_rejection("CSRF_TOKEN_INVALID", "CSRF token is invalid")
+        else:
+            await self.app(scope, receive, send)
+            return
+        await response(scope, receive, send)

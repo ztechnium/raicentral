@@ -17,6 +17,7 @@ from rai_gateway.auth.api import router as auth_router
 from rai_gateway.client_hooks.api import router as client_hooks_router
 from rai_gateway.core.auth import ApiKeyContext, get_api_key_context
 from rai_gateway.core.config import settings
+from rai_gateway.core.csrf import CookieCsrfMiddleware
 from rai_gateway.core.database import SessionLocal, get_db, init_db
 from rai_gateway.core.errors import (
     ErrorResponse,
@@ -148,6 +149,8 @@ _cors_methods = (
 _cors_headers = _cors_header_list(settings.cors_allow_headers)
 
 app.add_middleware(PublicDocsPrefixMiddleware)
+# Inside CORS (added below), so a CSRF rejection still carries CORS headers.
+app.add_middleware(CookieCsrfMiddleware)
 
 app.add_middleware(
     CORSMiddleware,
