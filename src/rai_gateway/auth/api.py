@@ -176,32 +176,32 @@ def refresh(
     """
     Refresh access token using refresh token.
 
-    Phase 20: Accepts refresh token from:
-    1. Cookie (rai_refresh) when auth_set_cookies=true
-    2. Request body (refresh_token) for API clients
+    Accepts the refresh token from:
+    1. Request body (refresh_token), as the console and API clients send it
+    2. Cookie (rai_refresh) when auth_set_cookies=true and the body has none;
+       the request then needs the CSRF token
     """
     from rai_gateway.core.config import settings
 
     ip, ua = _client_meta(request)
 
-    # Phase 20: Extract refresh token from cookie or body
-    refresh_token = None
-    if settings.auth_set_cookies and request:
+    refresh_token = payload.refresh_token if payload and payload.refresh_token else None
+    if not refresh_token and settings.auth_set_cookies and request:
         cookie_refresh = request.cookies.get(settings.auth_refresh_cookie_name)
         if cookie_refresh:
+            from rai_gateway.core.csrf import enforce_cookie_csrf
+
+            enforce_cookie_csrf(request)
             refresh_token = cookie_refresh
 
-    # Fallback to body if no cookie or cookie auth disabled
     if not refresh_token:
-        if not payload or not payload.refresh_token:
-            raise HTTPException(
-                status_code=400,
-                detail={
-                    "error": "REFRESH_TOKEN_REQUIRED",
-                    "message": "Refresh token required in cookie or request body",
-                },
-            )
-        refresh_token = payload.refresh_token
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "error": "REFRESH_TOKEN_REQUIRED",
+                "message": "Refresh token required in cookie or request body",
+            },
+        )
 
     body = auth_service.refresh_session(
         db,

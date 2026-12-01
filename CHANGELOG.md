@@ -30,8 +30,10 @@ and a vulnerability report as release assets. See the
   key"). CSRF tokens carry a 128-bit HMAC tag instead of 64 bits.
 - Cookie-authenticated requests that change state must carry the CSRF token
   (`X-CSRF-Token` matching the `rai_csrf` cookie). The check was defined but never applied, so
-  these requests were protected only by `SameSite=Lax`. Requests with an `Authorization`
-  header, including the console's, are unaffected.
+  these requests were protected only by `SameSite=Lax`. An `Authorization` header now takes
+  precedence over the session cookie and, when present, is the only credential considered;
+  the refresh endpoint prefers a refresh token in the request body over the cookie. The
+  console, which sends both, is unaffected.
 - The default CORS origin is the local console (`http://localhost:3000`) instead of `*`.
 - Content-evaluator endpoints must be `http` or `https`.
 - Assistant API errors return fixed messages (CodeQL `py/stack-trace-exposure`); invalid

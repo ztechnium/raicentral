@@ -194,8 +194,11 @@ def require_user(
     Platform roles are always reloaded from ``UserRole`` (never trusted from JWT).
 
     Authentication sources (in priority order):
-    1. Cookie: rai_access (when auth_set_cookies=true)
-    2. Header: Authorization: Bearer <token>
+    1. Header: Authorization: Bearer <token>. If an Authorization header is present
+       it is the only credential considered, so it can never be used to skip the
+       CSRF check while the cookie authenticates.
+    2. Cookie: rai_access (when auth_set_cookies=true), only without an
+       Authorization header; state-changing requests then need the CSRF token.
     3. Header: X-Admin-Token (legacy, production-unsafe)
     """
     import jwt
@@ -211,16 +214,17 @@ def require_user(
 
     _ensure_bootstrap_admin(db)
 
-    # Phase 20: Extract access token from cookie if cookie auth is enabled
     bearer_token = None
-    if settings.auth_set_cookies:
+    if authorization and authorization.strip():
+        # Never fall back to the cookie when a header is present (even a malformed one).
+        bearer_token = _extract_bearer_token(authorization)
+    elif settings.auth_set_cookies:
         cookie_token = request.cookies.get(settings.auth_access_cookie_name)
         if cookie_token:
-            bearer_token = cookie_token
+            from rai_gateway.core.csrf import enforce_cookie_csrf
 
-    # Fallback to Authorization header if no cookie or cookie auth disabled
-    if not bearer_token:
-        bearer_token = _extract_bearer_token(authorization)
+            enforce_cookie_csrf(request)
+            bearer_token = cookie_token
 
     if bearer_token:
         # Peek at token type without fully trusting claims yet.

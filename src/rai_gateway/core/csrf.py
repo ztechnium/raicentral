@@ -11,7 +11,7 @@ import hmac
 import secrets
 from typing import Optional
 
-from fastapi import Header, HTTPException, Request
+from fastapi import HTTPException, Request
 
 from rai_gateway.core.config import settings
 
@@ -62,63 +62,36 @@ class CSRFProtection:
         return hmac.compare_digest(provided_sig, expected_sig)
 
 
-def require_csrf_token(
-    request: Request,
-    x_csrf_token: Optional[str] = Header(None, alias="x-csrf-token"),
-) -> None:
+_SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS", "TRACE"})
+
+
+def enforce_cookie_csrf(request: Request) -> None:
+    """Require the double-submit CSRF token on a request authenticated by a cookie.
+
+    Call this exactly where a session cookie is chosen as the credential. Browsers
+    attach cookies automatically, so a state-changing request authenticated that way
+    must also send ``X-CSRF-Token`` matching the ``rai_csrf`` cookie, with a valid
+    signature. Requests authenticated by an Authorization header or a request-body
+    token never reach this check.
     """
-    FastAPI dependency to enforce CSRF protection.
-
-    Required for mutations (POST, PUT, PATCH, DELETE) when using cookie auth.
-    Safe methods (GET, HEAD, OPTIONS) are exempt.
-    """
-    # Skip CSRF for safe methods
-    if request.method in ("GET", "HEAD", "OPTIONS"):
+    if request.method in _SAFE_METHODS:
         return
-
-    # Skip CSRF if not using cookie auth
-    if not settings.auth_set_cookies:
-        return
-
-    # Check for CSRF token in cookie
-    cookie_token = request.cookies.get(CSRFProtection.COOKIE_NAME)
-    if not cookie_token:
+    cookie_token = request.cookies.get(CSRFProtection.COOKIE_NAME) or ""
+    header_token = request.headers.get(CSRFProtection.HEADER_NAME) or ""
+    if not cookie_token or not header_token:
         raise HTTPException(
             status_code=403,
             detail={
                 "error": "CSRF_TOKEN_MISSING",
-                "message": "CSRF token required in cookie",
+                "message": "Cookie-authenticated requests need the X-CSRF-Token header",
             },
         )
-
-    # Check for CSRF token in header
-    if not x_csrf_token:
+    if not hmac.compare_digest(
+        cookie_token, header_token
+    ) or not CSRFProtection.verify_token(cookie_token):
         raise HTTPException(
             status_code=403,
-            detail={
-                "error": "CSRF_HEADER_MISSING",
-                "message": "CSRF token required in X-CSRF-Token header",
-            },
-        )
-
-    # Verify tokens match
-    if cookie_token != x_csrf_token:
-        raise HTTPException(
-            status_code=403,
-            detail={
-                "error": "CSRF_TOKEN_MISMATCH",
-                "message": "CSRF tokens do not match",
-            },
-        )
-
-    # Verify token is valid
-    if not CSRFProtection.verify_token(cookie_token):
-        raise HTTPException(
-            status_code=403,
-            detail={
-                "error": "CSRF_TOKEN_INVALID",
-                "message": "CSRF token is invalid",
-            },
+            detail={"error": "CSRF_TOKEN_INVALID", "message": "CSRF token is invalid"},
         )
 
 
@@ -145,65 +118,3 @@ def set_csrf_cookie(response, csrf_token: Optional[str] = None) -> str:
         )
 
     return csrf_token
-
-
-_SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS", "TRACE"})
-# Signing in starts a session; it carries no session to forge.
-_CSRF_EXEMPT_SUFFIXES = ("/v1/auth/login",)
-
-
-def _csrf_rejection(code: str, message: str):
-    from starlette.responses import JSONResponse
-
-    return JSONResponse(
-        status_code=403, content={"detail": {"error": code, "message": message}}
-    )
-
-
-class CookieCsrfMiddleware:
-    """Double-submit CSRF check for requests authenticated only by a session cookie.
-
-    Browsers attach cookies automatically, so a state-changing request whose only
-    credential is the session cookie must also carry the CSRF token: the
-    ``X-CSRF-Token`` header has to match the ``rai_csrf`` cookie and carry a valid
-    signature. Requests with an ``Authorization`` header (the console, SDKs,
-    agents) cannot be forged cross-site and are not affected, nor are requests
-    without a session cookie, safe methods, or deployments with cookies disabled.
-    """
-
-    def __init__(self, app) -> None:
-        self.app = app
-
-    async def __call__(self, scope, receive, send) -> None:
-        if (
-            scope["type"] != "http"
-            or not settings.auth_set_cookies
-            or scope["method"] in _SAFE_METHODS
-            or scope["path"].endswith(_CSRF_EXEMPT_SUFFIXES)
-        ):
-            await self.app(scope, receive, send)
-            return
-
-        request = Request(scope)
-        cookie_authenticated = request.cookies.get(
-            settings.auth_access_cookie_name
-        ) or request.cookies.get(settings.auth_refresh_cookie_name)
-        if not cookie_authenticated or request.headers.get("authorization"):
-            await self.app(scope, receive, send)
-            return
-
-        cookie_token = request.cookies.get(CSRFProtection.COOKIE_NAME) or ""
-        header_token = request.headers.get(CSRFProtection.HEADER_NAME) or ""
-        if not cookie_token or not header_token:
-            response = _csrf_rejection(
-                "CSRF_TOKEN_MISSING",
-                "Cookie-authenticated requests need the X-CSRF-Token header",
-            )
-        elif not hmac.compare_digest(
-            cookie_token, header_token
-        ) or not CSRFProtection.verify_token(cookie_token):
-            response = _csrf_rejection("CSRF_TOKEN_INVALID", "CSRF token is invalid")
-        else:
-            await self.app(scope, receive, send)
-            return
-        await response(scope, receive, send)
