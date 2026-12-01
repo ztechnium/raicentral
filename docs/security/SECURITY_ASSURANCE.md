@@ -107,13 +107,33 @@ The full list per release is in the Grype reports attached to each
 | CVE-2026-102991 | mako 1.4.1 (via Alembic) | Medium | 2026-09-30 | v1.0.2 | Upgraded to mako 1.4.3 |
 | CVE-2025-8869, CVE-2026-3219, CVE-2026-6357, CVE-2026-8643, CVE-2026-13346 | pip 25.0.1 in the base image (unused at runtime) | Medium | 2025-09-24 to 2026-07-29 | v1.0.2 | pip removed from the backend image (#37) |
 
-### Without an upstream fix
+### Without an upstream fix: applicability to RaiCentral as shipped
 
-The backend image is based on Debian `python:3.13-slim`. At the time of review, its OS packages (glibc,
-util-linux, curl, openssl, tar, gcc) have high and medium advisories for which Debian has not released
-a fix, or has marked "won't fix". They are tracked by the release scans and picked up through the
-weekly Dependabot Docker update as soon as Debian ships a fix. The UI image (Alpine) has one medium
-BusyBox advisory (CVE-2025-60876) without an Alpine fix, handled the same way.
+Reviewed for v1.0.2 on 2026-12-01 against the release's Grype reports. Every medium-or-higher
+advisory left in the images has no fix released for the shipped release line (Debian 13, Alpine,
+Python 3.13). For each one we checked whether RaiCentral can reach the affected code. "Not
+reachable" means no RaiCentral code path calls the affected function or program; this was checked
+with a code search, and the containers' entrypoints and health checks were checked too.
+
+| Advisory | Component | Severity | Affected function | Applies to RaiCentral? |
+|---|---|---|---|---|
+| CVE-2025-15281 | glibc | High | `wordexp()` with `WRDE_REUSE` and `WRDE_APPEND` | No. Nothing calls `wordexp`; the only subprocess (the document parser) starts Python with a fixed argument list and no shell. |
+| CVE-2026-0861 | glibc | High | `memalign`/`posix_memalign`/`aligned_alloc` with attacker-controlled size and alignment | No. No caller-supplied alignment reaches these functions; Python's allocator chooses its own. |
+| CVE-2026-0915 | glibc | High | `getnetbyaddr()` with a DNS `networks` backend | No. Not called by RaiCentral or by Python's `socket` module. |
+| CVE-2025-13151 | libtasn1 | High | `asn1_expend_octet_string` | No. libtasn1 serves GnuTLS-based system tools; Python and the bundled database driver use OpenSSL. |
+| CVE-2025-13034, CVE-2025-14524, CVE-2025-14819 | curl, libcurl | Medium | curl options (pinned public key, OAuth2 redirects, partial-chain CA reuse) | No. The application makes HTTP calls with `httpx`; nothing runs curl. Health checks use Python. |
+| CVE-2025-6141 | ncurses | Medium | terminfo parsing, local only | No. Not used by a server process. |
+| CVE-2025-7709 | SQLite | Medium | FTS5 extension | No. RaiCentral uses PostgreSQL; nothing imports `sqlite3`. |
+| CVE-2026-27171 | zlib | Medium | `crc32_combine64` CPU use | No. Not exposed through Python's `zlib` module or called by RaiCentral. |
+| CVE-2025-15366, CVE-2025-15367 | CPython | Medium | `imaplib`, `poplib` command injection | No. Neither module is imported. |
+| CVE-2025-12781 | CPython | Medium | `b64decode` ignores `altchars` restriction | No. RaiCentral never passes `altchars`; signatures and tokens are verified over the encoded text, so lenient decoding cannot forge them. |
+| CVE-2026-2297 | CPython | Medium | Audit event not raised for legacy `.pyc` loading | No. RaiCentral installs no audit hooks and ships no sourceless `.pyc` files. |
+| CVE-2025-60876 | BusyBox (UI image) | Medium | `wget` request-line injection | No. The UI image runs `node server.js`; nothing runs `wget`. |
+
+Conclusion: no publicly known medium-or-higher vulnerability with a fix available has been
+unpatched for more than 60 days in RaiCentral as shipped. The advisories above remain in the base
+images, are tracked by every release scan, and are picked up by the weekly Dependabot Docker
+update once Debian, Alpine or Python ships a fix.
 
 ## 6. Static analysis findings and their triage
 
@@ -152,12 +172,12 @@ For the OpenSSF criteria `know_secure_design` and `know_common_errors`, a primar
 that they know the principles in section 1 and the vulnerability classes and mitigations in section 2,
 and applies them in design and review.
 
-| Name | Role | Confirmation |
-|---|---|---|
-| [@kahmedsaad](https://github.com/kahmedsaad) | Project owner; product strategy and roadmap; security lead | Approval of [#44](https://github.com/ztechnium/raicentral/pull/44) |
-| [@MasterMorsy](https://github.com/MasterMorsy) | Lead maintainer; main implementer; issue tracking and triage | Approval of [#44](https://github.com/ztechnium/raicentral/pull/44) |
+| Name | Role | Confirmed on | Record |
+|---|---|---|---|
+| [@kahmedsaad](https://github.com/kahmedsaad) | Project owner; product strategy and roadmap; security lead | 2026-12-01 | [Approval of #44](https://github.com/ztechnium/raicentral/pull/44#pullrequestreview-6130178998) |
+| [@MasterMorsy](https://github.com/MasterMorsy) | Lead maintainer; main implementer; issue tracking and triage | 2026-12-01 | [Confirmation on #44](https://github.com/ztechnium/raicentral/pull/44#pullrequestreview-6130089036) (the PR's author, so GitHub does not allow an approval) |
 
-Each maintainer confirms by approving the pull request that adds or changes this table; the
-approval, with its date, is recorded on that pull request. A maintainer added later is listed in
+Each maintainer confirms by approving the pull request that adds or changes this table (or, as its
+author, by a confirming review comment); GitHub records who confirmed and when. A maintainer added later is listed in
 the pull request they approve.
 The roles are described in [MAINTAINERS.md](../../MAINTAINERS.md).
