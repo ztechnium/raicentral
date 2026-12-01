@@ -4,7 +4,7 @@
 
 # RaiCentral Community Edition
 
-Open-source runtime governance for AI agents, powered by [Ztechnium](https://ztechnium.com).
+Open-source runtime governance for AI agents, powered by [ZTechnium](https://www.ztechnium.com/en).
 
 **The problem:** AI agents now call tools, change records and spend money, but their ownership, permissions and policies usually live in documents that nothing checks when an agent acts. Logs, approvals and model costs sit in separate systems, so no one can show what an agent did, why it was allowed, or what it cost.
 
