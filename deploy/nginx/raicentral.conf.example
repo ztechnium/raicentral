@@ -25,6 +25,17 @@ server {
     ssl_certificate     /etc/letsencrypt/live/rai.example.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/rai.example.com/privkey.pem;
 
+    # Mozilla "intermediate" TLS profile: TLS 1.2 and 1.3 only, and only (EC)DHE key
+    # exchange, so every connection has forward secrecy. Session tickets are off so a
+    # leaked ticket key cannot decrypt past sessions.
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305:DHE-RSA-AES128-GCM-SHA256:DHE-RSA-AES256-GCM-SHA384:DHE-RSA-CHACHA20-POLY1305;
+    ssl_prefer_server_ciphers off;
+    ssl_session_timeout 1d;
+    ssl_session_cache shared:RaiSSL:10m;
+    ssl_session_tickets off;
+    add_header Strict-Transport-Security "max-age=63072000" always;
+
     # Onboarding uploads are up to 25 MB (ONBOARDING_MAX_FILE_BYTES).
     client_max_body_size 30m;
 

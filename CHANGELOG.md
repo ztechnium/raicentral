@@ -18,11 +18,35 @@ and a vulnerability report as release assets. See the
   the fix for CVE-2025-13836 in the interpreter. It also no longer ships the base image's
   `pip`, whose bundled `msgpack`, `urllib3` and `setuptools` were reported by image scans.
   The app runs from the uv-managed `/app/.venv` and never used it.
+- Upgraded mako to 1.4.3 (CVE-2026-102991).
+- OIDC verification refuses identity-provider keys weaker than RSA 2048 bits or EC P-256.
+  PyJWT alone accepted them.
+- Production startup refuses an evidence encryption key shorter than 32 characters (was a
+  warning). CSRF tokens carry a 128-bit HMAC tag instead of 64 bits.
+- The default CORS origin is the local console (`http://localhost:3000`) instead of `*`.
+- Content-evaluator endpoints must be `http` or `https`.
+- Assistant API errors return fixed messages; details go to the server log (CodeQL
+  `py/stack-trace-exposure`).
+- The example Nginx configuration allows only TLS 1.2/1.3 with (EC)DHE key exchange, so every
+  connection has forward secrecy, and sets HSTS.
+
+### Fixed
+
+- Semgrep was not scanning: the pinned `semgrep-action` crashed on the current rules without
+  failing CI. CI now runs a pinned Semgrep CLI that fails on any finding; the 20 findings it
+  reported were fixed or triaged (see `docs/security/SECURITY_ASSURANCE.md`).
+- Running Alembic migrations in-process no longer disables the application's existing loggers.
+
+### Added
+
+- `docs/security/SECURITY_ASSURANCE.md`: secure design principles, vulnerability classes and
+  mitigations, cryptography and TLS, and the vulnerability and static-analysis records.
 
 ### Changed
 
 - CI tests the backend on Python 3.12 (the minimum supported) and 3.13 (what the image
-  runs).
+  runs), and reports branch coverage. CodeQL also runs daily.
+- Dependabot waits 7 days before proposing a new version (security updates are not delayed).
 
 ## [1.0.1] - 2026-11-30
 
