@@ -154,4 +154,8 @@ and applies them in design and review.
 
 | Name | Role | Date |
 |---|---|---|
-| _TODO_ | | |
+| [@kahmedsaad](https://github.com/kahmedsaad) | Project owner; product strategy and roadmap; security lead | 2026-12-01 |
+| [@MasterMorsy](https://github.com/MasterMorsy) | Lead maintainer; main implementer; issue tracking and triage | 2026-12-01 |
+
+Each maintainer confirms by approving the pull request that adds or changes this table.
+The roles are described in [MAINTAINERS.md](../../MAINTAINERS.md).

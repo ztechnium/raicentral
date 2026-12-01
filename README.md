@@ -181,6 +181,7 @@ More detail is in [examples/developer_lab/README.md](examples/developer_lab/READ
 - [Documentation index](docs/DOCUMENTATION_INDEX.md)
 - [Integration quickstart](docs/public/getting-started/quickstart.md)
 - [Contributing](CONTRIBUTING.md)
+- [Maintainers](MAINTAINERS.md)
 - [Security](SECURITY.md)
 - [Changelog](CHANGELOG.md)
 - [Licensing](LICENSING.md)

@@ -28,9 +28,9 @@ It applies to every employee and contractor who writes, reviews, builds, or rele
 
 | Role | Who | Responsibilities |
 |---|---|---|
-| OSS Program Manager | _TODO_ | Owns this policy, runs the program, keeps conformance current, reports to management |
+| OSS Program Manager | [@kahmedsaad](https://github.com/kahmedsaad), project owner | Owns this policy, runs the program, keeps conformance current, reports to management |
 | OSS Compliance Officer | _TODO_ | Reviews licenses, approves "review list" dependencies, signs off compliance artifacts for each release |
-| Security Assurance Lead | _TODO_ | Triages vulnerability reports and dependency findings, sets severity, tracks fixes to the targets in [SECURITY.md](../../SECURITY.md) |
+| Security Assurance Lead | [@kahmedsaad](https://github.com/kahmedsaad), security lead (backup: [@MasterMorsy](https://github.com/MasterMorsy)) | Triages vulnerability reports and dependency findings, sets severity, tracks fixes to the targets in [SECURITY.md](../../SECURITY.md) |
 | Legal counsel | _TODO_ | Advises on license questions and exceptions |
 | Release manager | _TODO_ | Makes sure each release has its SBOM, vulnerability report, and NOTICE file |
 | Developers and reviewers | Everyone contributing | Follow [CONTRIBUTING.md](../../CONTRIBUTING.md), record the license of new dependencies, never commit code copied from a source with an unknown license |
