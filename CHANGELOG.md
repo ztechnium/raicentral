@@ -12,6 +12,20 @@ and a vulnerability report as release assets. See the
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-01
+
+Security release. No database schema changes. Check these before upgrading from 1.0.1:
+
+- **Evidence encryption key:** production now refuses to start with an
+  `EVIDENCE_ENCRYPTION_KEY` shorter than 32 characters. If yours is shorter, set the old key as
+  `EVIDENCE_ENCRYPTION_KEY_PREVIOUS` and a new 32+ character key as `EVIDENCE_ENCRYPTION_KEY`
+  (see docs/deployment/docker.md, "Rotate the encryption key").
+- **Cookie sessions:** clients that authenticate with the session cookie alone
+  (`AUTH_SET_COOKIES=true`, no `Authorization` header) must send `X-CSRF-Token` on
+  state-changing requests. The console is unaffected.
+- **CORS:** the default allowed origin is `http://localhost:3000` instead of `*`. Deployments
+  that relied on the default must set `CORS_ALLOWED_ORIGINS` (production already required it).
+
 ### Security
 
 - The backend image runs Python 3.13 (`python:3.13-slim`) instead of 3.12, which includes
@@ -142,6 +156,7 @@ Apache License 2.0.
 - Documented a secure Community Edition deployment path (`.env.production.example`,
   `docker-compose.prod.yml`)
 
-[Unreleased]: https://github.com/ztechnium/raicentral/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/ztechnium/raicentral/compare/v1.0.2...HEAD
+[1.0.2]: https://github.com/ztechnium/raicentral/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/ztechnium/raicentral/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/ztechnium/raicentral/releases/tag/v1.0.0

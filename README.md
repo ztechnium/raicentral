@@ -17,7 +17,7 @@ Open-source runtime governance for AI agents, powered by [Ztechnium](https://zte
 
 This edition is a single instance for one organization, run on your own infrastructure. It is not a hosted multi-organization service: the console has no company signup and no organization switcher. Sign in, invite teammates, and use the console.
 
-The current release is **1.0.1** ([changelog](CHANGELOG.md)). It is not certified, and it is not a compliance attestation. [Current status](docs/releases/SYSTEM_STATUS.md) describes what the code implements today.
+The current release is **1.0.2** ([changelog](CHANGELOG.md)). It is not certified, and it is not a compliance attestation. [Current status](docs/releases/SYSTEM_STATUS.md) describes what the code implements today.
 
 ## What you need
 
