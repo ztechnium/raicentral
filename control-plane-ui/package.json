@@ -37,19 +37,19 @@
     "tailwind-merge": "^2.5.2"
   },
   "devDependencies": {
-    "@playwright/test": "^1.49.0",
+    "@playwright/test": "^1.65.1",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.1.0",
     "@types/node": "^20.11.30",
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^4.3.4",
-    "autoprefixer": "^10.4.19",
+    "autoprefixer": "^10.7.0",
     "eslint": "^8.57.1",
     "eslint-config-next": "^15.5.29",
     "jsdom": "^25.0.1",
-    "postcss": "^8.5.18",
-    "prettier": "^3.4.2",
+    "postcss": "^8.5.33",
+    "prettier": "^3.10.1",
     "tailwindcss": "^3.4.10",
     "typescript": "^5.5.4",
     "vitest": "^4.1.12"
@@ -58,7 +58,7 @@
     "overrides": {
       "tinypool": "2.2.0",
       "vite": "6.4.5",
-      "postcss": "8.5.32",
+      "postcss": "8.5.33",
       "source-map-js": "1.2.2",
       "brace-expansion@<2": "1.1.21",
       "brace-expansion@>=2 <3": "2.1.6",
