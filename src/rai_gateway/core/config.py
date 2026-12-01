@@ -131,6 +131,9 @@ class Settings(BaseSettings):
 
     # Security & Compliance
     evidence_encryption_key: str = "change-this-encryption-key"
+    # Set to the old key while rotating EVIDENCE_ENCRYPTION_KEY: data encrypted with it
+    # stays readable, and everything new is encrypted with the current key.
+    evidence_encryption_key_previous: Optional[str] = None
     siem_endpoint: Optional[str] = None
 
     # Internal Admin Console (Release 1 Option A)

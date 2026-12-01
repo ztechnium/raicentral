@@ -205,10 +205,17 @@ jobs:
       # p/default rules without failing the step, so nothing was scanned. Run a pinned
       # Semgrep CLI instead; --error fails the job on any finding. False positives are
       # annotated inline with `nosemgrep` and a reason.
+      # On pull requests, --baseline-commit fails the job only for findings the PR
+      # introduces, so a new upstream rule in p/default cannot break unrelated work.
+      # Pushes to main scan everything, so new rules surface there for triage.
       - name: Semgrep SAST
         env:
           SEMGREP_SEND_METRICS: "off"
-        run: uv tool run --from semgrep==1.187.0 semgrep scan --config p/default --metrics off --error
+          BASELINE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          args=(--config p/default --metrics off --error)
+          if [ -n "$BASELINE" ]; then args+=(--baseline-commit "$BASELINE"); fi
+          uv tool run --from semgrep==1.187.0 semgrep scan "${args[@]}"
 
       - name: Build and scan backend image
         run: |

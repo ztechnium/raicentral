@@ -54,11 +54,26 @@ def verify_webhook_signature(
     return hmac.compare_digest(expected, provided)
 
 
-def _fernet():
+def _fernet_for(key: str):
     from cryptography.fernet import Fernet
 
-    digest = hashlib.sha256(settings.evidence_encryption_key.encode("utf-8")).digest()
+    digest = hashlib.sha256(key.encode("utf-8")).digest()
     return Fernet(base64.urlsafe_b64encode(digest))
+
+
+def _fernet():
+    """Encrypt with the current key; decrypt with the current or the previous key.
+
+    Setting EVIDENCE_ENCRYPTION_KEY_PREVIOUS to the old key lets an operator rotate
+    EVIDENCE_ENCRYPTION_KEY (for example to meet the 32-character minimum) without
+    losing the webhook secrets already stored.
+    """
+    from cryptography.fernet import MultiFernet
+
+    keys = [settings.evidence_encryption_key]
+    if settings.evidence_encryption_key_previous:
+        keys.append(settings.evidence_encryption_key_previous)
+    return MultiFernet([_fernet_for(key) for key in keys])
 
 
 def encrypt_webhook_secret(plaintext: str) -> str:

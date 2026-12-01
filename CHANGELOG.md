@@ -24,19 +24,29 @@ and a vulnerability report as release assets. See the
 - OIDC verification refuses identity-provider keys weaker than RSA 2048 bits or EC P-256.
   PyJWT alone accepted them.
 - Production startup refuses an evidence encryption key shorter than 32 characters (was a
-  warning). CSRF tokens carry a 128-bit HMAC tag instead of 64 bits.
+  warning). **Upgrade note:** if your key is shorter, set the old key as
+  `EVIDENCE_ENCRYPTION_KEY_PREVIOUS` and a new 32+ character key as `EVIDENCE_ENCRYPTION_KEY`,
+  so stored webhook secrets stay readable (docs/deployment/docker.md, "Rotate the encryption
+  key"). CSRF tokens carry a 128-bit HMAC tag instead of 64 bits.
+- Cookie-authenticated requests that change state must carry the CSRF token
+  (`X-CSRF-Token` matching the `rai_csrf` cookie). The check was defined but never applied, so
+  these requests were protected only by `SameSite=Lax`. An `Authorization` header now takes
+  precedence over the session cookie and, when present, is the only credential considered;
+  the refresh endpoint prefers a refresh token in the request body over the cookie. The
+  console, which sends both, is unaffected.
 - The default CORS origin is the local console (`http://localhost:3000`) instead of `*`.
 - Content-evaluator endpoints must be `http` or `https`.
-- Assistant API errors return fixed messages; details go to the server log (CodeQL
-  `py/stack-trace-exposure`).
+- Assistant API errors return fixed messages (CodeQL `py/stack-trace-exposure`); invalid
+  actions are logged as an event without the caller-supplied text.
 - The example Nginx configuration allows only TLS 1.2/1.3 with (EC)DHE key exchange, so every
   connection has forward secrecy, and sets HSTS.
 
 ### Fixed
 
 - Semgrep was not scanning: the pinned `semgrep-action` crashed on the current rules without
-  failing CI. CI now runs a pinned Semgrep CLI that fails on any finding; the 20 findings it
-  reported were fixed or triaged (see `docs/security/SECURITY_ASSURANCE.md`).
+  failing CI. CI now runs a pinned Semgrep CLI that fails on any finding (on pull requests, on
+  findings the pull request introduces); the 20 findings it reported were fixed or triaged (see
+  `docs/security/SECURITY_ASSURANCE.md`).
 - Running Alembic migrations in-process no longer disables the application's existing loggers.
 
 ### Added

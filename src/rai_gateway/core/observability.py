@@ -44,6 +44,7 @@ _SENSITIVE_LOG_KEYS = frozenset(
         "authorization_header",
         "key_hash",
         "evidence_encryption_key",
+        "evidence_encryption_key_previous",
         "jwt_secret_key",
         "llm_provider_api_key",
         "anthropic_api_key",

@@ -239,6 +239,14 @@ Use the same `EVIDENCE_ENCRYPTION_KEY` as the backed-up instance.
 
 To roll back, check out the previous version, rebuild, and restore the backup: older code may not run against a newer schema.
 
+### Rotate the encryption key
+
+`EVIDENCE_ENCRYPTION_KEY` encrypts stored webhook signing secrets. Production startup refuses a key shorter than 32 characters. To replace a key (for example a short one) without losing those secrets:
+
+1. Generate a new key, for example `openssl rand -base64 48`.
+2. In `.env`, set `EVIDENCE_ENCRYPTION_KEY_PREVIOUS` to the old key and `EVIDENCE_ENCRYPTION_KEY` to the new one, then `docker compose up -d`.
+3. Existing secrets keep working, and new or rotated secrets use the new key. To finish, rotate each webhook secret on the console's **Integrations** page (a rotated secret replaces the old one immediately, so give it to the receiver), then remove `EVIDENCE_ENCRYPTION_KEY_PREVIOUS`.
+
 ### Upgrading from an earlier Compose file
 
 | Change | Action |
