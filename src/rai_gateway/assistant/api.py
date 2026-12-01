@@ -194,8 +194,9 @@ async def execute(
         results = await engine.execute_calls(
             body.calls, call_api=_make_api_caller(request)
         )
-    except engine.ToolArgError as exc:
-        logger.info("assistant_invalid_action: %s", exc)
+    except engine.ToolArgError:
+        # The message can echo caller-supplied values, so log the event, not the text.
+        logger.info("assistant_invalid_action")
         return JSONResponse(
             status_code=422,
             content={

@@ -15,7 +15,7 @@ from rai_gateway.core.authorization import require_tenant
 def _client() -> TestClient:
     app = FastAPI()
     app.include_router(api.router)
-    app.dependency_overrides[require_tenant] = lambda: object()
+    app.dependency_overrides[require_tenant] = object
     return TestClient(app)
 
 
@@ -34,8 +34,9 @@ def test_config_problem_is_logged_not_returned(monkeypatch, caplog):
     assert detail in caplog.text
 
 
-def test_invalid_action_is_logged_not_returned(monkeypatch, caplog):
-    detail = "only write tools can be executed"
+def test_invalid_action_text_reaches_neither_client_nor_log(monkeypatch, caplog):
+    # ToolArgError messages can echo caller-supplied values (for example an effect).
+    detail = "effect 'sk-live-SECRET' is invalid"
 
     async def reject(calls, *, call_api):
         raise engine.ToolArgError(detail)
@@ -50,4 +51,5 @@ def test_invalid_action_is_logged_not_returned(monkeypatch, caplog):
     body = response.json()["error"]
     assert body == {"code": "INVALID_ACTION", "message": api.INVALID_ACTION_MESSAGE}
     assert detail not in response.text
-    assert detail in caplog.text
+    assert "sk-live-SECRET" not in caplog.text
+    assert "assistant_invalid_action" in caplog.text

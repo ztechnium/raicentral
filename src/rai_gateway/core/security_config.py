@@ -76,7 +76,9 @@ def validate_production_security() -> tuple[list[str], list[str]]:
     elif len(settings.evidence_encryption_key) < 32:
         errors.append(
             f"Evidence encryption key is too short ({len(settings.evidence_encryption_key)} chars). "
-            "Set RAI_EVIDENCE_ENCRYPTION_KEY to a strong random value (32+ chars)."
+            "Set EVIDENCE_ENCRYPTION_KEY to a strong random value (32+ chars) and "
+            "EVIDENCE_ENCRYPTION_KEY_PREVIOUS to the old key so stored secrets stay "
+            "readable. See docs/deployment/docker.md, 'Rotate the encryption key'."
         )
 
     # 3. Bootstrap Admin Password Validation (CRITICAL)
