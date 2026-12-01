@@ -155,7 +155,7 @@ and applies them in design and review.
 | Name | Role | Confirmation |
 |---|---|---|
 | [@kahmedsaad](https://github.com/kahmedsaad) | Project owner; product strategy and roadmap; security lead | Approval of [#44](https://github.com/ztechnium/raicentral/pull/44) |
-| [@MasterMorsy](https://github.com/MasterMorsy) | Lead maintainer; main implementer; issue tracking and triage | Approval of [#44](https://github.com/ztechnium/raicentral/pull/44) |
+| [@MasterMorsy](https://github.com/MasterMorsy) | Lead maintainer; main implementer; issue tracking and triage | [Confirmation on #44](https://github.com/ztechnium/raicentral/pull/44#pullrequestreview-6130089036) (2026-12-01; as the PR's author, GitHub does not allow an approval) |
 
 Each maintainer confirms by approving the pull request that adds or changes this table; the
 approval, with its date, is recorded on that pull request. A maintainer added later is listed in
