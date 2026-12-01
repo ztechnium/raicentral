@@ -294,7 +294,9 @@ class Settings(BaseSettings):
     # Comma-separated list of allowed origins (exact match)
     # Example: https://app.example.com,https://admin.example.com
     # Use "*" for development only. NEVER use "*" with credentials in production.
-    cors_allowed_origins: str = "*"
+    # Secure default: the local console. Production must set its own origins, and
+    # startup refuses "*" together with credentials (core/security_config.py).
+    cors_allowed_origins: str = "http://localhost:3000"
     cors_allow_credentials: bool = True
     cors_allow_methods: str = "*"
     # Include X-Admin-Token — control-plane-ui sends it on every fetch when
