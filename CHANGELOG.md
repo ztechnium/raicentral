@@ -19,6 +19,8 @@ and a vulnerability report as release assets. See the
   `pip`, whose bundled `msgpack`, `urllib3` and `setuptools` were reported by image scans.
   The app runs from the uv-managed `/app/.venv` and never used it.
 - Upgraded mako to 1.4.3 (CVE-2026-102991).
+- `cross-spawn` 7.0.6 -> 7.1.2 in UI lint tooling (GHSA-ghv9-86vm-4v8m, critical; dev only,
+  through ESLint).
 - OIDC verification refuses identity-provider keys weaker than RSA 2048 bits or EC P-256.
   PyJWT alone accepted them.
 - Production startup refuses an evidence encryption key shorter than 32 characters (was a
