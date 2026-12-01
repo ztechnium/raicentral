@@ -110,6 +110,9 @@ module = [
 ]
 ignore_missing_imports = true
 
+# No `exclude-newer` cooldown: it would block urgent security upgrades. Dependabot's
+# 7-day cooldown (.github/dependabot.yml) delays routine updates instead.
+# nosemgrep: package_managers.uv.uv-missing-dependency-cooldown.uv-missing-dependency-cooldown
 [tool.uv]
 constraint-dependencies = [
     "certifi>=2026.10.19",

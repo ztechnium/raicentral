@@ -67,6 +67,7 @@ export class McpClient {
     const q = (s) => (win && /\s/.test(s) ? `"${s}"` : s);
     const opts = { env: { ...process.env, ...env }, stdio: ["pipe", "pipe", "pipe"] };
     // On Windows a shell is needed to resolve npx.cmd etc.; pass one command line to avoid the args+shell warning.
+    // nosemgrep: javascript.lang.security.audit.spawn-shell-true.spawn-shell-true -- example; Windows needs a shell for npx.cmd, command comes from the local config
     this.proc = win ? spawn([q(command), ...args.map(q)].join(" "), { ...opts, shell: true }) : spawn(command, args, opts);
     this.proc.stdout.on("data", (d) => {
       this.buf += d;

@@ -118,6 +118,7 @@ class SettingsCredentialResolver(ProviderCredentialResolver):
             try:
                 token = gcp_token_provider.get_token()
             except GcpTokenError as exc:
+                # nosemgrep: python.lang.security.audit.logging.logger-credential-leak.python-logger-credential-disclosure -- GcpTokenError messages are fixed text
                 logger.warning("Vertex credential unavailable: %s", exc)
                 raise ProviderCredentialUnavailable("vertex") from exc
             return ProviderCredential(

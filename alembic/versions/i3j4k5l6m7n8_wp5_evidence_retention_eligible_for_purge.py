@@ -36,7 +36,8 @@ def upgrade() -> None:
         ["legal_hold"],
         unique=False,
     )
-    # Backfill defaults for existing rows.
+    # Backfill defaults for existing rows. DEFAULT_RETENTION_DAYS is a module constant.
+    # nosemgrep: python.lang.security.audit.formatted-sql-query.formatted-sql-query, python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query
     op.execute(
         f"""
         UPDATE runtime_trajectories
