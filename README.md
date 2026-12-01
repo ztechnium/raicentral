@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://i.postimg.cc/T2QxM8Dt/Screenshot-2026-11-18-115943.png" alt="RaiCentral" width="160">
+  <img src="docs/public/images/raicentral-logo.png" alt="RaiCentral" width="320">
 </p>
 
 # RaiCentral Community Edition
@@ -17,6 +17,21 @@ Open-source runtime governance for AI agents, powered by [Ztechnium](https://zte
 - **Get it:** clone this repository and follow [Run with Docker](#run-with-docker), or the [quickstart](https://raicentral.com/docs/quick-start)
 - **Report a bug or request a feature:** [GitHub issues](https://github.com/ztechnium/raicentral/issues/new/choose)
 - **Contribute:** [CONTRIBUTING.md](CONTRIBUTING.md)
+
+<p align="center">
+  <img src="docs/public/images/hero-blocked-tool-call.gif" alt="An agent tries to call transfer_money through the RaiCentral gateway. The call is blocked by the Block money transfers rule, then the trajectory shows the policy decision and the evidence records." width="960">
+</p>
+
+<p align="center"><sub>An agent's <code>transfer_money</code> call is blocked before it runs, then the decision is traced in the trajectory and its evidence. <a href="docs/public/images/hero-blocked-tool-call.mp4">MP4 version</a></sub></p>
+
+<details>
+<summary>Screenshots</summary>
+
+| Blocked tool call | Policy decision in the trajectory | Evidence records |
+|---|---|---|
+| ![The chat playground shows dummy.transfer_money BLOCKED with POLICY_DENIED](docs/public/images/tool-call-blocked.png) | ![The trajectory timeline with the Policy Evaluated event selected, showing the matched rule](docs/public/images/trajectory-policy-decision.png) | ![The Evidence tab listing evidence records with source, assurance and integrity digest](docs/public/images/evidence-records.png) |
+
+</details>
 
 This edition is a single instance for one organization, run on your own infrastructure. It is not a hosted multi-organization service: the console has no company signup and no organization switcher. Sign in, invite teammates, and use the console.
 
