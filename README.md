@@ -4,6 +4,9 @@
 
 # RaiCentral Community Edition
 
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17338/badge)](https://www.bestpractices.dev/projects/17338)
+[![CodeQL](https://github.com/ztechnium/raicentral/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/ztechnium/raicentral/actions/workflows/codeql.yml)
+
 Open-source runtime governance for AI agents, powered by [Ztechnium](https://ztechnium.com).
 
 **The problem:** AI agents now call tools, change records and spend money, but their ownership, permissions and policies usually live in documents that nothing checks when an agent acts. Logs, approvals and model costs sit in separate systems, so no one can show what an agent did, why it was allowed, or what it cost.
@@ -17,7 +20,7 @@ Open-source runtime governance for AI agents, powered by [Ztechnium](https://zte
 
 This edition is a single instance for one organization, run on your own infrastructure. It is not a hosted multi-organization service: the console has no company signup and no organization switcher. Sign in, invite teammates, and use the console.
 
-The current release is **1.0.2** ([changelog](CHANGELOG.md)). It is not certified, and it is not a compliance attestation. [Current status](docs/releases/SYSTEM_STATUS.md) describes what the code implements today.
+The current release is **1.0.2** ([changelog](CHANGELOG.md)). It meets the [OpenSSF Best Practices](https://www.bestpractices.dev/projects/17338) passing criteria; that is not a compliance certification or attestation. [Current status](docs/releases/SYSTEM_STATUS.md) describes what the code implements today.
 
 ## What you need
 
