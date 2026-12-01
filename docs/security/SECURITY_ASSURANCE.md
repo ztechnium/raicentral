@@ -152,6 +152,12 @@ For the OpenSSF criteria `know_secure_design` and `know_common_errors`, a primar
 that they know the principles in section 1 and the vulnerability classes and mitigations in section 2,
 and applies them in design and review.
 
-| Name | Role | Date |
+| Name | Role | Confirmation |
 |---|---|---|
-| _TODO_ | | |
+| [@kahmedsaad](https://github.com/kahmedsaad) | Project owner; product strategy and roadmap; security lead | Approval of [#44](https://github.com/ztechnium/raicentral/pull/44) |
+| [@MasterMorsy](https://github.com/MasterMorsy) | Lead maintainer; main implementer; issue tracking and triage | Approval of [#44](https://github.com/ztechnium/raicentral/pull/44) |
+
+Each maintainer confirms by approving the pull request that adds or changes this table; the
+approval, with its date, is recorded on that pull request. A maintainer added later is listed in
+the pull request they approve.
+The roles are described in [MAINTAINERS.md](../../MAINTAINERS.md).

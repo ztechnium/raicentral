@@ -12,6 +12,12 @@ and a vulnerability report as release assets. See the
 
 ## [Unreleased]
 
+### Added
+
+- `MAINTAINERS.md`: the project's maintainers and their roles. The Open Source Policy names
+  the OSS Program Manager and Security Assurance Lead, and SECURITY.md names who handles
+  reports.
+
 ## [1.0.2] - 2026-12-01
 
 Security release. No database schema changes. Check these before upgrading from 1.0.1:

@@ -27,6 +27,8 @@ Include:
 - Steps to reproduce, or a proof of concept
 - A suggested fix, if you have one
 
+Reports are handled by the security lead, [@kahmedsaad](https://github.com/kahmedsaad), with [@MasterMorsy](https://github.com/MasterMorsy) as backup (see [MAINTAINERS.md](MAINTAINERS.md)).
+
 ## What happens next
 
 | Step | Target |
