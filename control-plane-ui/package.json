@@ -63,7 +63,8 @@
       "brace-expansion@<2": "1.1.21",
       "brace-expansion@>=2 <3": "2.1.6",
       "brace-expansion@>=4 <6": "5.0.12",
-      "postcss-selector-parser": "^6.1.5"
+      "postcss-selector-parser": "^6.1.5",
+      "cross-spawn": "^7.1.2"
     }
   }
 }

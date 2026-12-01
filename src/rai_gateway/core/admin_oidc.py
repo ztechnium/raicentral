@@ -14,7 +14,11 @@ import jwt
 
 from rai_gateway.core.config import settings
 from rai_gateway.core.errors import ErrorCode, RaiException
-from rai_gateway.sdk.jwks import ALLOWED_OIDC_ALGORITHMS, JwksCache
+from rai_gateway.sdk.jwks import (
+    ALLOWED_OIDC_ALGORITHMS,
+    JwksCache,
+    verification_key,
+)
 
 # Keep in sync with approval.authorization.STEP_UP_VERIFIED
 _STEP_UP_VERIFIED = "step_up_verified"
@@ -167,7 +171,7 @@ class AdminOidcVerifier:
         try:
             return jwt.decode(
                 token,
-                jwt.PyJWK(key, algorithm=alg).key,
+                verification_key(key, alg),
                 algorithms=[alg],
                 audience=audience,
                 issuer=issuer,

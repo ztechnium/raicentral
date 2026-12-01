@@ -46,6 +46,7 @@ def upgrade() -> None:
 
     # Existing rows are platform-global curated/seeded catalog entries.
     for table in CATALOG_TABLES:
+        # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text -- table names come from CATALOG_TABLES, a constant
         op.execute(sa.text(f"UPDATE {table} SET scope = 'PLATFORM'"))
 
     for table, key_col, old_index in KEYED_TABLES:

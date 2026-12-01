@@ -41,7 +41,9 @@ We keep you updated at least every 14 days until the issue is closed. When a fix
 
 ## Vulnerabilities in dependencies
 
-Dependencies are checked on every pull request (`pip-audit`, `pnpm audit`, Trivy, Semgrep, CodeQL) and weekly by Dependabot. Each release carries an SBOM and a vulnerability report as release assets. The same response targets apply when a known vulnerability in a third-party component affects RaiCentral. The full process is in the [Open Source Policy](docs/governance/OPEN_SOURCE_POLICY.md#4-security-assurance-isoiec-18974).
+Dependencies are checked on every pull request (`pip-audit`, `pnpm audit`, Trivy, Semgrep, CodeQL) and weekly by Dependabot. Each release carries an SBOM and a vulnerability report as release assets. The same response targets apply when a known vulnerability in a third-party component affects RaiCentral. The full process is in the [Open Source Policy](docs/governance/OPEN_SOURCE_POLICY.md#5-security-assurance-isoiec-18974).
+
+The evidence for how RaiCentral meets these commitments (secure design, cryptography, TLS, and the record of vulnerabilities and static-analysis findings fixed per release) is in [docs/security/SECURITY_ASSURANCE.md](docs/security/SECURITY_ASSURANCE.md).
 
 ## Deployment defaults
 

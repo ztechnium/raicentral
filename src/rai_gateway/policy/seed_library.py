@@ -24,6 +24,7 @@ def _register_model_metadata() -> None:
     import rai_gateway.models as models_pkg
 
     for module in pkgutil.iter_modules(models_pkg.__path__):
+        # nosemgrep: python.lang.security.audit.non-literal-import.non-literal-import -- names come from the rai_gateway.models package itself
         importlib.import_module(f"rai_gateway.models.{module.name}")
 
 

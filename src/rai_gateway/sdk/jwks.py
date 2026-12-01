@@ -8,6 +8,8 @@ import time
 from typing import Any, Callable
 
 import httpx
+import jwt
+from cryptography.hazmat.primitives.asymmetric import ec, rsa
 
 logger = logging.getLogger(__name__)
 
@@ -15,7 +17,31 @@ ALLOWED_OIDC_ALGORITHMS = frozenset(
     {"RS256", "RS384", "RS512", "ES256", "ES384", "ES512", "PS256", "PS384", "PS512"}
 )
 
+# Minimum strength for keys published by an identity provider (NIST SP 800-57: at least
+# 112-bit security). Weaker keys are refused, whatever the JWKS says.
+MIN_RSA_KEY_BITS = 2048
+ALLOWED_EC_CURVES = frozenset({"secp256r1", "secp384r1", "secp521r1"})
+
 JwksFetcher = Callable[[str], dict[str, Any]]
+
+
+def verification_key(jwk_entry: dict[str, Any], alg: str) -> Any:
+    """Build the public key for ``alg`` from a JWKS entry, refusing weak keys.
+
+    Raises ``jwt.InvalidKeyError`` (a ``jwt.PyJWTError``) for an RSA key shorter than
+    ``MIN_RSA_KEY_BITS`` or an EC key on a curve outside ``ALLOWED_EC_CURVES``.
+    """
+    key = jwt.PyJWK(jwk_entry, algorithm=alg).key
+    if isinstance(key, rsa.RSAPublicKey) and key.key_size < MIN_RSA_KEY_BITS:
+        raise jwt.InvalidKeyError(
+            f"RSA signing key is {key.key_size} bits; at least {MIN_RSA_KEY_BITS} required"
+        )
+    if (
+        isinstance(key, ec.EllipticCurvePublicKey)
+        and key.curve.name not in ALLOWED_EC_CURVES
+    ):
+        raise jwt.InvalidKeyError(f"EC curve {key.curve.name} is not allowed")
+    return key
 
 
 class JwksCache:

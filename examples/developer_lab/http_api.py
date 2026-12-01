@@ -36,6 +36,7 @@ def request_json(
         headers["X-RAI-Agent-Key"] = agent_key
     request = Request(url, data=data, headers=headers, method=method)
     try:
+        # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected -- example client for the local RaiCentral API URL it is given
         with urlopen(request, timeout=timeout) as response:
             raw = response.read().decode("utf-8")
             return json.loads(raw) if raw else None

@@ -151,6 +151,7 @@ app.add_middleware(PublicDocsPrefixMiddleware)
 
 app.add_middleware(
     CORSMiddleware,
+    # nosemgrep: python.fastapi.security.wildcard-cors.wildcard-cors -- "*" only if an operator sets it; production startup refuses "*" with credentials
     allow_origins=_cors_origins,
     allow_credentials=settings.cors_allow_credentials,
     allow_methods=_cors_methods,

@@ -226,6 +226,7 @@ def require_user(
         # Peek at token type without fully trusting claims yet.
         token_type = None
         try:
+            # nosemgrep: python.jwt.security.unverified-jwt-decode.unverified-jwt-decode -- peek at the token type only; the token is then fully verified
             unverified = jwt.decode(bearer_token, options={"verify_signature": False})
             token_type = unverified.get("type")
         except jwt.PyJWTError:

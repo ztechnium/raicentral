@@ -68,7 +68,7 @@ jobs:
           TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
 
       - name: Backend tests
-        run: uv run pytest tests/ -q --cov=rai_gateway --cov-report=term-missing
+        run: uv run pytest tests/ -q --cov=rai_gateway --cov-branch --cov-report=term-missing
         env:
           TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
 
@@ -201,10 +201,14 @@ jobs:
           tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
           /tmp/gitleaks detect --source . --verbose --redact --config .gitleaks.toml
 
+      # The archived semgrep-action ran Semgrep 1.36, which crashed on the current
+      # p/default rules without failing the step, so nothing was scanned. Run a pinned
+      # Semgrep CLI instead; --error fails the job on any finding. False positives are
+      # annotated inline with `nosemgrep` and a reason.
       - name: Semgrep SAST
-        uses: semgrep/semgrep-action@713efdd345f3035192eaa63f56867b88e63e4e5d # v1
-        with:
-          config: p/default
+        env:
+          SEMGREP_SEND_METRICS: "off"
+        run: uv tool run --from semgrep==1.187.0 semgrep scan --config p/default --metrics off --error
 
       - name: Build and scan backend image
         run: |

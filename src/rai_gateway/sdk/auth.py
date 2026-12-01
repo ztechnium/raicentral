@@ -18,7 +18,11 @@ from rai_gateway.models.identity import AgentRuntimeIdentity, RuntimeCredential
 from rai_gateway.models.productization import OidcRuntimeBinding, SdkIntegration
 from rai_gateway.sdk.domain import AuthMethod, SdkErrorCode
 from rai_gateway.sdk.errors import SdkError
-from rai_gateway.sdk.jwks import ALLOWED_OIDC_ALGORITHMS, JwksCache
+from rai_gateway.sdk.jwks import (
+    ALLOWED_OIDC_ALGORITHMS,
+    JwksCache,
+    verification_key,
+)
 
 
 @dataclass
@@ -109,6 +113,7 @@ class OIDCAuthenticator(RuntimeAuthenticator):
             )
         try:
             header = jwt.get_unverified_header(token)
+            # nosemgrep: python.jwt.security.unverified-jwt-decode.unverified-jwt-decode -- reads iss/sub to find the binding; the signature is verified with that binding's JWKS before use
             unverified = jwt.decode(token, options={"verify_signature": False})
         except jwt.PyJWTError as exc:
             raise SdkError(
@@ -242,7 +247,7 @@ class OIDCAuthenticator(RuntimeAuthenticator):
         try:
             return jwt.decode(
                 token,
-                jwt.PyJWK(key, algorithm=alg).key,
+                verification_key(key, alg),
                 algorithms=[alg],
                 audience=audience,
                 issuer=issuer,

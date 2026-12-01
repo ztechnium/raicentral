@@ -6,6 +6,7 @@ import json
 import re
 from dataclasses import dataclass, field
 from typing import Any, Protocol
+from urllib.parse import urlparse
 
 from rai_gateway.risk_intelligence.domain import (
     ContentRuleEvaluation,
@@ -418,6 +419,7 @@ class VertexContentEvaluator:
             method="POST",
         )
         try:
+            # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected -- fixed https:// Google host built from settings
             with urllib.request.urlopen(req, timeout=config.timeout_seconds) as resp:
                 payload = json.loads(resp.read().decode("utf-8"))
         except TimeoutError as exc:
@@ -464,6 +466,12 @@ def _openai_compatible_evaluate(
     import urllib.error
     import urllib.request
 
+    if urlparse(api_url).scheme not in {"http", "https"}:
+        # urllib also opens file:// and other schemes; an evaluator endpoint is HTTP only.
+        raise ContentEvaluatorError(
+            EvaluatorFailureType.EVALUATOR_UNAVAILABLE.value,
+            f"{provider_label} endpoint must use http or https",
+        )
     expected = {str(r["id"]) for r in request.applicable_rules}
     user_prompt = (
         f"Content type: {request.content_type}\n"
@@ -489,6 +497,7 @@ def _openai_compatible_evaluate(
         method="POST",
     )
     try:
+        # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected -- scheme checked to be http(s) at the top of this function
         with urllib.request.urlopen(req, timeout=config.timeout_seconds) as resp:
             payload = json.loads(resp.read().decode("utf-8"))
     except TimeoutError as exc:
@@ -564,6 +573,7 @@ class GeminiContentEvaluator:
             method="POST",
         )
         try:
+            # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected -- fixed https:// Google host
             with urllib.request.urlopen(req, timeout=config.timeout_seconds) as resp:
                 payload = json.loads(resp.read().decode("utf-8"))
         except TimeoutError as exc:

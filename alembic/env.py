@@ -40,7 +40,9 @@ from rai_gateway.models.database import Base
 config = context.config
 
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    # Keep loggers that already exist enabled: migrations also run in-process (tests,
+    # programmatic upgrades), and the default would silence the application's loggers.
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 # Tests set TEST_DATABASE_URL to an isolated schema. Honor it ahead of the
 # process DATABASE_URL so migrations do not land on the shared public schema.

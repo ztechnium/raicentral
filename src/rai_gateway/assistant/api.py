@@ -6,6 +6,7 @@ in-process app), so every existing permission check still decides what is allowe
 
 from __future__ import annotations
 
+import logging
 import re
 from typing import Any
 
@@ -20,6 +21,16 @@ from rai_gateway.assistant.catalog import Tool
 from rai_gateway.core import ai_provider
 from rai_gateway.core.authorization import require_tenant
 from rai_gateway.core.tenant_context import TenantContext
+
+logger = logging.getLogger(__name__)
+
+# Responses carry fixed text only. The detailed reason goes to the server log, so no
+# exception text reaches the client (CodeQL py/stack-trace-exposure).
+AI_NOT_CONFIGURED = (
+    "The AI connection is not configured correctly. "
+    "An administrator can find the reason in the server log."
+)
+INVALID_ACTION_MESSAGE = "The proposed action has invalid arguments and was not run. Ask the assistant again."
 
 router = APIRouter(prefix="/v1/productization/assistant", tags=["assistant"])
 
@@ -148,9 +159,11 @@ async def chat(
 ):
     config, problem = ai_provider.try_load_ai_config()
     if config is None:
+        if problem:
+            logger.warning("assistant_ai_config_invalid: %s", problem)
+            return _unavailable(AI_NOT_CONFIGURED)
         return _unavailable(
-            problem
-            or "The AI connection is not configured. Set RAI_AI_* on the server."
+            "The AI connection is not configured. Set RAI_AI_* on the server."
         )
     try:
         outcome = await engine.run_chat(
@@ -182,9 +195,12 @@ async def execute(
             body.calls, call_api=_make_api_caller(request)
         )
     except engine.ToolArgError as exc:
+        logger.info("assistant_invalid_action: %s", exc)
         return JSONResponse(
             status_code=422,
-            content={"error": {"code": "INVALID_ACTION", "message": str(exc)}},
+            content={
+                "error": {"code": "INVALID_ACTION", "message": INVALID_ACTION_MESSAGE}
+            },
         )
     return {"results": results}
 

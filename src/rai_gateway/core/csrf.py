@@ -43,7 +43,7 @@ class CSRFProtection:
         key = settings.jwt_secret_key.encode("utf-8")
         data = value.encode("utf-8")
         h = hmac.new(key, data, hashlib.sha256)
-        return h.hexdigest()[:16]
+        return h.hexdigest()[:32]  # 128-bit tag
 
     @staticmethod
     def verify_token(token: str) -> bool:
