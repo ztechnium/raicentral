@@ -10,7 +10,7 @@ Open-source runtime governance for AI agents, powered by [Ztechnium](https://zte
 
 **What RaiCentral does:** it is the decision point between your agents and the systems they act on. You register each AI system and agent, name who is accountable, and define what it may do. Before a governed action runs, your application asks RaiCentral, which checks it against policy, budgets and human-approval rules and returns allow, deny or "needs approval". Every decision produces a receipt that links the outcome and its cost, so reviewers can trace what happened.
 
-- **Website and documentation:** [raicentral.com](https://raicentral.com) · [docs](https://raicentral.com/docs)
+- **Website and documentation:** [raicentral.com](https://raicentral.com) · [docs](https://raicentral.com/docs) · [how AI agent runtime governance works](https://raicentral.com/ai-agent-runtime-governance)
 - **Get it:** clone this repository and follow [Run with Docker](#run-with-docker), or the [quickstart](https://raicentral.com/docs/quick-start)
 - **Report a bug or request a feature:** [GitHub issues](https://github.com/ztechnium/raicentral/issues/new/choose)
 - **Contribute:** [CONTRIBUTING.md](CONTRIBUTING.md)
