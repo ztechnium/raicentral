@@ -33,7 +33,7 @@ No certification has been granted. Words such as certified, compliant, or produc
 | FinOps | Usage overview for this instance |
 | Reporting | Operational reports and one portfolio overview |
 | Team | One company profile (default tenant), departments, membership roles, and platform users and roles on Team & roles |
-| Tenant isolation | Core `tenants` table, membership/outbox `tenant_id`, API/job/cache/storage helpers; CE defaults to single tenant (RAI-WP39) |
+| Tenant isolation | Core `tenants` table, membership/outbox `tenant_id`, API/job/cache/storage helpers; CE defaults to single tenant (RAI-WP39); defensive verification matrix for IDOR/SQL/jobs/events/cache/export/credentials/restore (RAI-WP49) |
 | Product surface | Sign-in at `/`, `/sdk/v1`, webhooks, API keys, Python SDK, TypeScript SDK |
 | LLM prompt module | `POST /v1/execute`. Observed prompts open in Trajectories |
 
