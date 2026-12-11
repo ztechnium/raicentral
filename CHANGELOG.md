@@ -14,6 +14,9 @@ and a vulnerability report as release assets. See the
 
 ### Added
 
+- Delegation interception (RAI-WP10): agent-to-agent handoff gate with sender/receiver
+  identity checks, scope intersection, revocation, depth/cycle denial, and receipts
+  (`docs/governance/DELEGATION_INTERCEPTION.md`).
 - Message interception (RAI-WP09): mandatory INPUT/OUTPUT policy decisions with
   destination/content binding, approval, receipts, and streaming safety
   (`docs/governance/MESSAGE_INTERCEPTION.md`).
