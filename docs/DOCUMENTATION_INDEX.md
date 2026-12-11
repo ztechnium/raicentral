@@ -37,6 +37,7 @@ Start with the [README](../README.md). [Current status](releases/SYSTEM_STATUS.m
 - [Backup, restore, and disaster recovery](operations/BACKUP_RESTORE_DR.md)
 - [Authorization performance](operations/AUTHORIZATION_PERFORMANCE.md)
 - [Runtime reliability](operations/RUNTIME_RELIABILITY.md)
+- [Production operations](operations/PRODUCTION_OPERATIONS.md)
 - [API compatibility](operations/API_COMPATIBILITY.md)
 - [Instance data model](operations/TENANT_OWNERSHIP_MAP.md)
 - [Fail-closed behavior](public/operations/fail-closed.md)
