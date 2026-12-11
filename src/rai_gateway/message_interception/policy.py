@@ -31,7 +31,7 @@ class MessagePolicyEvaluator(Protocol):
 
 @dataclass
 class MessagePolicyRules:
-    """Deterministic Core rules used until programmable guardrails (WP23)."""
+    """Deterministic Core regex rules. Prefer GuardrailMessagePolicyEvaluator (WP23) for programmable providers."""
 
     deny_patterns: list[str] = field(default_factory=list)
     approval_patterns: list[str] = field(default_factory=list)
