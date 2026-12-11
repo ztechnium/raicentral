@@ -2,16 +2,24 @@
 
 from __future__ import annotations
 
+import uuid
 from datetime import datetime, timedelta, timezone
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from rai_gateway.auth.passwords import hash_password
+from rai_gateway.core.auth import create_admin_access_token
+from rai_gateway.core.database import get_db
 from rai_gateway.extensions.deps import require_extension
 from rai_gateway.extensions.domain import ExtensionKind, ExtensionManifest
 from rai_gateway.extensions.entitlements import EntitlementService
 from rai_gateway.extensions.registry import ExtensionRegistry
+from rai_gateway.governance.domain import GovernanceRole, MembershipStatus
+from rai_gateway.main import app
+from rai_gateway.models.database import AdminCredential, UserAccount, UserRole
+from rai_gateway.models.governance import OrganizationMembership
 from rai_gateway.policy.domain import PolicyEffect
 from rai_gateway.policy.service import PolicyCollectionService
 from rai_gateway.runtime_enforcement.adapters.base import RuntimeAdapterRegistry
@@ -21,6 +29,7 @@ from rai_gateway.runtime_enforcement.domain import (
     RuntimeEnforcementReasonCode,
 )
 from rai_gateway.runtime_enforcement.service import RuntimeEnforcementService
+from rai_gateway.services.admin_console import _ensure_default_rbac_seed
 
 
 @pytest.fixture()
@@ -165,3 +174,135 @@ def test_core_policy_deny_unaffected_without_entitlements(
     assert result.allowed is False
     assert result.reason_code == RuntimeEnforcementReasonCode.POLICY_DENIED.value
     assert fake_adapter.invocation_count == 0
+
+
+@pytest.fixture()
+def extensions_api_client(db_session):
+    def override_get_db():
+        yield db_session
+
+    app.dependency_overrides[get_db] = override_get_db
+    client = TestClient(app)
+    try:
+        yield client
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+
+
+def _seed_platform_admin(db_session, *, role_id: str = "platform_admin"):
+    _ensure_default_rbac_seed(db_session)
+    suffix = uuid.uuid4().hex[:8]
+    email = f"platform-{suffix}@example.com"
+    user_id = f"platform-{suffix}"
+    db_session.add(
+        UserAccount(
+            user_id=user_id,
+            email=email,
+            name="Platform Admin",
+            status="active",
+        )
+    )
+    db_session.flush()
+    db_session.add(
+        AdminCredential(
+            email=email,
+            user_id=user_id,
+            password_hash=hash_password("SecurePass123!"),
+            is_active=True,
+        )
+    )
+    db_session.add(UserRole(user_id=user_id, role_id=role_id))
+    db_session.commit()
+    token = create_admin_access_token(email=email, user_id=user_id, roles=[role_id])
+    return {"headers": {"Authorization": f"Bearer {token}"}}
+
+
+def _seed_tenant_user(db_session):
+    _ensure_default_rbac_seed(db_session)
+    suffix = uuid.uuid4().hex[:8]
+    email = f"tenant-{suffix}@example.com"
+    user_id = f"user-{suffix}"
+    db_session.add(
+        UserAccount(
+            user_id=user_id,
+            email=email,
+            name="Tenant User",
+            status="active",
+        )
+    )
+    db_session.flush()
+    db_session.add(
+        AdminCredential(
+            email=email,
+            user_id=user_id,
+            password_hash=hash_password("SecurePass123!"),
+            is_active=True,
+        )
+    )
+    db_session.add(
+        OrganizationMembership(
+            user_id=user_id,
+            role=GovernanceRole.ORGANIZATION_ADMIN.value,
+            status=MembershipStatus.ACTIVE.value,
+            created_by=user_id,
+        )
+    )
+    db_session.commit()
+    return {"email": email, "password": "SecurePass123!"}
+
+
+def test_extensions_api_requires_authentication(extensions_api_client) -> None:
+    response = extensions_api_client.get("/admin/api/extensions")
+    assert response.status_code in {401, 403}
+
+
+def test_extensions_api_rejects_tenant_without_platform_permission(
+    extensions_api_client, db_session
+) -> None:
+    tenant = _seed_tenant_user(db_session)
+    login = extensions_api_client.post(
+        "/v1/auth/login",
+        json={"email": tenant["email"], "password": tenant["password"]},
+    )
+    assert login.status_code == 200, login.text
+    token = login.json()["access_token"]
+
+    listed = extensions_api_client.get(
+        "/admin/api/extensions",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert listed.status_code == 403, listed.text
+
+    detail = extensions_api_client.get(
+        "/admin/api/extensions/demo.premium.pack",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert detail.status_code == 403, detail.text
+
+
+def test_extensions_api_allows_platform_admin(
+    extensions_api_client, db_session, extension_registry
+) -> None:
+    from rai_gateway.extensions import registry as registry_module
+
+    previous = registry_module._REGISTRY
+    registry_module._REGISTRY = extension_registry  # noqa: SLF001 — test isolation
+    try:
+        admin = _seed_platform_admin(db_session)
+        listed = extensions_api_client.get(
+            "/admin/api/extensions", headers=admin["headers"]
+        )
+        assert listed.status_code == 200, listed.text
+        ids = {item["extension_id"] for item in listed.json()}
+        assert "demo.premium.pack" in ids
+        assert "core.sample" in ids
+
+        detail = extensions_api_client.get(
+            "/admin/api/extensions/core.sample", headers=admin["headers"]
+        )
+        assert detail.status_code == 200, detail.text
+        body = detail.json()
+        assert body["extension_id"] == "core.sample"
+        assert body["active"] is True
+    finally:
+        registry_module._REGISTRY = previous  # noqa: SLF001
