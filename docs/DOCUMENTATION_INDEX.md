@@ -38,5 +38,8 @@ Start with the [README](../README.md). [Current status](releases/SYSTEM_STATUS.m
 - [API compatibility](operations/API_COMPATIBILITY.md)
 - [Instance data model](operations/TENANT_OWNERSHIP_MAP.md)
 - [Fail-closed behavior](public/operations/fail-closed.md)
+- [Security assurance](security/SECURITY_ASSURANCE.md)
+- [Threat model](security/THREAT_MODEL.md)
+- [Penetration-test regression map](security/PENTEST_REGRESSION.md)
 - [Kubernetes reference chart](../deploy/helm/rai-control-plane/Chart.yaml)
 - [Network enforcement reference deployments (Step 6)](../deploy/network-enforcement/README.md)
