@@ -14,6 +14,8 @@ and a vulnerability report as release assets. See the
 
 ### Added
 
+- Bypass prevention proofs: static NetworkPolicy/nftables/fail-closed validators and
+  `docs/operations/BYPASS_PREVENTION.md` (RAI-WP04).
 - OpenSSF Best Practices (passing) and CodeQL badges in the README.
 - `MAINTAINERS.md`: the project's maintainers and their roles. The Open Source Policy names
   the OSS Program Manager and Security Assurance Lead, and SECURITY.md names who handles
