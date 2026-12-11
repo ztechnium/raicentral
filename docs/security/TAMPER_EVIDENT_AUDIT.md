@@ -30,4 +30,4 @@ A checkpoint is a **trusted anchor** for its sequence range. Verifiers detect:
 - Missing or non-contiguous sequences (`SEQUENCE_GAP`, `CHECKPOINT_COUNT_MISMATCH`)
 - Invalid checkpoint signatures (`CHECKPOINT_SIGNATURE_INVALID`)
 
-Export/SIEM packaging is **RAI-WP12**. This package does not claim regulatory certification.
+Export/SIEM packaging is **RAI-WP12** (see [SIEM_EXPORT.md](SIEM_EXPORT.md)). This package does not claim regulatory certification.
