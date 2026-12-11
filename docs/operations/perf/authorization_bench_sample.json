@@ -1,0 +1,48 @@
+{
+  "hardware": {
+    "system": "Linux",
+    "release": "6.8.0-147-generic",
+    "machine": "x86_64",
+    "processor": "x86_64",
+    "python_version": "3.12.3",
+    "cpu_count": 8
+  },
+  "scenarios": [
+    {
+      "name": "demo_allow_path",
+      "iterations": 30,
+      "concurrency": 1,
+      "p50_ms": 0.00012386590242385864,
+      "p95_ms": 0.00022212043404579163,
+      "p99_ms": 0.000573229044675827,
+      "mean_ms": 0.00015913198391596475,
+      "min_ms": 0.00012014061212539673,
+      "max_ms": 0.000573229044675827,
+      "elapsed_s": 1.9227154552936554e-05,
+      "throughput_rps": 1560293.2777912328,
+      "outcomes": {
+        "allow": 30
+      }
+    },
+    {
+      "name": "demo_deny_path",
+      "iterations": 6,
+      "concurrency": 1,
+      "p50_ms": 0.00014668330550193787,
+      "p95_ms": 0.0003841705620288849,
+      "p99_ms": 0.0003841705620288849,
+      "mean_ms": 0.00020357159276803335,
+      "min_ms": 0.0001387670636177063,
+      "max_ms": 0.0003841705620288849,
+      "elapsed_s": 4.017259925603867e-06,
+      "throughput_rps": 1493555.3365016808,
+      "outcomes": {
+        "deny": 6
+      }
+    }
+  ],
+  "notes": [
+    "Demo report (no database). Use pytest WP02 module for authorize()-backed numbers.",
+    "Requested concurrency=1 (demo runner is sequential)."
+  ]
+}

@@ -14,6 +14,26 @@ and a vulnerability report as release assets. See the
 
 ### Added
 
+- RAI-WP01 enforcement correctness tests covering ALLOW, DENY, APPROVAL, action-bound
+  parameter binding, downstream side-effect checks, and TOCTOU revalidation
+  (`tests/runtime_enforcement/test_enforcement_correctness_wp01.py`).
+- Disaster recovery helpers under `scripts/disaster_recovery/` (backup, restore, verify),
+  expanded RPO/RTO runbook coverage for evidence and keys, `make dr-drill`, and automated
+  dump→restore tests (`tests/operations/test_disaster_recovery_wp05.py`) for RAI-WP05.
+- Open-core extension foundation (RAI-WP08): versioned extension manifests, backend entitlements table, admin discovery API, and `require_extension` dependency that never gates core governance.
+- Authorization performance harness and runbook (P50/P95/P99 + throughput) under
+  `scripts/perf/authorization_bench.py`, `docs/operations/AUTHORIZATION_PERFORMANCE.md`,
+  and `tests/runtime_enforcement/test_authorization_performance_wp02.py` (RAI-WP02).
+- Runtime reliability hardening: conflicting execution-report rejection, stale STARTED aging, idempotency race recovery, and `docs/operations/RUNTIME_RELIABILITY.md` (RAI-WP03).
+- Production operations: HA Helm overlay (`values-ha.yaml`), outage-drill script/docs, and
+  `/ready` returns HTTP 503 when dependencies are unavailable (RAI-WP06).
+- Bypass prevention proofs: static NetworkPolicy/nftables/fail-closed validators and
+  `docs/operations/BYPASS_PREVENTION.md` (RAI-WP04).
+- Security hardening docs: threat model, pen-test regression map, and WP07
+  negative regression anchors (`tests/security/`) (RAI-WP07).
+- RAI-WP39: Core SaaS tenant isolation architecture (`tenants` table, membership/outbox
+  `tenant_id`, API/job/cache/storage helpers, single→default-tenant migration). Community
+  Edition remains `TENANCY_MODE=single` by default; multi mode denies spoofed `X-Tenant-ID`.
 - RAI-WP11: tamper-evident audit trail — hash-chained `audit_trail_entries`, HMAC-signed
   checkpoints, independent verifier, and deletion/gap detection against trusted anchors.
 - OpenSSF Best Practices (passing) and CodeQL badges in the README.

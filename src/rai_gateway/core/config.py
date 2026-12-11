@@ -13,6 +13,11 @@ class Settings(BaseSettings):
     # Environment Configuration
     environment: str = "development"  # development | staging | production
 
+    # Tenant isolation (RAI-WP39). Community Edition defaults to single-tenant.
+    # multi enables membership-bound tenants; X-Tenant-ID only selects among
+    # tenants the caller already belongs to (never invents access).
+    tenancy_mode: str = "single"  # single | multi
+    default_tenant_slug: str = "default"
     # Tamper-evident audit trail (RAI-WP11). Dedicated HMAC key required in
     # production; non-prod may fall back to JWT_SECRET_KEY.
     audit_integrity_hmac_key: Optional[str] = None
@@ -312,7 +317,7 @@ class Settings(BaseSettings):
     # Include X-RAI-Agent-Key — the enforcement test console sends the runtime
     # credential from the browser; omitting it fails that preflight (400).
     # Include Idempotency-Key — onboarding writes (AI test, sources) send it directly from the browser.
-    cors_allow_headers: str = "Content-Type,Authorization,X-CSRF-Token,X-Admin-Token,X-RAI-Agent-Key,Idempotency-Key"
+    cors_allow_headers: str = "Content-Type,Authorization,X-CSRF-Token,X-Admin-Token,X-RAI-Agent-Key,Idempotency-Key,X-Tenant-ID"
     cors_max_age: int = 600
 
     # Transactional email (Resend SMTP by default; provider-agnostic transport)
