@@ -14,11 +14,15 @@ from rai_gateway.provider_gateway.auth import SettingsCredentialResolver
 from rai_gateway.provider_gateway.credentials.isolated_resolver import (
     IsolatedProviderCredentialResolver,
 )
+from rai_gateway.provider_gateway.model_management.api import (
+    router as model_catalog_router,
+)
 from rai_gateway.provider_gateway.production.api import router as production_router
 from rai_gateway.provider_gateway.proxy import ProviderProxy
 
 router = APIRouter(tags=["provider-gateway"])
 router.include_router(production_router)
+router.include_router(model_catalog_router)
 
 _proxy: ProviderProxy | None = None
 
