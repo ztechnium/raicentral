@@ -43,3 +43,4 @@ Start with the [README](../README.md). [Current status](releases/SYSTEM_STATUS.m
 - [Network enforcement reference deployments (Step 6)](../deploy/network-enforcement/README.md)
 
 - [Open-core extensions](extensions/OPEN_CORE_EXTENSIONS.md)
+- [Commercial licensing and distribution](extensions/COMMERCIAL_LICENSING.md)
