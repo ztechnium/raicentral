@@ -196,7 +196,7 @@ Compose marks the API unhealthy when `/health` does not return a 2xx status, and
 
 ## Backup and restore
 
-Back up three things together: the database, the onboarding source files, and `.env` (store it encrypted and separately). See also [Backup, restore, and disaster recovery](../operations/BACKUP_RESTORE_DR.md). Run these from a Linux or macOS shell.
+Back up three things together: the database, the onboarding source files, and `.env` (store it encrypted and separately). See also [Backup, restore, and disaster recovery](../operations/BACKUP_RESTORE_DR.md). Prefer `./scripts/disaster_recovery/backup.sh` / `restore.sh` (or `make dr-drill`) when working from a git checkout. Run these from a Linux or macOS shell.
 
 ### Back up
 
