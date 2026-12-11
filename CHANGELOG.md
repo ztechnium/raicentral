@@ -14,6 +14,9 @@ and a vulnerability report as release assets. See the
 
 ### Added
 
+- Disaster recovery helpers under `scripts/disaster_recovery/` (backup, restore, verify),
+  expanded RPO/RTO runbook coverage for evidence and keys, `make dr-drill`, and automated
+  dump→restore tests (`tests/operations/test_disaster_recovery_wp05.py`) for RAI-WP05.
 - OpenSSF Best Practices (passing) and CodeQL badges in the README.
 - `MAINTAINERS.md`: the project's maintainers and their roles. The Open Source Policy names
   the OSS Program Manager and Security Assurance Lead, and SECURITY.md names who handles
