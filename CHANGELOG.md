@@ -24,6 +24,7 @@ and a vulnerability report as release assets. See the
 - Authorization performance harness and runbook (P50/P95/P99 + throughput) under
   `scripts/perf/authorization_bench.py`, `docs/operations/AUTHORIZATION_PERFORMANCE.md`,
   and `tests/runtime_enforcement/test_authorization_performance_wp02.py` (RAI-WP02).
+- Runtime reliability hardening: conflicting execution-report rejection, stale STARTED aging, idempotency race recovery, and `docs/operations/RUNTIME_RELIABILITY.md` (RAI-WP03).
 - OpenSSF Best Practices (passing) and CodeQL badges in the README.
 - `MAINTAINERS.md`: the project's maintainers and their roles. The Open Source Policy names
   the OSS Program Manager and Security Assurance Lead, and SECURITY.md names who handles
