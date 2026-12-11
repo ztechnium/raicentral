@@ -12,6 +12,7 @@ from rai_gateway.identity.authority_snapshot import (
     proof_from_api_key_credential,
     proof_from_mtls,
     proof_from_oidc,
+    proof_from_virtual_key,
     snapshot_and_digest,
 )
 from rai_gateway.identity.domain import (
@@ -204,26 +205,63 @@ class RuntimeAuthorityResolver:
         delegation_id: UUID | None = None,
     ) -> RuntimeAuthorityContext:
         credential = self._credential_service.authenticate(plaintext_secret)
-        if not credential:
-            raise AuthorityDeniedError(
-                AuthorityDenialReason.INVALID_CREDENTIAL.value,
-                "Invalid or revoked runtime credential",
+        if credential:
+            identity = credential.runtime_identity
+            if not identity:
+                raise AuthorityDeniedError(
+                    AuthorityDenialReason.UNKNOWN_IDENTITY.value,
+                    "Runtime identity not found for credential",
+                )
+            return self.resolve(
+                AuthenticatedRuntimeContext(
+                    credential=credential,
+                    runtime_identity=identity,
+                    authentication_proof=proof_from_api_key_credential(credential.id),
+                    claimed_agent_id=claimed_agent_id,
+                    claimed_version_id=claimed_version_id,
+                    delegation_id=delegation_id,
+                )
             )
-        identity = credential.runtime_identity
-        if not identity:
-            raise AuthorityDeniedError(
-                AuthorityDenialReason.UNKNOWN_IDENTITY.value,
-                "Runtime identity not found for credential",
+
+        # RAI-WP20: scoped virtual keys bind to a runtime identity without a
+        # RuntimeCredential plaintext. Fail closed when the secret looks like a
+        # virtual key but is unknown/revoked/expired.
+        from rai_gateway.provider_gateway.virtual_keys.service import (
+            VirtualKeyService,
+            looks_like_virtual_key,
+        )
+
+        if looks_like_virtual_key(plaintext_secret):
+            vk = VirtualKeyService(self._db).authenticate(plaintext_secret)
+            if vk is None:
+                raise AuthorityDeniedError(
+                    AuthorityDenialReason.INVALID_CREDENTIAL.value,
+                    "Invalid or revoked virtual key",
+                )
+            identity = (
+                self._db.query(AgentRuntimeIdentity)
+                .filter(AgentRuntimeIdentity.id == vk.runtime_identity_id)
+                .first()
             )
-        return self.resolve(
-            AuthenticatedRuntimeContext(
-                credential=credential,
-                runtime_identity=identity,
-                authentication_proof=proof_from_api_key_credential(credential.id),
-                claimed_agent_id=claimed_agent_id,
-                claimed_version_id=claimed_version_id,
-                delegation_id=delegation_id,
+            if identity is None:
+                raise AuthorityDeniedError(
+                    AuthorityDenialReason.UNKNOWN_IDENTITY.value,
+                    "Runtime identity not found for virtual key",
+                )
+            return self.resolve(
+                AuthenticatedRuntimeContext(
+                    credential=None,
+                    runtime_identity=identity,
+                    authentication_proof=proof_from_virtual_key(vk.id),
+                    claimed_agent_id=claimed_agent_id,
+                    claimed_version_id=claimed_version_id,
+                    delegation_id=delegation_id,
+                )
             )
+
+        raise AuthorityDeniedError(
+            AuthorityDenialReason.INVALID_CREDENTIAL.value,
+            "Invalid or revoked runtime credential",
         )
 
     def resolve_from_oidc(

@@ -20,11 +20,15 @@ from rai_gateway.provider_gateway.model_management.api import (
 from rai_gateway.provider_gateway.production.api import router as production_router
 from rai_gateway.provider_gateway.proxy import ProviderProxy
 from rai_gateway.provider_gateway.routing.api import router as routing_router
+from rai_gateway.provider_gateway.virtual_keys.api import (
+    router as virtual_keys_router,
+)
 
 router = APIRouter(tags=["provider-gateway"])
 router.include_router(production_router)
 router.include_router(model_catalog_router)
 router.include_router(routing_router)
+router.include_router(virtual_keys_router)
 
 _proxy: ProviderProxy | None = None
 

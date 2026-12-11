@@ -270,13 +270,66 @@ class ProviderProxy:
 
         action = self._build_action(adapter, request, db)
 
+        # RAI-WP20: scoped virtual keys — scope + concurrent RPM/TPM before upstream.
+        vk_reservation = None
+        vk_service = None
+        from rai_gateway.provider_gateway.virtual_keys.service import (
+            VirtualKeyError,
+            VirtualKeyService,
+            looks_like_virtual_key,
+        )
+
+        if looks_like_virtual_key(secret):
+            vk_service = VirtualKeyService(db)
+            vk_view = vk_service.authenticate(secret)
+            if vk_view is None:
+                raise errors.ProviderGatewayError(
+                    401,
+                    "VIRTUAL_KEY_INVALID",
+                    "Invalid or revoked virtual key",
+                )
+            scope = vk_service.check_scope(
+                vk_view,
+                provider=action.provider or adapter.provider_name,
+                model=action.model,
+                environment=action.environment,
+            )
+            if not scope.allowed:
+                raise errors.ProviderGatewayError(
+                    403,
+                    scope.code or "VIRTUAL_KEY_SCOPE_DENIED",
+                    scope.reason or "Virtual key scope denied",
+                )
+            estimated_tokens = float(
+                (action.estimated_input_tokens or 0)
+                + (action.estimated_output_tokens or 0)
+            )
+            try:
+                vk_reservation = vk_service.reserve_limits(
+                    vk_view,
+                    request_units=1.0,
+                    token_units=estimated_tokens,
+                )
+            except VirtualKeyError as exc:
+                status = 403 if exc.code == "VIRTUAL_KEY_BUDGET_EXCEEDED" else 429
+                raise errors.ProviderGatewayError(
+                    status, exc.code, exc.message
+                ) from exc
+
         policy_started = time.monotonic()
         gateway = RuntimeGateway(db, mode=self._mode)
-        decision = await run_in_threadpool(
-            gateway.authorize_for_execution, action, credential_secret=secret
-        )
+        try:
+            decision = await run_in_threadpool(
+                gateway.authorize_for_execution, action, credential_secret=secret
+            )
+        except Exception:
+            if vk_reservation is not None and vk_service is not None:
+                vk_service.release_limits(vk_reservation)
+            raise
         policy_ms = int((time.monotonic() - policy_started) * 1000)
         if not decision.allowed:
+            if vk_reservation is not None and vk_service is not None:
+                vk_service.release_limits(vk_reservation)
             from rai_gateway.provider_gateway.production.metrics import gateway_metrics
 
             gateway_metrics.record_request(
@@ -314,9 +367,13 @@ class ProviderProxy:
                 adapter.provider_name, context=context
             )
         except ProviderCredentialScopeDenied as exc:
+            if vk_reservation is not None and vk_service is not None:
+                vk_service.release_limits(vk_reservation)
             _release_stream_slot(stream_slot)
             raise errors.credential_scope_denied(exc.reason, decision=decision) from exc
         except ProviderCredentialUnavailable as exc:
+            if vk_reservation is not None and vk_service is not None:
+                vk_service.release_limits(vk_reservation)
             _release_stream_slot(stream_slot)
             raise errors.credential_unavailable(
                 exc.provider, decision=decision
@@ -337,7 +394,25 @@ class ProviderProxy:
             )
             if streaming and response.stream is not None:
                 defer_stream_release = True
+            if vk_reservation is not None and vk_service is not None:
+                actual_tokens = None
+                if response.body and not response.gateway_generated:
+                    usage = _usage_from_body(adapter, response.body)
+                    if usage is not None and usage.total_tokens is not None:
+                        actual_tokens = float(usage.total_tokens)
+                if response.status_code >= 400:
+                    vk_service.release_limits(vk_reservation)
+                else:
+                    vk_service.settle_limits(
+                        vk_reservation, actual_tokens=actual_tokens
+                    )
+                vk_reservation = None
             return response
+        except Exception:
+            if vk_reservation is not None and vk_service is not None:
+                vk_service.release_limits(vk_reservation)
+                vk_reservation = None
+            raise
         finally:
             if streaming and not defer_stream_release:
                 from rai_gateway.provider_gateway.production.limits import (

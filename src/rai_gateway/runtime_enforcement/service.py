@@ -545,7 +545,12 @@ class RuntimeEnforcementService:
                 action_digest=None,
             )
 
-        if not authority.credential:
+        # Runtime API keys attach a RuntimeCredential. RAI-WP20 virtual keys (and
+        # OIDC/mTLS) authenticate with a verified proof and credential=None.
+        proof = getattr(authority, "authentication_proof", None)
+        if not authority.credential and not (
+            proof is not None and getattr(proof, "verified", False)
+        ):
             return self._deny(
                 request,
                 authority=authority,
