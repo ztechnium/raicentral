@@ -14,9 +14,40 @@ and a vulnerability report as release assets. See the
 
 ### Added
 
+- RAI-WP01 enforcement correctness tests covering ALLOW, DENY, APPROVAL, action-bound
+  parameter binding, downstream side-effect checks, and TOCTOU revalidation
+  (`tests/runtime_enforcement/test_enforcement_correctness_wp01.py`).
+- Disaster recovery helpers under `scripts/disaster_recovery/` (backup, restore, verify),
+  expanded RPO/RTO runbook coverage for evidence and keys, `make dr-drill`, and automated
+  dump→restore tests (`tests/operations/test_disaster_recovery_wp05.py`) for RAI-WP05.
+- Open-core extension foundation (RAI-WP08): versioned extension manifests, backend entitlements table, admin discovery API, and `require_extension` dependency that never gates core governance.
+- Authorization performance harness and runbook (P50/P95/P99 + throughput) under
+  `scripts/perf/authorization_bench.py`, `docs/operations/AUTHORIZATION_PERFORMANCE.md`,
+  and `tests/runtime_enforcement/test_authorization_performance_wp02.py` (RAI-WP02).
+- Runtime reliability hardening: conflicting execution-report rejection, stale STARTED aging, idempotency race recovery, and `docs/operations/RUNTIME_RELIABILITY.md` (RAI-WP03).
+- Production operations: HA Helm overlay (`values-ha.yaml`), outage-drill script/docs, and
+  `/ready` returns HTTP 503 when dependencies are unavailable (RAI-WP06).
+- Bypass prevention proofs: static NetworkPolicy/nftables/fail-closed validators and
+  `docs/operations/BYPASS_PREVENTION.md` (RAI-WP04).
+- Security hardening docs: threat model, pen-test regression map, and WP07
+  negative regression anchors (`tests/security/`) (RAI-WP07).
+- RAI-WP39: Core SaaS tenant isolation architecture (`tenants` table, membership/outbox
+  `tenant_id`, API/job/cache/storage helpers, single→default-tenant migration). Community
+  Edition remains `TENANCY_MODE=single` by default; multi mode denies spoofed `X-Tenant-ID`.
+- RAI-WP12: generic audit / SIEM export — versioned `raicentral.audit.v1` envelopes,
+  HMAC-signed export, durable `siem_export_outbox` with retries, deduplication, and
+  secret redaction (vendor connectors remain RAI-WP42).
+- RAI-WP11: tamper-evident audit trail — hash-chained `audit_trail_entries`, HMAC-signed
+  checkpoints, independent verifier, and deletion/gap detection against trusted anchors.
+- Safe red-team policy testing (RAI-WP13): reusable inert suites, expected vs actual
+  decisions, mocked side-effect checks, and attack success rate metrics
+  (`docs/security/POLICY_REDTEAM.md`).
 - Delegation interception (RAI-WP10): agent-to-agent handoff gate with sender/receiver
   identity checks, scope intersection, revocation, depth/cycle denial, and receipts
   (`docs/governance/DELEGATION_INTERCEPTION.md`).
+- MCP security hardening (RAI-WP15): tool poisoning, schema drift, typosquatting,
+  and argument/result schema validation with inert regression fixtures
+  (`docs/security/MCP_SECURITY.md`).
 - Message interception (RAI-WP09): mandatory INPUT/OUTPUT policy decisions with
   destination/content binding, approval, receipts, and streaming safety
   (`docs/governance/MESSAGE_INTERCEPTION.md`).
