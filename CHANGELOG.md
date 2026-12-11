@@ -27,6 +27,8 @@ and a vulnerability report as release assets. See the
 - Runtime reliability hardening: conflicting execution-report rejection, stale STARTED aging, idempotency race recovery, and `docs/operations/RUNTIME_RELIABILITY.md` (RAI-WP03).
 - Production operations: HA Helm overlay (`values-ha.yaml`), outage-drill script/docs, and
   `/ready` returns HTTP 503 when dependencies are unavailable (RAI-WP06).
+- Bypass prevention proofs: static NetworkPolicy/nftables/fail-closed validators and
+  `docs/operations/BYPASS_PREVENTION.md` (RAI-WP04).
 - OpenSSF Best Practices (passing) and CodeQL badges in the README.
 - `MAINTAINERS.md`: the project's maintainers and their roles. The Open Source Policy names
   the OSS Program Manager and Security Assurance Lead, and SECURITY.md names who handles
