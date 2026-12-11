@@ -34,8 +34,14 @@ and a vulnerability report as release assets. See the
 - RAI-WP39: Core SaaS tenant isolation architecture (`tenants` table, membership/outbox
   `tenant_id`, API/job/cache/storage helpers, single→default-tenant migration). Community
   Edition remains `TENANCY_MODE=single` by default; multi mode denies spoofed `X-Tenant-ID`.
+- RAI-WP12: generic audit / SIEM export — versioned `raicentral.audit.v1` envelopes,
+  HMAC-signed export, durable `siem_export_outbox` with retries, deduplication, and
+  secret redaction (vendor connectors remain RAI-WP42).
 - RAI-WP11: tamper-evident audit trail — hash-chained `audit_trail_entries`, HMAC-signed
   checkpoints, independent verifier, and deletion/gap detection against trusted anchors.
+- Delegation interception (RAI-WP10): agent-to-agent handoff gate with sender/receiver
+  identity checks, scope intersection, revocation, depth/cycle denial, and receipts
+  (`docs/governance/DELEGATION_INTERCEPTION.md`).
 - MCP security hardening (RAI-WP15): tool poisoning, schema drift, typosquatting,
   and argument/result schema validation with inert regression fixtures
   (`docs/security/MCP_SECURITY.md`).
