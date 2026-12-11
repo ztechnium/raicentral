@@ -2,10 +2,12 @@
 
 This document is the evidence behind RaiCentral's answers to the
 [OpenSSF Best Practices](https://www.bestpractices.dev/en/projects/17338) security criteria. It complements
-[SECURITY.md](../../SECURITY.md) (how to report a vulnerability) and the
-[Open Source Policy](../governance/OPEN_SOURCE_POLICY.md) (how vulnerabilities are handled).
+[SECURITY.md](../../SECURITY.md) (how to report a vulnerability), the
+[Open Source Policy](../governance/OPEN_SOURCE_POLICY.md) (how vulnerabilities are handled),
+the [Threat model](THREAT_MODEL.md) (STRIDE assets and boundaries), and the
+[Penetration-test regression map](PENTEST_REGRESSION.md) (automated retest set).
 
-It is reviewed at every release. Last reviewed: 2026-12-01, for v1.0.2.
+It is reviewed at every release. Last reviewed: 2026-12-11 (RAI-WP07), building on v1.0.2.
 
 ## 1. Secure design principles
 
