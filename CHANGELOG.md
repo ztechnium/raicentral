@@ -11,6 +11,8 @@ and a vulnerability report as release assets. See the
 [Open Source Policy](docs/governance/OPEN_SOURCE_POLICY.md).
 
 ## [Unreleased]
+- Alembic: merge remaining P0 parallel heads (`r6s7t8u9v0w1`) after WP08/WP09/WP10/WP11/WP12/WP39/WP48 landings.
+
 
 ### Added
 
