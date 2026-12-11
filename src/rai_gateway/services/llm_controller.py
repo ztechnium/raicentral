@@ -41,6 +41,7 @@ from rai_gateway.core.security_api import router as security_router
 from rai_gateway.data_access.api import router as data_access_router
 from rai_gateway.evaluations.api import router as evaluations_router
 from rai_gateway.evidence.api import router as evidence_router
+from rai_gateway.extensions.api import router as extensions_router
 from rai_gateway.finops.api import router as finops_router
 from rai_gateway.governance.api import router as governance_router
 from rai_gateway.identity.api import router as identity_router
@@ -76,6 +77,7 @@ app = FastAPI(
 
 # Release 1 Option A: built-in admin console (token-gated)
 app.include_router(admin_router)
+app.include_router(extensions_router)
 app.include_router(auth_router)
 app.include_router(registry_router)
 app.include_router(identity_router)

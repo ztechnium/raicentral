@@ -35,9 +35,14 @@ Start with the [README](../README.md). [Current status](releases/SYSTEM_STATUS.m
 ## For operators
 
 - [Backup, restore, and disaster recovery](operations/BACKUP_RESTORE_DR.md)
+- [Authorization performance](operations/AUTHORIZATION_PERFORMANCE.md)
+- [Runtime reliability](operations/RUNTIME_RELIABILITY.md)
+- [Production operations](operations/PRODUCTION_OPERATIONS.md)
 - [Bypass prevention](operations/BYPASS_PREVENTION.md)
 - [API compatibility](operations/API_COMPATIBILITY.md)
 - [Instance data model](operations/TENANT_OWNERSHIP_MAP.md)
 - [Fail-closed behavior](public/operations/fail-closed.md)
 - [Kubernetes reference chart](../deploy/helm/rai-control-plane/Chart.yaml)
 - [Network enforcement reference deployments (Step 6)](../deploy/network-enforcement/README.md)
+
+- [Open-core extensions](extensions/OPEN_CORE_EXTENSIONS.md)
