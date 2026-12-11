@@ -133,6 +133,12 @@ class SharedPolicyCache:
         self._local_revoked_delegation: set[str] = set()
 
     def _storage_key(self, namespace: PolicyCacheNamespace, key: str) -> str:
+        from rai_gateway.tenancy.context import get_bound_tenant_id
+        from rai_gateway.tenancy.keys import tenant_cache_key
+
+        tenant_id = get_bound_tenant_id()
+        if tenant_id is not None:
+            return tenant_cache_key(tenant_id, namespace.value, key)
         return f"{namespace.value}:{key}"
 
     def _digest(self, payload: dict[str, Any]) -> str:

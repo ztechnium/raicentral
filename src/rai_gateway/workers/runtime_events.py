@@ -84,13 +84,27 @@ def process_outbox_to_webhooks(db: Session, *, limit: int = 50) -> int:
     return processed
 
 
+def process_siem_export_outbox(db: Session, *, limit: int = 50) -> int:
+    """Deliver pending signed SIEM export outbox rows (RAI-WP12)."""
+    from rai_gateway.siem_export.service import SiemExportService
+
+    stats = SiemExportService(db).process_outbox(limit=limit)
+    db.commit()
+    return int(stats.get("delivered", 0))
+
+
 def run_once(db: Session | None = None) -> dict[str, int]:
     own_session = db is None
     session = db or SessionLocal()
     try:
         expired = ApprovalService(session).expire_due_approvals(limit=100)
         outbox = process_outbox_to_webhooks(session, limit=50)
-        return {"expired": expired, "outbox_processed": outbox}
+        siem = process_siem_export_outbox(session, limit=50)
+        return {
+            "expired": expired,
+            "outbox_processed": outbox,
+            "siem_exported": siem,
+        }
     finally:
         if own_session:
             session.close()
@@ -99,10 +113,11 @@ def run_once(db: Session | None = None) -> dict[str, int]:
 def run_loop(*, interval_seconds: float = 5.0) -> None:
     while True:
         stats = run_once()
-        if stats["expired"] or stats["outbox_processed"]:
+        if stats["expired"] or stats["outbox_processed"] or stats["siem_exported"]:
             print(
                 f"[runtime-events] expired={stats['expired']} "
-                f"outbox={stats['outbox_processed']}"
+                f"outbox={stats['outbox_processed']} "
+                f"siem={stats['siem_exported']}"
             )
         time.sleep(interval_seconds)
 

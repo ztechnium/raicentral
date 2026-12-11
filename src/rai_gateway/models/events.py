@@ -15,6 +15,7 @@ class EventOutbox(Base):
     __tablename__ = "event_outbox"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id = Column(UUID(as_uuid=True), nullable=True, index=True)
     event_type = Column(String, nullable=False, index=True)
     aggregate_type = Column(String, nullable=False)
     aggregate_id = Column(UUID(as_uuid=True), nullable=False, index=True)
