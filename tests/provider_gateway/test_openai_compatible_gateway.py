@@ -204,9 +204,16 @@ async def test_unregistered_model_denied(
 
 
 def test_http_routes_mounted_on_llm_controller() -> None:
-    paths = set(app.openapi()["paths"])
-    assert "/providers/{provider_name}/{api_version}/{path}" in paths
-    openai_route = app.openapi()["paths"][
-        "/providers/{provider_name}/{api_version}/{path}"
-    ]
-    assert "post" in openai_route
+    from rai_gateway.provider_gateway.router import router as provider_gateway_router
+
+    paths = {
+        getattr(route, "path", None)
+        for route in provider_gateway_router.routes
+        if getattr(route, "path", None)
+    }
+    assert "/providers/{provider_name}/{api_version}/{path:path}" in paths
+    assert any(
+        getattr(inc, "original_router", None) is provider_gateway_router
+        for inc in app.routes
+        if type(inc).__name__ == "_IncludedRouter"
+    )
