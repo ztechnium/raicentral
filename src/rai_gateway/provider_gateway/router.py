@@ -11,6 +11,7 @@ from rai_gateway.core.database import get_db
 from rai_gateway.provider_gateway.adapters.registry import default_adapter_registry
 from rai_gateway.provider_gateway.api import handle_provider_request
 from rai_gateway.provider_gateway.auth import SettingsCredentialResolver
+from rai_gateway.provider_gateway.caching.api import router as cache_router
 from rai_gateway.provider_gateway.credentials.isolated_resolver import (
     IsolatedProviderCredentialResolver,
 )
@@ -29,6 +30,7 @@ router.include_router(production_router)
 router.include_router(model_catalog_router)
 router.include_router(routing_router)
 router.include_router(virtual_keys_router)
+router.include_router(cache_router)
 
 _proxy: ProviderProxy | None = None
 
