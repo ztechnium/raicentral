@@ -29,6 +29,7 @@ No certification has been granted. Words such as certified, compliant, or produc
 | Approval | Action-bound human approval before a held action runs |
 | Runtime enforcement | Authorize or deny a tool, MCP, or model action before it runs, with decision receipts |
 | Agent Control Spec | ACS v1.0.0 versioned adapter for MESSAGE / HANDOFF / TOOL_HOOK with authoritative decision preservation and conformance suite (RAI-WP16) |
+| OWASP Agentic Top 10 mapping | Evidence-backed ASI01–ASI10 FULL/PARTIAL/MISSING matrix; no certification claim (RAI-WP14) |
 | Evidence | Trajectories and the runtime audit explorer. A client `conversation_id` can still be stored on a trajectory. There is no Conversations page |
 | Risk | Overview, budgets, findings, monitoring, emergency controls, and content evaluation |
 | FinOps | Usage overview for this instance |
