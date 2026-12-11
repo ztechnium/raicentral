@@ -14,7 +14,8 @@ permissions, and migration revisions.
 3. On expiry or missing entitlement, premium routes fail closed with
    `EXTENSION_INACTIVE`; core authorize/execute paths continue unchanged.
 4. Modules are explicitly registered (no remote code loading in this foundation).
-5. Commercial signing and private distribution are handled in RAI-WP48.
+5. Commercial signing and private distribution are handled in RAI-WP48
+   (`docs/extensions/COMMERCIAL_LICENSING.md`).
 
 ## Admin discovery
 

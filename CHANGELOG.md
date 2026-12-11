@@ -51,6 +51,7 @@ and a vulnerability report as release assets. See the
 - Message interception (RAI-WP09): mandatory INPUT/OUTPUT policy decisions with
   destination/content binding, approval, receipts, and streaming safety
   (`docs/governance/MESSAGE_INTERCEPTION.md`).
+- RAI-WP48: commercial licensing infrastructure — signed `license.document.v1` entitlements, public/private distribution descriptors, safe premium expiry/downgrade; Core governance paths remain license-ungated.
 - OpenSSF Best Practices (passing) and CodeQL badges in the README.
 - `MAINTAINERS.md`: the project's maintainers and their roles. The Open Source Policy names
   the OSS Program Manager and Security Assurance Lead, and SECURITY.md names who handles
