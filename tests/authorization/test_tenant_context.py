@@ -49,6 +49,8 @@ def test_admin_membership_maps_permissions(db_session):
     assert GovernanceRole.ORGANIZATION_ADMIN.value in tenant.roles
     assert tenant.has_permission("registry:write")
     assert membership.id in tenant.membership_ids
+    assert tenant.tenant_id is not None
+    assert tenant.tenant_slug == "default"
 
 
 def test_acting_membership_must_belong_to_the_caller(db_session):
