@@ -139,6 +139,11 @@ class ModelResource(Base):
     deployment_reference = Column(String)
     hosting_type = Column(String)
     status = Column(String, nullable=False, default="ACTIVE")
+    # RAI-WP18 cross-provider model management
+    region = Column(String(64), nullable=True)
+    data_residency = Column(String(64), nullable=True)
+    health_status = Column(String(32), nullable=False, default="UNKNOWN")
+    last_health_at = Column(DateTime(timezone=True), nullable=True)
     metadata_ = Column("metadata", JSON)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 

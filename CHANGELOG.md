@@ -16,6 +16,9 @@ and a vulnerability report as release assets. See the
 
 ### Added
 
+- RAI-WP18 cross-provider model management: catalog API, residency columns, allowlist
+  evaluation, and provider health probes (`provider_gateway/model_management/`,
+  Alembic `s7t8u9v0w1x2`, `docs/developer/CROSS_PROVIDER_MODEL_MANAGEMENT.md`).
 - RAI-WP17 unified AI gateway documentation and acceptance suite for the OpenAI-compatible
   governed provider path (receipts + cost attribution): `docs/developer/UNIFIED_AI_GATEWAY.md`,
   `tests/provider_gateway/test_unified_ai_gateway_wp17.py`.

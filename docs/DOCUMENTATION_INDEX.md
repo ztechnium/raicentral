@@ -29,9 +29,10 @@ Start with the [README](../README.md). [Current status](releases/SYSTEM_STATUS.m
 6. [API key storage](API_KEY_STORAGE.md)
 7. [LLM providers](MULTI_PROVIDER_SETUP.md)
 8. [Unified AI gateway (OpenAI-compatible)](developer/UNIFIED_AI_GATEWAY.md)
-9. [Onboarding Step 01 — Community foundations](onboarding/step-01-community-foundations.md)
-10. [Onboarding Step 02 — Durable sessions, sources and jobs](onboarding/step-02-sessions-sources-jobs.md)
-11. [Onboarding Step 03 — Extraction and AI configuration](onboarding/step-03-extraction-ai-configuration.md)
+9. [Cross-provider model management](developer/CROSS_PROVIDER_MODEL_MANAGEMENT.md)
+10. [Onboarding Step 01 — Community foundations](onboarding/step-01-community-foundations.md)
+11. [Onboarding Step 02 — Durable sessions, sources and jobs](onboarding/step-02-sessions-sources-jobs.md)
+12. [Onboarding Step 03 — Extraction and AI configuration](onboarding/step-03-extraction-ai-configuration.md)
 
 ## For operators
 
