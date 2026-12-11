@@ -93,6 +93,6 @@ assert result.receipt_id is not None
 ## Related work
 
 - Tool/model action enforcement remains in `runtime_enforcement` (WP01/WP03).
-- Client hook prompt/output observation is still observe-only until wired (WP16).
+- Agent Control Specification (ACS) versioned adapter for MESSAGE/HANDOFF/TOOL_HOOK is RAI-WP16 (`docs/governance/AGENT_CONTROL_SPEC.md`). Native client hook prompt/output observation remains observe-only until framework adapters consume ACS.
 - Programmable guardrail providers are WP23; provider streaming settlement is WP22.
 - Alembic revision `m9n0o1p2q3r4` revises `i5j6k7l8m9n0` (merge with WP08/WP11/WP39 heads after first lands).
