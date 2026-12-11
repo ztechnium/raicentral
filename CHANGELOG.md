@@ -14,6 +14,8 @@ and a vulnerability report as release assets. See the
 
 ### Added
 
+- Production operations: HA Helm overlay (`values-ha.yaml`), outage-drill script/docs, and
+  `/ready` returns HTTP 503 when dependencies are unavailable (RAI-WP06).
 - OpenSSF Best Practices (passing) and CodeQL badges in the README.
 - `MAINTAINERS.md`: the project's maintainers and their roles. The Open Source Policy names
   the OSS Program Manager and Security Assurance Lead, and SECURITY.md names who handles

@@ -188,7 +188,9 @@ curl -fsS http://127.0.0.1:8001/version
 docker compose ps
 ```
 
-`/health` means the process is up. `/ready` reports dependencies in its body; check that `status` is `ready`, because the response code is 200 either way.
+`/health` means the process is up. `/ready` reports dependencies in its body and returns
+HTTP **503** when `status` is `not_ready` (so Kubernetes readiness probes work). When
+healthy, both the body `status` and the HTTP code indicate success (`200` / `ready`).
 
 Compose marks the API unhealthy when `/health` does not return a 2xx status, and starts the worker and console only after it is healthy. The worker has its own check (`rai-worker onboarding --healthcheck`). Every service uses `restart: unless-stopped`.
 
