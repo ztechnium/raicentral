@@ -16,6 +16,10 @@ and a vulnerability report as release assets. See the
 
 ### Added
 
+- RAI-WP23 programmable guardrails: INPUT/OUTPUT/TOOL/RAG validators (PII,
+  injection, jailbreak, secrets, JSON schema, grounding), local + custom
+  providers, WP09 message-policy adapter, `POST /v1/guardrails/evaluate`
+  (`guardrails/`, `docs/developer/PROGRAMMABLE_GUARDRAILS.md`).
 - RAI-WP22 streaming and multimodal: safe stream lifecycle, cooperative cancel,
   modality allowlist validation, deferred stream usage settlement
   (`provider_gateway/multimodal/`, `docs/developer/STREAMING_AND_MULTIMODAL.md`).

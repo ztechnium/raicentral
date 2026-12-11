@@ -46,5 +46,5 @@ The conformance suite asserts version negotiation, MESSAGE/HANDOFF/TOOL_HOOK aut
 ## Non-goals
 
 - Native framework SDKs (WP26)
-- Programmable guardrail providers (WP23)
+- Programmable guardrail providers (WP23) — see `docs/developer/PROGRAMMABLE_GUARDRAILS.md`
 - Premium licensing gates on the control path
