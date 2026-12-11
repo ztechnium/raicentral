@@ -62,6 +62,16 @@ from rai_gateway.runtime_enforcement.gateway_action import (
 logger = logging.getLogger(__name__)
 
 SessionScope = Callable[[], AbstractContextManager[Session]]
+ROUTE_HEADER = "x-rai-route"
+
+
+def _route_header(request: ProxyRequest) -> str | None:
+    headers = {k.lower(): v for k, v in request.headers.items()}
+    raw = headers.get(ROUTE_HEADER)
+    if not raw:
+        return None
+    name = str(raw).strip()
+    return name or None
 
 
 @contextmanager
@@ -153,9 +163,99 @@ class ProviderProxy:
 
     async def handle(self, request: ProxyRequest, *, db: Session) -> ProxyResponse:
         try:
+            route_name = _route_header(request)
+            if route_name:
+                return await self._handle_routed(route_name, request, db)
             return await self._handle(request, db)
         except errors.ProviderGatewayError as exc:
             return error_response(exc)
+
+    async def _handle_routed(
+        self, route_name: str, request: ProxyRequest, db: Session
+    ) -> ProxyResponse:
+        """Policy-checked load-balanced routing with circuit-aware fallback."""
+        from rai_gateway.provider_gateway.routing.apply import apply_candidate
+        from rai_gateway.provider_gateway.routing.circuit_breaker import (
+            circuit_breakers,
+        )
+        from rai_gateway.provider_gateway.routing.service import (
+            RoutingError,
+            RoutingService,
+        )
+
+        routing = RoutingService(db)
+        try:
+            profile = routing.get_profile(route_name)
+        except RoutingError as exc:
+            raise errors.ProviderGatewayError(
+                404 if exc.code == "ROUTE_NOT_FOUND" else 400,
+                exc.code,
+                exc.message,
+            ) from exc
+
+        tried: set[str] = set()
+        last_error: errors.ProviderGatewayError | None = None
+        last_response: ProxyResponse | None = None
+
+        while True:
+            try:
+                selection = routing.select(route_name, exclude_keys=tried)
+            except RoutingError as exc:
+                raise errors.ProviderGatewayError(400, exc.code, exc.message) from exc
+
+            if selection.selected is None:
+                if last_response is not None:
+                    return last_response
+                if last_error is not None:
+                    raise last_error
+                raise errors.ProviderGatewayError(
+                    503,
+                    "NO_ELIGIBLE_CANDIDATES",
+                    f"No policy-allowed candidates for route '{route_name}'",
+                    rai={"route": route_name, "decisions": selection.to_dict()},
+                )
+
+            candidate = selection.selected
+            tried.add(candidate.key())
+            if not circuit_breakers.allow_request(
+                candidate.key(),
+                failure_threshold=profile.circuit_failure_threshold,
+                recovery_seconds=float(profile.circuit_recovery_seconds),
+            ):
+                continue
+
+            routed_request = apply_candidate(request, candidate)
+            try:
+                response = await self._handle(routed_request, db)
+            except errors.ProviderGatewayError as exc:
+                # Auth / approval must not be silently bypassed via fallback.
+                if exc.status_code in {401} or exc.code in {"APPROVAL_REQUIRED"}:
+                    raise
+                if exc.status_code == 409:
+                    raise
+                # Policy DENY: skip candidate without opening the circuit.
+                if exc.code == "POLICY_DENIED":
+                    last_error = exc
+                    continue
+                # Upstream / credential transport failures open the circuit.
+                routing.record_failure(
+                    candidate,
+                    failure_threshold=profile.circuit_failure_threshold,
+                )
+                last_error = exc
+                continue
+
+            if response.status_code >= 500 and not response.gateway_generated:
+                routing.record_failure(
+                    candidate,
+                    failure_threshold=profile.circuit_failure_threshold,
+                )
+                last_response = response
+                continue
+
+            if response.status_code < 500:
+                routing.record_success(candidate)
+            return response
 
     async def _handle(self, request: ProxyRequest, db: Session) -> ProxyResponse:
         secret = extract_runtime_secret(request.headers)

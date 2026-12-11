@@ -16,6 +16,10 @@ and a vulnerability report as release assets. See the
 
 ### Added
 
+- RAI-WP19 routing and fallback: route profiles, PRIORITY/ROUND_ROBIN/WEIGHTED
+  selection, circuit breakers, policy-checked fallback via `x-rai-route`
+  (`provider_gateway/routing/`, Alembic `t8u9v0w1x2y3`,
+  `docs/developer/ROUTING_AND_FALLBACK.md`).
 - RAI-WP18 cross-provider model management: catalog API, residency columns, allowlist
   evaluation, and provider health probes (`provider_gateway/model_management/`,
   Alembic `s7t8u9v0w1x2`, `docs/developer/CROSS_PROVIDER_MODEL_MANAGEMENT.md`).
