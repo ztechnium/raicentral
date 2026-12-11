@@ -21,6 +21,9 @@ and a vulnerability report as release assets. See the
   expanded RPO/RTO runbook coverage for evidence and keys, `make dr-drill`, and automated
   dump→restore tests (`tests/operations/test_disaster_recovery_wp05.py`) for RAI-WP05.
 - Open-core extension foundation (RAI-WP08): versioned extension manifests, backend entitlements table, admin discovery API, and `require_extension` dependency that never gates core governance.
+- Authorization performance harness and runbook (P50/P95/P99 + throughput) under
+  `scripts/perf/authorization_bench.py`, `docs/operations/AUTHORIZATION_PERFORMANCE.md`,
+  and `tests/runtime_enforcement/test_authorization_performance_wp02.py` (RAI-WP02).
 - OpenSSF Best Practices (passing) and CodeQL badges in the README.
 - `MAINTAINERS.md`: the project's maintainers and their roles. The Open Source Policy names
   the OSS Program Manager and Security Assurance Lead, and SECURITY.md names who handles

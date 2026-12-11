@@ -80,6 +80,11 @@ dr-drill:
 		echo "Backup complete. Restore with: ./scripts/disaster_recovery/restore.sh $$outdir"; \
 		echo "Verify with: python scripts/disaster_recovery/verify_restore.py --inventory $$outdir/secrets-inventory.json --require-env --database-url \"$$DATABASE_URL\""; \
 		echo "Automated tests: uv run pytest tests/operations/test_disaster_recovery_wp05.py -q"
+# Authorization performance harness (RAI-WP02). Demo CLI + pytest microbench.
+perf-auth:
+	@uv run python scripts/perf/authorization_bench.py --iterations 50 --concurrency 1
+	@echo "DB-backed microbench:"
+	@uv run pytest tests/runtime_enforcement/test_authorization_performance_wp02.py -q --tb=line
 
 # Prefer seeding inside the running compose stack (uses container DATABASE_URL).
 # Fallback: host run against localhost:5434 after postgres port is published.
