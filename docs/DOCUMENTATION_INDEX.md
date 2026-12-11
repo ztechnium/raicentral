@@ -40,3 +40,5 @@ Start with the [README](../README.md). [Current status](releases/SYSTEM_STATUS.m
 - [Fail-closed behavior](public/operations/fail-closed.md)
 - [Kubernetes reference chart](../deploy/helm/rai-control-plane/Chart.yaml)
 - [Network enforcement reference deployments (Step 6)](../deploy/network-enforcement/README.md)
+
+- [Open-core extensions](extensions/OPEN_CORE_EXTENSIONS.md)
