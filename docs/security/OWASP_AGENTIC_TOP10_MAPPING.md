@@ -29,7 +29,19 @@ This document and `rai_gateway.owasp_agentic.build_owasp_agentic_mapping()` prod
 4. **PARTIAL** — some related controls present; required modules still missing.
 5. **MISSING** — no required evidence modules importable.
 
-Primary evidence deps called out by the backlog: **RAI-WP11** (tamper-evident audit), **RAI-WP13** (safe red-team), **RAI-WP15** (MCP security). Mapping starts early on the WP13 stack; categories that need WP11/WP15 remain PARTIAL/MISSING until those modules land on the same tree.
+Primary evidence deps called out by the backlog: **RAI-WP11** (tamper-evident audit), **RAI-WP13** (safe red-team), **RAI-WP15** (MCP security). Mapping can start early on a WP13-only tree; categories that need WP11/WP15 stay PARTIAL/MISSING until those modules land on the same tree.
+
+### Integrated main (post P0 merge)
+
+Verified on `main` after WP11/WP13/WP15 landed together (`build_owasp_agentic_mapping`, certification claim still **false**):
+
+| Status | Count |
+|---|---|
+| FULL | 10 (ASI01–ASI10) |
+| PARTIAL | 0 |
+| MISSING | 0 |
+
+This is an engineering evidence matrix only — not an OWASP certification.
 
 ## Generate the matrix
 
@@ -45,5 +57,5 @@ print(report.to_dict())
 ## Related
 
 - `docs/security/POLICY_REDTEAM.md` (WP13)
-- `docs/security/MCP_SECURITY.md` (WP15, when present)
-- Tamper-evident audit package `rai_gateway.audit_integrity` (WP11, when present)
+- `docs/security/MCP_SECURITY.md` (WP15)
+- Tamper-evident audit package `rai_gateway.audit_integrity` (WP11)
