@@ -46,9 +46,9 @@ from rai_gateway.finops.api import router as finops_router
 from rai_gateway.governance.api import router as governance_router
 from rai_gateway.guardrails.api import router as guardrails_router
 from rai_gateway.identity.api import router as identity_router
-
 from rai_gateway.lineage.api import router as lineage_router
 from rai_gateway.mcp.integration import integrate_management_mcp
+from rai_gateway.mcp_gateway.api import router as mcp_gateway_router
 from rai_gateway.models.database import Case, ExecutionAudit
 from rai_gateway.network_enforcement.api import router as network_enforcement_router
 from rai_gateway.onboarding.api import register as register_onboarding_intake
@@ -94,6 +94,7 @@ app.include_router(risk_intelligence_router)
 app.include_router(evaluations_router)
 app.include_router(governance_router)
 app.include_router(guardrails_router)
+app.include_router(mcp_gateway_router)
 app.include_router(portfolio_router)
 app.include_router(reporting_router)
 app.include_router(sdk_router)
