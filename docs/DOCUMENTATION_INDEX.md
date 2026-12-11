@@ -40,6 +40,7 @@ Start with the [README](../README.md). [Current status](releases/SYSTEM_STATUS.m
 - [Message interception](governance/MESSAGE_INTERCEPTION.md)
 - [Delegation interception](governance/DELEGATION_INTERCEPTION.md)
 - [Safe red-team policy testing](security/POLICY_REDTEAM.md)
+- [OWASP Agentic Top 10 mapping](security/OWASP_AGENTIC_TOP10_MAPPING.md)
 - [Fail-closed behavior](public/operations/fail-closed.md)
 - [Kubernetes reference chart](../deploy/helm/rai-control-plane/Chart.yaml)
 - [Network enforcement reference deployments (Step 6)](../deploy/network-enforcement/README.md)
