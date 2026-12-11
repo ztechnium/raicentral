@@ -36,6 +36,9 @@ and a vulnerability report as release assets. See the
   Edition remains `TENANCY_MODE=single` by default; multi mode denies spoofed `X-Tenant-ID`.
 - RAI-WP11: tamper-evident audit trail — hash-chained `audit_trail_entries`, HMAC-signed
   checkpoints, independent verifier, and deletion/gap detection against trusted anchors.
+- Message interception (RAI-WP09): mandatory INPUT/OUTPUT policy decisions with
+  destination/content binding, approval, receipts, and streaming safety
+  (`docs/governance/MESSAGE_INTERCEPTION.md`).
 - OpenSSF Best Practices (passing) and CodeQL badges in the README.
 - `MAINTAINERS.md`: the project's maintainers and their roles. The Open Source Policy names
   the OSS Program Manager and Security Assurance Lead, and SECURITY.md names who handles
