@@ -26,6 +26,7 @@ import rai_gateway.models.evidence  # noqa: F401
 import rai_gateway.models.extensions  # noqa: F401 — RAI-WP08 entitlements
 import rai_gateway.models.finops  # noqa: F401 — FinOps pricing/reservation
 import rai_gateway.models.gateway_routing  # noqa: F401 — RAI-WP19 route profiles
+import rai_gateway.models.gateway_virtual_keys  # noqa: F401 — RAI-WP20 virtual keys
 import rai_gateway.models.governance  # noqa: F401 — organizations FK for AI systems
 import rai_gateway.models.identity  # noqa: F401
 import rai_gateway.models.lineage  # noqa: F401

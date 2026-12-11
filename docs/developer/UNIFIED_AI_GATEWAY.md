@@ -66,6 +66,8 @@ On allowed executions, `execution_report.finops` carries:
 
 Deeper FinOps product surfaces (budgets UI, reconciliation) continue under later work packages (e.g. RAI-WP25). WP17 requires that cost attribution metadata is attached on the governed gateway path.
 
+Scoped **virtual keys** with RPM/TPM limits and revocation are documented in [VIRTUAL_KEYS_AND_RATE_LIMITS.md](./VIRTUAL_KEYS_AND_RATE_LIMITS.md) (RAI-WP20).
+
 ## Open-core repository boundaries
 
 | Repository | Role |

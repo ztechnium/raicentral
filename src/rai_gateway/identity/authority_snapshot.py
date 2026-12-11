@@ -206,6 +206,17 @@ def proof_from_api_key_credential(
     )
 
 
+def proof_from_virtual_key(
+    virtual_key_id: UUID | None,
+) -> RuntimeAuthenticationProof:
+    """RAI-WP20: virtual key authenticates without a RuntimeCredential row."""
+    return RuntimeAuthenticationProof(
+        method=AuthenticationMethod.VIRTUAL_KEY.value,
+        credential_id=virtual_key_id,
+        verified=True,
+    )
+
+
 def proof_from_oidc(
     *,
     binding_id: UUID | None = None,

@@ -37,6 +37,7 @@ class AuthenticationMethod(StrEnum):
     API_KEY = "API_KEY"
     OIDC = "OIDC"
     MTLS = "MTLS"
+    VIRTUAL_KEY = "VIRTUAL_KEY"
 
 
 @dataclass(frozen=True)
