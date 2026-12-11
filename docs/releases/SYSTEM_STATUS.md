@@ -32,6 +32,7 @@ No certification has been granted. Words such as certified, compliant, or produc
 | Cross-provider models | Provider/model catalog, credential allowlists, residency fields, health probes (RAI-WP18) |
 | Gateway routing | Route profiles, load balancing, circuit breakers, policy-checked fallback (RAI-WP19) |
 | Virtual keys | Scoped gateway keys, RPM/TPM limits, revocation, concurrent usage reservations (RAI-WP20) |
+| Gateway response cache | Exact + semantic caching with tenant-safe keys, TTL, and policy revalidation (RAI-WP21) |
 | Agent Control Spec | ACS v1.0.0 versioned adapter for MESSAGE / HANDOFF / TOOL_HOOK with authoritative decision preservation and conformance suite (RAI-WP16) |
 | OWASP Agentic Top 10 mapping | Evidence-backed ASI01–ASI10 FULL/PARTIAL/MISSING matrix; no certification claim (RAI-WP14) |
 | Evidence | Trajectories and the runtime audit explorer. A client `conversation_id` can still be stored on a trajectory. There is no Conversations page |

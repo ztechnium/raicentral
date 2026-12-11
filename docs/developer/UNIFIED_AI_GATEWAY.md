@@ -68,6 +68,8 @@ Deeper FinOps product surfaces (budgets UI, reconciliation) continue under later
 
 Scoped **virtual keys** with RPM/TPM limits and revocation are documented in [VIRTUAL_KEYS_AND_RATE_LIMITS.md](./VIRTUAL_KEYS_AND_RATE_LIMITS.md) (RAI-WP20).
 
+**Exact and semantic response caching** (tenant-safe keys, TTL, policy revalidation) is documented in [GATEWAY_RESPONSE_CACHING.md](./GATEWAY_RESPONSE_CACHING.md) (RAI-WP21).
+
 ## Open-core repository boundaries
 
 | Repository | Role |

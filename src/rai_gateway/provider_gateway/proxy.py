@@ -352,6 +352,24 @@ class ProviderProxy:
             )
             gateway_limits.raise_if_denied(slot)
 
+        # RAI-WP21: exact/semantic response cache after ALLOW + policy fingerprint.
+        if not streaming:
+            cached = await self._try_response_cache(
+                adapter, request, action, decision, db, policy_ms=policy_ms
+            )
+            if cached is not None:
+                if vk_reservation is not None and vk_service is not None:
+                    actual_tokens = None
+                    if cached.body:
+                        usage = _usage_from_body(adapter, cached.body)
+                        if usage is not None and usage.total_tokens is not None:
+                            actual_tokens = float(usage.total_tokens)
+                    vk_service.settle_limits(
+                        vk_reservation, actual_tokens=actual_tokens
+                    )
+                    vk_reservation = None
+                return cached
+
         runtime_identity_id = None
         if decision.enforcement_result:
             runtime_identity_id = decision.enforcement_result.runtime_identity_id
@@ -394,6 +412,15 @@ class ProviderProxy:
             )
             if streaming and response.stream is not None:
                 defer_stream_release = True
+            if (
+                not streaming
+                and response.body is not None
+                and response.status_code < 400
+                and not response.gateway_generated
+            ):
+                self._store_response_cache(
+                    adapter, request, action, decision, db, response
+                )
             if vk_reservation is not None and vk_service is not None:
                 actual_tokens = None
                 if response.body and not response.gateway_generated:
@@ -482,6 +509,132 @@ class ProviderProxy:
             request.headers.get("x-request-id") or generate_trace_id()
         )
         return action
+
+    async def _try_response_cache(
+        self,
+        adapter: ProviderProtocolAdapter,
+        request: ProxyRequest,
+        action: GatewayAction,
+        decision: GatewayDecision,
+        db: Session,
+        *,
+        policy_ms: int = 0,
+    ) -> ProxyResponse | None:
+        from rai_gateway.provider_gateway.caching.service import (
+            GatewayCacheService,
+            extract_cache_prompt_text,
+        )
+        from rai_gateway.provider_gateway.production.finops import (
+            attach_finops_metadata,
+            estimate_for_gateway_execution,
+        )
+        from rai_gateway.provider_gateway.production.metrics import gateway_metrics
+
+        try:
+            adapter_prompt = adapter.extract_prompt_text(request)
+        except Exception:
+            adapter_prompt = None
+        prompt = extract_cache_prompt_text(request, adapter_prompt)
+        cache = GatewayCacheService(db)
+        hit = cache.lookup(
+            request=request,
+            action=action,
+            decision=decision,
+            prompt_text=prompt,
+            streaming=False,
+        )
+        if hit is None:
+            return None
+
+        usage = _usage_from_body(adapter, hit.body)
+        pre_estimate = estimate_for_gateway_execution(
+            db,
+            provider=adapter.provider_name,
+            model=action.model,
+            request_bytes=len(request.body),
+            streaming=False,
+        )
+        meta = build_execution_metadata(
+            provider=adapter.provider_name,
+            operation=action.operation,
+            model=action.model,
+            body_sha256=request.body_sha256(),
+            request_bytes=len(request.body),
+            streamed=False,
+            upstream_status=hit.status_code,
+            response_bytes=len(hit.body),
+            outcome="completed",
+            usage=usage,
+        )
+        meta["cache_hit"] = True
+        meta["cache_mode"] = hit.mode.value
+        meta = attach_finops_metadata(
+            meta,
+            model=action.model,
+            request_bytes=len(request.body),
+            streaming=False,
+            usage=usage,
+            succeeded=True,
+            pre_estimate=pre_estimate,
+            decision=decision,
+        )
+        await self._finalize(
+            decision,
+            succeeded=True,
+            duration_ms=0,
+            meta=meta,
+            content=self._observed_content(adapter, request, action, hit.body),
+        )
+        gateway_metrics.record_request(
+            policy_decision_ms=policy_ms,
+            gateway_overhead_ms=max(0, policy_ms),
+            provider_latency_ms=0,
+            error=False,
+            streamed=False,
+        )
+        headers = adapter.sanitize_response_metadata(hit.response_headers())
+        return ProxyResponse(
+            status_code=hit.status_code,
+            headers=headers,
+            body=hit.body,
+            gateway_generated=True,
+            receipt_id=_rid(decision),
+        )
+
+    def _store_response_cache(
+        self,
+        adapter: ProviderProtocolAdapter,
+        request: ProxyRequest,
+        action: GatewayAction,
+        decision: GatewayDecision,
+        db: Session,
+        response: ProxyResponse,
+    ) -> None:
+        from rai_gateway.provider_gateway.caching.service import (
+            GatewayCacheService,
+            extract_cache_prompt_text,
+        )
+
+        try:
+            adapter_prompt = adapter.extract_prompt_text(request)
+        except Exception:
+            adapter_prompt = None
+        prompt = extract_cache_prompt_text(request, adapter_prompt)
+        usage = _usage_from_body(adapter, response.body or b"")
+        try:
+            GatewayCacheService(db).store(
+                request=request,
+                action=action,
+                decision=decision,
+                prompt_text=prompt,
+                status_code=response.status_code,
+                headers=dict(response.headers or {}),
+                body=response.body or b"",
+                usage=usage.to_dict() if usage is not None else None,
+                streaming=False,
+            )
+        except Exception:
+            logger.exception("Failed to store gateway response cache entry")
 
     async def _forward(
         self,

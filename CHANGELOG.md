@@ -16,6 +16,10 @@ and a vulnerability report as release assets. See the
 
 ### Added
 
+- RAI-WP21 exact and semantic gateway response caching: tenant-safe keys, TTL,
+  policy-fingerprint revalidation, no cross-tenant leakage
+  (`provider_gateway/caching/`, Alembic `v0w1x2y3z4a5`,
+  `docs/developer/GATEWAY_RESPONSE_CACHING.md`).
 - RAI-WP19 routing and fallback: route profiles, PRIORITY/ROUND_ROBIN/WEIGHTED
   selection, circuit breakers, policy-checked fallback via `x-rai-route`
   (`provider_gateway/routing/`, Alembic `t8u9v0w1x2y3`,

@@ -213,6 +213,12 @@ class Settings(BaseSettings):
     provider_gateway_rate_limit_per_runtime_per_minute: int = 120
     provider_gateway_policy_cache_ttl_seconds: int = 60
     provider_gateway_policy_cache_fast_invalidate_ttl_seconds: int = 5
+    # RAI-WP21: exact/semantic response cache on the unified gateway path.
+    provider_gateway_response_cache_enabled: bool = True
+    provider_gateway_response_cache_ttl_seconds: int = 300
+    provider_gateway_semantic_cache_enabled: bool = True
+    provider_gateway_semantic_cache_threshold: float = 0.92
+    provider_gateway_semantic_cache_max_entries_per_tenant: int = 1000
     provider_gateway_outbound_allowlist: str = ""
     # Private link / PSC host suffixes allowed when not in the public catalog.
     provider_gateway_private_endpoint_suffixes: str = (
