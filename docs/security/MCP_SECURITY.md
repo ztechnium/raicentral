@@ -3,7 +3,7 @@
 **Status:** Canonical Core architecture  
 **Edition:** Core (not premium)
 
-Defensive controls for MCP tool advertisements, invocations, and results. This package does **not** run autonomous offensive tests or live exploit development. Gateway productization remains **RAI-WP24**.
+Defensive controls for MCP tool advertisements, invocations, and results. This package does **not** run autonomous offensive tests or live exploit development. The governed MCP gateway product surface is **RAI-WP24** (`docs/developer/MCP_GATEWAY.md`).
 
 ## Controls
 

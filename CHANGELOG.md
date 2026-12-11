@@ -16,6 +16,10 @@ and a vulnerability report as release assets. See the
 
 ### Added
 
+- RAI-WP24 MCP gateway enhancement: governed discovery and tool calls with
+  runtime identity, WP15 security checks, `MCP_PROXY` receipts, and integration
+  example (`mcp_gateway/`, `docs/developer/MCP_GATEWAY.md`,
+  `examples/mcp_gateway_client/`).
 - RAI-WP23 programmable guardrails: INPUT/OUTPUT/TOOL/RAG validators (PII,
   injection, jailbreak, secrets, JSON schema, grounding), local + custom
   providers, WP09 message-policy adapter, `POST /v1/guardrails/evaluate`
