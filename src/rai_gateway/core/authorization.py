@@ -106,6 +106,10 @@ def _store_tenant(request: Request | None, tenant: TenantContext) -> TenantConte
     _tenant_context_ctx.set(tenant)
     if request is not None:
         request.state.rai_tenant_context = tenant
+    if tenant.tenant_id is not None:
+        from rai_gateway.tenancy.context import bind_tenant
+
+        bind_tenant(tenant_id=tenant.tenant_id, tenant_slug=tenant.tenant_slug)
     return tenant
 
 
@@ -140,14 +144,23 @@ def load_platform_roles(db: Session, user_id: str) -> tuple[str, ...]:
     return tuple(sorted({row.role_id for row in rows}))
 
 
-def resolve_tenant_context(db: Session, principal: Principal) -> TenantContext:
+def resolve_tenant_context(
+    db: Session,
+    principal: Principal,
+    *,
+    requested_tenant_id: str | None = None,
+) -> TenantContext:
     """Resolve access from the caller's active memberships.
 
     Platform roles do not invent product permissions. The bootstrap admin
-    receives memberships at startup.
+    receives memberships at startup. Tenant isolation (RAI-WP39) binds the
+    resulting context to a concrete tenant; ``requested_tenant_id`` is only
+    honored when the caller already has a membership in that tenant.
 
     Raises RaiException when the user has no active membership.
     """
+    from rai_gateway.tenancy.service import resolve_tenant_for_memberships
+
     now = datetime.now(timezone.utc)
     memberships = (
         db.query(OrganizationMembership)
@@ -169,8 +182,13 @@ def resolve_tenant_context(db: Session, principal: Principal) -> TenantContext:
             message="No active membership",
         )
 
-    tenant_roles = tuple(sorted({m.role for m in active}))
-    membership_ids = tuple(m.id for m in active)
+    tenant = resolve_tenant_for_memberships(
+        db, active, requested_tenant_id=requested_tenant_id
+    )
+
+    scoped = [m for m in active if m.tenant_id is None or m.tenant_id == tenant.id]
+    tenant_roles = tuple(sorted({m.role for m in scoped}))
+    membership_ids = tuple(m.id for m in scoped)
     rbac_roles = map_tenant_roles_to_rbac(tenant_roles)
     permissions = load_permissions_for_roles(db, rbac_roles)
 
@@ -179,6 +197,8 @@ def resolve_tenant_context(db: Session, principal: Principal) -> TenantContext:
         membership_ids=membership_ids,
         roles=tenant_roles,
         permissions=permissions,
+        tenant_id=tenant.id,
+        tenant_slug=tenant.slug,
     )
 
 
@@ -306,9 +326,10 @@ def require_tenant(
     request: Request,
     principal: Principal = Depends(require_user),
     db: Session = Depends(get_db),
+    x_tenant_id: Optional[str] = Header(default=None, alias="X-Tenant-ID"),
 ) -> TenantContext:
     """Resolve the caller's memberships into a TenantContext."""
-    tenant = resolve_tenant_context(db, principal)
+    tenant = resolve_tenant_context(db, principal, requested_tenant_id=x_tenant_id)
     return _store_tenant(request, tenant)
 
 
@@ -316,12 +337,13 @@ def require_organization_member(
     request: Request,
     principal: Principal = Depends(require_user),
     db: Session = Depends(get_db),
+    x_tenant_id: Optional[str] = Header(default=None, alias="X-Tenant-ID"),
 ) -> TenantContext:
     """Resolve product access from a real membership.
 
     Platform roles do not grant product access by themselves.
     """
-    tenant = resolve_tenant_context(db, principal)
+    tenant = resolve_tenant_context(db, principal, requested_tenant_id=x_tenant_id)
     return _store_tenant(request, tenant)
 
 

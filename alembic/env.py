@@ -15,11 +15,14 @@ from alembic import context
 from sqlalchemy import engine_from_config, pool
 
 import rai_gateway.models.approval  # noqa: F401
+import rai_gateway.models.audit_integrity  # noqa: F401 — RAI-WP11
 import rai_gateway.models.auth  # noqa: F401 — SaaS auth sessions
 import rai_gateway.models.client_hooks  # noqa: F401
 import rai_gateway.models.data_access  # noqa: F401 — Phase 2 data access
 import rai_gateway.models.evaluations  # noqa: F401 — WP7
+import rai_gateway.models.events  # noqa: F401 — event outbox tenant_id
 import rai_gateway.models.evidence  # noqa: F401
+import rai_gateway.models.extensions  # noqa: F401 — RAI-WP08 entitlements
 import rai_gateway.models.finops  # noqa: F401 — FinOps pricing/reservation
 import rai_gateway.models.governance  # noqa: F401 — organizations FK for AI systems
 import rai_gateway.models.identity  # noqa: F401
@@ -35,6 +38,7 @@ import rai_gateway.models.productization  # noqa: F401
 import rai_gateway.models.registry  # noqa: F401 — WP1 registry tables
 import rai_gateway.models.risk_intelligence  # noqa: F401 — WP6
 import rai_gateway.models.runtime_enforcement  # noqa: F401
+import rai_gateway.models.tenancy  # noqa: F401 — RAI-WP39 tenants
 from rai_gateway.core.config import settings
 from rai_gateway.models.database import Base
 

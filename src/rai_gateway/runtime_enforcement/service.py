@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from rai_gateway.approval.authority_validator import ActionAuthorityValidator
@@ -1009,13 +1010,15 @@ class RuntimeEnforcementService:
         )
 
         if request.idempotency_key:
-            self._repo.create_idempotency_record(
+            raced = self._register_idempotency_or_replay(
                 runtime_identity_id=authority.runtime_identity.id,
                 idempotency_key=request.idempotency_key,
                 action_digest=action_digest,
-                receipt_id=receipt.id,
+                receipt=receipt,
                 execution_status=ExecutionStatus.STARTED.value,
             )
+            if raced is not None:
+                return raced
         self._attach_finops_reservation(request, receipt.id)
         self._db.commit()
 
@@ -1234,6 +1237,41 @@ class RuntimeEnforcementService:
             "resume_of_receipt_id": prior.id,
             "decision_chain_id": prior.decision_chain_id or prior.id,
         }
+
+    def _register_idempotency_or_replay(
+        self,
+        *,
+        runtime_identity_id: UUID,
+        idempotency_key: str,
+        action_digest: str,
+        receipt: Any,
+        execution_status: str,
+    ) -> EnforcementResult | None:
+        """Insert idempotency row; on unique race discard this receipt and replay.
+
+        Returns an ``EnforcementResult`` when a concurrent winner already claimed
+        the key (caller must return it and must not execute downstream). Returns
+        ``None`` when this transaction successfully registered the key.
+        """
+        try:
+            with self._db.begin_nested():
+                self._repo.create_idempotency_record(
+                    runtime_identity_id=runtime_identity_id,
+                    idempotency_key=idempotency_key,
+                    action_digest=action_digest,
+                    receipt_id=receipt.id,
+                    execution_status=execution_status,
+                )
+        except IntegrityError:
+            self._db.delete(receipt)
+            self._db.flush()
+            replay = self._check_idempotency(
+                runtime_identity_id, idempotency_key, action_digest
+            )
+            if replay is not None:
+                return replay
+            raise
+        return None
 
     def _check_idempotency(
         self,
@@ -1696,6 +1734,16 @@ class RuntimeEnforcementService:
                 "monitoring_instruction": monitoring_instruction,
             },
         )
+        if request.idempotency_key:
+            raced = self._register_idempotency_or_replay(
+                runtime_identity_id=authority.runtime_identity.id,
+                idempotency_key=request.idempotency_key,
+                action_digest=action_digest,
+                receipt=receipt,
+                execution_status=ExecutionStatus.PENDING_CLIENT_REPORT.value,
+            )
+            if raced is not None:
+                return raced
         self._attach_finops_reservation(request, receipt.id)
         self._db.commit()
         self._project_evidence(receipt.id)
@@ -1823,16 +1871,14 @@ class RuntimeEnforcementService:
                 execution_status=receipt.execution_status,
             )
 
+        terminal = {
+            ExecutionStatus.SUCCEEDED.value,
+            ExecutionStatus.FAILED.value,
+            ExecutionStatus.UNKNOWN.value,
+        }
+
         # Idempotent replay of the same terminal status.
-        if (
-            receipt.execution_status
-            in {
-                ExecutionStatus.SUCCEEDED.value,
-                ExecutionStatus.FAILED.value,
-                ExecutionStatus.UNKNOWN.value,
-            }
-            and receipt.execution_status == status
-        ):
+        if receipt.execution_status in terminal and receipt.execution_status == status:
             return EnforcementResult(
                 allowed=True,
                 effect=receipt.enforcement_decision,
@@ -1854,6 +1900,25 @@ class RuntimeEnforcementService:
                 enforcement_mode=receipt.enforcement_mode,
                 deployment_control=receipt.deployment_control,
                 verification_status=receipt.verification_status,
+            )
+
+        # Timeout/retry safety: never overwrite a terminal outcome (or regress to STARTED).
+        if receipt.execution_status in terminal and (
+            status != receipt.execution_status
+            or status == ExecutionStatus.STARTED.value
+        ):
+            return EnforcementResult(
+                allowed=False,
+                effect=EnforcementDecisionType.DENY.value,
+                reason_code=RuntimeEnforcementReasonCode.EXECUTION_REPORT_CONFLICT.value,
+                human_explanation=(
+                    "Execution report conflicts with existing terminal status "
+                    f"{receipt.execution_status}"
+                ),
+                runtime_identity_id=runtime_identity_id,
+                receipt_id=receipt.id,
+                execution_status=receipt.execution_status,
+                enforcement_mode=receipt.enforcement_mode,
             )
 
         now = _utcnow()
@@ -1939,7 +2004,11 @@ class RuntimeEnforcementService:
         older_than_seconds: int = 3600,
         limit: int = 500,
     ) -> int:
-        """PENDING_CLIENT_REPORT past threshold → UNKNOWN (not FAILED)."""
+        """Age stuck in-flight executions to UNKNOWN (not FAILED / not re-executed).
+
+        Covers ``PENDING_CLIENT_REPORT`` (client never reported) and ``STARTED``
+        (gateway/deferred execute never completed) past ``older_than_seconds``.
+        """
         from datetime import timedelta
 
         from rai_gateway.models.runtime_enforcement import RuntimeEnforcementReceipt
@@ -1948,23 +2017,37 @@ class RuntimeEnforcementService:
         rows = (
             self._db.query(RuntimeEnforcementReceipt)
             .filter(
-                RuntimeEnforcementReceipt.execution_status
-                == ExecutionStatus.PENDING_CLIENT_REPORT.value,
+                RuntimeEnforcementReceipt.execution_status.in_(
+                    (
+                        ExecutionStatus.PENDING_CLIENT_REPORT.value,
+                        ExecutionStatus.STARTED.value,
+                    )
+                ),
                 RuntimeEnforcementReceipt.started_at < cutoff,
             )
             .limit(limit)
             .all()
         )
         for receipt in rows:
+            prior = receipt.execution_status
             receipt.execution_status = ExecutionStatus.UNKNOWN.value
             receipt.reported_at = _utcnow()
             receipt.completed_at = _utcnow()
+            if receipt.idempotency_key:
+                record = self._repo.get_idempotency_record(
+                    receipt.runtime_identity_id, receipt.idempotency_key
+                )
+                if record:
+                    record.execution_status = ExecutionStatus.UNKNOWN.value
             log_admin_audit(
                 trace_id=receipt.trace_id or generate_trace_id(),
                 actor_user_id="runtime",
                 actor_role="runtime",
                 action="runtime.execution.report_missing",
-                target={"receipt_id": str(receipt.id)},
+                target={
+                    "receipt_id": str(receipt.id),
+                    "prior_execution_status": prior,
+                },
             )
         if rows:
             self._db.commit()

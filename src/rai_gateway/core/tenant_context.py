@@ -1,7 +1,7 @@
-"""Instance access context derived from memberships.
+"""Tenant access context derived from memberships.
 
-This edition has one organization. Permissions come from the caller's
-memberships, not from a selected tenant.
+Community Edition defaults to a single tenant (`TENANCY_MODE=single`).
+Multi-tenant deployments bind memberships to a concrete `tenant_id`.
 """
 
 from __future__ import annotations
@@ -14,12 +14,14 @@ from rai_gateway.core.principal import Principal
 
 @dataclass(frozen=True)
 class TenantContext:
-    """Server-resolved access context for the single instance."""
+    """Server-resolved access context for the caller's tenant."""
 
     principal: Principal
     membership_ids: tuple[UUID, ...]
     roles: tuple[str, ...]
     permissions: frozenset[str]
+    tenant_id: UUID | None = None
+    tenant_slug: str = "default"
 
     @property
     def user_id(self) -> str:
@@ -42,3 +44,8 @@ class TenantContext:
 
     def has_any_role(self, *roles: str) -> bool:
         return any(role in self.roles for role in roles)
+
+    def require_tenant_id(self) -> UUID:
+        if self.tenant_id is None:
+            raise RuntimeError("TenantContext is missing tenant_id")
+        return self.tenant_id
