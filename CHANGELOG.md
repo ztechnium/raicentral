@@ -17,6 +17,9 @@ and a vulnerability report as release assets. See the
 - RAI-WP01 enforcement correctness tests covering ALLOW, DENY, APPROVAL, action-bound
   parameter binding, downstream side-effect checks, and TOCTOU revalidation
   (`tests/runtime_enforcement/test_enforcement_correctness_wp01.py`).
+- Disaster recovery helpers under `scripts/disaster_recovery/` (backup, restore, verify),
+  expanded RPO/RTO runbook coverage for evidence and keys, `make dr-drill`, and automated
+  dump→restore tests (`tests/operations/test_disaster_recovery_wp05.py`) for RAI-WP05.
 - Open-core extension foundation (RAI-WP08): versioned extension manifests, backend entitlements table, admin discovery API, and `require_extension` dependency that never gates core governance.
 - OpenSSF Best Practices (passing) and CodeQL badges in the README.
 - `MAINTAINERS.md`: the project's maintainers and their roles. The Open Source Policy names
