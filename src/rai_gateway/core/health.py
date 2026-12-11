@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter
+from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -30,8 +31,12 @@ async def liveness() -> dict[str, str]:
 
 
 @router.get("/ready")
-async def readiness() -> dict[str, Any]:
-    """Readiness probe — checks critical dependencies without exposing secrets."""
+async def readiness() -> JSONResponse:
+    """Readiness probe — checks critical dependencies without exposing secrets.
+
+    Returns HTTP 200 when ready and **503** when not ready so Kubernetes
+    readinessProbes and load balancers remove the instance from rotation.
+    """
     checks: dict[str, str] = {}
     all_ready = True
 
@@ -71,12 +76,13 @@ async def readiness() -> dict[str, Any]:
             if shared_policy_cache.stats().backend == "redis":
                 all_ready = False
 
-    return {
+    payload: dict[str, Any] = {
         "status": "ready" if all_ready else "not_ready",
         "service": SERVICE_NAME,
         "checks": checks,
         "gateway_in_flight": gateway_lifecycle.in_flight(),
     }
+    return JSONResponse(content=payload, status_code=200 if all_ready else 503)
 
 
 @router.get("/version")
