@@ -20,7 +20,9 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    op.add_column("model_resources", sa.Column("region", sa.String(length=64), nullable=True))
+    op.add_column(
+        "model_resources", sa.Column("region", sa.String(length=64), nullable=True)
+    )
     op.add_column(
         "model_resources",
         sa.Column("data_residency", sa.String(length=64), nullable=True),

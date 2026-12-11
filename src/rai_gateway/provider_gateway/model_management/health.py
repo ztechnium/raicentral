@@ -7,7 +7,10 @@ from typing import Any
 
 import httpx
 
-from rai_gateway.provider_gateway.model_management.domain import HealthReport, HealthStatus
+from rai_gateway.provider_gateway.model_management.domain import (
+    HealthReport,
+    HealthStatus,
+)
 from rai_gateway.provider_gateway.production.upstream_guard import validate_upstream_url
 
 # Stable probe URLs for known providers. Tests inject a transport; production

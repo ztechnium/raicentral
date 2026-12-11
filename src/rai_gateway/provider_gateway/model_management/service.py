@@ -201,9 +201,7 @@ class ModelManagementService:
         probe_urls: dict[str, str] | None = None,
         persist: bool = True,
     ) -> HealthReport:
-        report = probe_provider(
-            provider, transport=transport, probe_urls=probe_urls
-        )
+        report = probe_provider(provider, transport=transport, probe_urls=probe_urls)
         if persist:
             now = _utcnow()
             rows = (
@@ -232,7 +230,8 @@ class ModelManagementService:
             status=row.status,
             region=getattr(row, "region", None),
             data_residency=getattr(row, "data_residency", None),
-            health_status=getattr(row, "health_status", None) or HealthStatus.UNKNOWN.value,
+            health_status=getattr(row, "health_status", None)
+            or HealthStatus.UNKNOWN.value,
             deployment_reference=row.deployment_reference,
             hosting_type=row.hosting_type,
         )
