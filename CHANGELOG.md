@@ -14,6 +14,8 @@ and a vulnerability report as release assets. See the
 
 ### Added
 
+- RAI-WP11: tamper-evident audit trail — hash-chained `audit_trail_entries`, HMAC-signed
+  checkpoints, independent verifier, and deletion/gap detection against trusted anchors.
 - OpenSSF Best Practices (passing) and CodeQL badges in the README.
 - `MAINTAINERS.md`: the project's maintainers and their roles. The Open Source Policy names
   the OSS Program Manager and Security Assurance Lead, and SECURITY.md names who handles

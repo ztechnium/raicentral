@@ -13,6 +13,11 @@ class Settings(BaseSettings):
     # Environment Configuration
     environment: str = "development"  # development | staging | production
 
+    # Tamper-evident audit trail (RAI-WP11). Dedicated HMAC key required in
+    # production; non-prod may fall back to JWT_SECRET_KEY.
+    audit_integrity_hmac_key: Optional[str] = None
+    audit_integrity_key_id: str = "audit-integrity-v1"
+
     # Database Configuration
     database_url: str = "postgresql://localhost:5432/rai_gateway"
     database_pool_size: int = 20
