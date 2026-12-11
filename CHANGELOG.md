@@ -14,6 +14,9 @@ and a vulnerability report as release assets. See the
 
 ### Added
 
+- RAI-WP12: generic audit / SIEM export — versioned `raicentral.audit.v1` envelopes,
+  HMAC-signed export, durable `siem_export_outbox` with retries, deduplication, and
+  secret redaction (vendor connectors remain RAI-WP42).
 - RAI-WP11: tamper-evident audit trail — hash-chained `audit_trail_entries`, HMAC-signed
   checkpoints, independent verifier, and deletion/gap detection against trusted anchors.
 - OpenSSF Best Practices (passing) and CodeQL badges in the README.
