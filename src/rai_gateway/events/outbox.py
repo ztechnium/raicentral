@@ -51,14 +51,25 @@ def enqueue_outbox_event(
     aggregate_id: UUID,
     payload: dict[str, Any],
     available_at: datetime | None = None,
+    tenant_id: UUID | None = None,
 ) -> EventOutbox:
+    from rai_gateway.tenancy.context import get_bound_tenant_id
+    from rai_gateway.tenancy.keys import tenant_event_metadata
+
     now = _utcnow()
+    resolved_tenant = tenant_id or get_bound_tenant_id()
+    scoped_payload = (
+        tenant_event_metadata(resolved_tenant, payload)
+        if resolved_tenant is not None
+        else dict(payload)
+    )
     row = EventOutbox(
         id=uuid4(),
+        tenant_id=resolved_tenant,
         event_type=event_type,
         aggregate_type=aggregate_type,
         aggregate_id=aggregate_id,
-        payload=payload,
+        payload=scoped_payload,
         occurred_at=now,
         available_at=available_at or now,
         processed_at=None,

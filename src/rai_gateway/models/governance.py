@@ -23,12 +23,23 @@ from rai_gateway.models.database import Base
 
 
 class OrganizationGovernanceProfile(Base):
-    """Singleton instance profile. This edition has one organization, not a tenant."""
+    """Per-tenant company profile.
+
+    Community Edition (`TENANCY_MODE=single`) keeps one default profile
+    (`singleton_key=default`) bound to the default tenant.
+    """
 
     __tablename__ = "organization_governance_profiles"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     singleton_key = Column(String, nullable=False, unique=True, default="default")
+    tenant_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("tenants.id", ondelete="RESTRICT"),
+        nullable=True,
+        unique=True,
+        index=True,
+    )
     name = Column(String, nullable=False, default="Organization")
     description = Column(Text, nullable=True)
     logo = Column(Text, nullable=True)
@@ -71,12 +82,19 @@ class OrganizationMembership(Base):
         UniqueConstraint(
             "user_id",
             "role",
-            name="uq_membership_user_role",
+            "tenant_id",
+            name="uq_membership_user_role_tenant",
         ),
     )
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id = Column(String, nullable=False, index=True)
+    tenant_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("tenants.id", ondelete="RESTRICT"),
+        nullable=True,
+        index=True,
+    )
     role = Column(String, nullable=False, index=True)
     status = Column(String, nullable=False, default="ACTIVE", index=True)
     valid_from = Column(DateTime(timezone=True), server_default=func.now())

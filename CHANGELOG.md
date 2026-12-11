@@ -31,6 +31,9 @@ and a vulnerability report as release assets. See the
   `docs/operations/BYPASS_PREVENTION.md` (RAI-WP04).
 - Security hardening docs: threat model, pen-test regression map, and WP07
   negative regression anchors (`tests/security/`) (RAI-WP07).
+- RAI-WP39: Core SaaS tenant isolation architecture (`tenants` table, membership/outbox
+  `tenant_id`, API/job/cache/storage helpers, single→default-tenant migration). Community
+  Edition remains `TENANCY_MODE=single` by default; multi mode denies spoofed `X-Tenant-ID`.
 - OpenSSF Best Practices (passing) and CodeQL badges in the README.
 - `MAINTAINERS.md`: the project's maintainers and their roles. The Open Source Policy names
   the OSS Program Manager and Security Assurance Lead, and SECURITY.md names who handles
