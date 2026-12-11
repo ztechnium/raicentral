@@ -14,6 +14,9 @@ and a vulnerability report as release assets. See the
 
 ### Added
 
+- RAI-WP01 enforcement correctness tests covering ALLOW, DENY, APPROVAL, action-bound
+  parameter binding, downstream side-effect checks, and TOCTOU revalidation
+  (`tests/runtime_enforcement/test_enforcement_correctness_wp01.py`).
 - OpenSSF Best Practices (passing) and CodeQL badges in the README.
 - `MAINTAINERS.md`: the project's maintainers and their roles. The Open Source Policy names
   the OSS Program Manager and Security Assurance Lead, and SECURITY.md names who handles
