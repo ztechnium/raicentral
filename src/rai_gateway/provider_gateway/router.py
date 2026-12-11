@@ -46,6 +46,10 @@ def get_provider_proxy(db: Session | None = None) -> ProviderProxy:
 @router.api_route(
     "/providers/{provider_name}/{api_version}/{path:path}",
     methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    name="provider_compatible_proxy",
+    # Catch-all proxy: document the contract in docs/developer/UNIFIED_AI_GATEWAY.md
+    # rather than emitting one OpenAPI operation per HTTP method (duplicate op ids).
+    include_in_schema=False,
 )
 async def provider_gateway_route(
     request: Request,

@@ -16,6 +16,9 @@ and a vulnerability report as release assets. See the
 
 ### Added
 
+- RAI-WP17 unified AI gateway documentation and acceptance suite for the OpenAI-compatible
+  governed provider path (receipts + cost attribution): `docs/developer/UNIFIED_AI_GATEWAY.md`,
+  `tests/provider_gateway/test_unified_ai_gateway_wp17.py`.
 - RAI-WP01 enforcement correctness tests covering ALLOW, DENY, APPROVAL, action-bound
   parameter binding, downstream side-effect checks, and TOCTOU revalidation
   (`tests/runtime_enforcement/test_enforcement_correctness_wp01.py`).

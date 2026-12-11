@@ -1,0 +1,85 @@
+# Unified AI Gateway (RAI-WP17)
+
+**Edition:** Community Core (Apache-2.0)  
+**Repository:** `ztechnium/raicentral`  
+**Depends on:** RAI-WP04 bypass prevention, RAI-WP08 open-core extension foundation
+
+This page describes the **product-facing** OpenAI-compatible gateway. Internal build notes live under `docs/network-rai/`.
+
+## What it is
+
+RaiCentral exposes provider-compatible HTTP mounts so existing OpenAI (and other provider) SDKs can target the gateway instead of calling providers directly.
+
+```text
+Client SDK
+  → /providers/{provider}/{api_version}/...
+  → authenticate runtime identity
+  → evaluate policy / authority / budgets
+  → ALLOW | DENY | REQUIRE_APPROVAL
+  → (ALLOW only) forward with server-side provider credentials
+  → finalize decision receipt + cost attribution metadata
+```
+
+Community Edition does **not** require a premium license for this path. Premium extensions must not duplicate or bypass this enforcement.
+
+## OpenAI-compatible base URL
+
+Point the OpenAI SDK at RaiCentral and use a **runtime credential** (not an OpenAI API key):
+
+```ts
+const client = new OpenAI({
+  apiKey: process.env.RAI_RUNTIME_CREDENTIAL,
+  baseURL: "https://<host>/providers/openai/v1",
+});
+```
+
+Initial OpenAI operations:
+
+| Path | Operation |
+|---|---|
+| `POST .../chat/completions` | `chat.completions` |
+| `POST .../responses` | `responses` |
+| `POST .../embeddings` | `embeddings` |
+| `GET .../models` | `models.list` |
+
+Other providers mount under `/providers/<name>/...` (Anthropic, Azure OpenAI, Gemini, Vertex, Bedrock, Ollama). A unified Google GenAI rewrite also exists at `/providers/genai`.
+
+## Governance behavior
+
+| Decision | HTTP | Upstream call |
+|---|---|---|
+| ALLOW | provider-native success/error | yes |
+| DENY | `403` with `rai.decision=DENY` | no |
+| REQUIRE_APPROVAL | `409` with `APPROVAL_REQUIRED` | no |
+| Missing/invalid runtime identity | `401` | no |
+| No upstream provider credential | `503` fail-closed | no |
+
+Successful and failed governed calls finalize a **receipt**. The response may include `x-rai-receipt-id`. Receipts store digests, usage, status, and FinOps metadata — **not** prompt or completion bodies.
+
+## Cost attribution
+
+On allowed executions, `execution_report.finops` carries:
+
+- estimated tokens/cost (catalog or heuristic)
+- actual tokens from provider-reported usage when present
+- variance and optional reservation id from policy context
+
+Deeper FinOps product surfaces (budgets UI, reconciliation) continue under later work packages (e.g. RAI-WP25). WP17 requires that cost attribution metadata is attached on the governed gateway path.
+
+## Open-core repository boundaries
+
+| Repository | Role |
+|---|---|
+| `ztechnium/raicentral` | This gateway and all Core governance |
+| `ztechnium/raicentral-enterprise` | Premium extensions only (versioned contracts) |
+| `ztechnium/raicentral-cloud` | Hosted SaaS provisioning/billing/ops |
+
+Tenant isolation architecture is Core. Hosted tenant lifecycle is SaaS (`raicentral-cloud`) and is not required to run this gateway self-hosted.
+
+## Verification
+
+```bash
+uv run pytest tests/provider_gateway/test_unified_ai_gateway_wp17.py -q
+```
+
+Related tests: `tests/provider_gateway/test_openai_compatible_gateway.py`, `test_provider_proxy_core.py`, `test_gateway_finops.py`.
