@@ -15,6 +15,7 @@ from alembic import context
 from sqlalchemy import engine_from_config, pool
 
 import rai_gateway.models.approval  # noqa: F401
+import rai_gateway.models.audit_integrity  # noqa: F401 — RAI-WP11
 import rai_gateway.models.auth  # noqa: F401 — SaaS auth sessions
 import rai_gateway.models.client_hooks  # noqa: F401
 import rai_gateway.models.data_access  # noqa: F401 — Phase 2 data access
