@@ -722,6 +722,9 @@ def _ensure_instance_foundation(db: Session, user_id: str) -> None:
                 status="NOT_STARTED",
             )
         )
+    from rai_gateway.tenancy.service import ensure_default_tenant
+
+    default_tenant = ensure_default_tenant(db)
     for role in (
         GovernanceRole.ORGANIZATION_ADMIN.value,
         GovernanceRole.RAI_OFFICER.value,
@@ -731,6 +734,7 @@ def _ensure_instance_foundation(db: Session, user_id: str) -> None:
             .filter(
                 OrganizationMembership.user_id == user_id,
                 OrganizationMembership.role == role,
+                OrganizationMembership.tenant_id == default_tenant.id,
             )
             .first()
         )
@@ -738,6 +742,7 @@ def _ensure_instance_foundation(db: Session, user_id: str) -> None:
             db.add(
                 OrganizationMembership(
                     user_id=user_id,
+                    tenant_id=default_tenant.id,
                     role=role,
                     status=MembershipStatus.ACTIVE.value,
                     created_by=user_id,

@@ -21,11 +21,14 @@ import rai_gateway.models.siem_export  # noqa: F401 — RAI-WP12
 import rai_gateway.models.client_hooks  # noqa: F401
 import rai_gateway.models.data_access  # noqa: F401 — Phase 2 data access
 import rai_gateway.models.evaluations  # noqa: F401 — WP7
+import rai_gateway.models.events  # noqa: F401 — event outbox tenant_id
 import rai_gateway.models.evidence  # noqa: F401
+import rai_gateway.models.extensions  # noqa: F401 — RAI-WP08 entitlements
 import rai_gateway.models.finops  # noqa: F401 — FinOps pricing/reservation
 import rai_gateway.models.governance  # noqa: F401 — organizations FK for AI systems
 import rai_gateway.models.identity  # noqa: F401
 import rai_gateway.models.lineage  # noqa: F401
+import rai_gateway.models.message_interception  # noqa: F401 — RAI-WP09
 import rai_gateway.models.metering  # noqa: F401 — runtime metering spans
 import rai_gateway.models.network_bypass  # noqa: F401 — Step 7 bypass detection
 import rai_gateway.models.onboarding  # noqa: F401 — Step 02 intake
@@ -36,6 +39,7 @@ import rai_gateway.models.productization  # noqa: F401
 import rai_gateway.models.registry  # noqa: F401 — WP1 registry tables
 import rai_gateway.models.risk_intelligence  # noqa: F401 — WP6
 import rai_gateway.models.runtime_enforcement  # noqa: F401
+import rai_gateway.models.tenancy  # noqa: F401 — RAI-WP39 tenants
 from rai_gateway.core.config import settings
 from rai_gateway.models.database import Base
 

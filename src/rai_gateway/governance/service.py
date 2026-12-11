@@ -228,11 +228,15 @@ class GovernanceService:
             from rai_gateway.governance.departments import require_department
 
             require_department(self._db, department_id)
+        from rai_gateway.tenancy.service import ensure_default_tenant
+
+        default_tenant = ensure_default_tenant(self._db)
         existing = (
             self._db.query(OrganizationMembership)
             .filter(
                 OrganizationMembership.user_id == user_id,
                 OrganizationMembership.role == role,
+                OrganizationMembership.tenant_id == default_tenant.id,
             )
             .first()
         )
@@ -243,6 +247,7 @@ class GovernanceService:
         else:
             membership = OrganizationMembership(
                 user_id=user_id,
+                tenant_id=default_tenant.id,
                 role=role,
                 status=status,
                 created_by=created_by,
