@@ -21,6 +21,7 @@ import rai_gateway.models.data_access  # noqa: F401 — Phase 2 data access
 import rai_gateway.models.evaluations  # noqa: F401 — WP7
 import rai_gateway.models.events  # noqa: F401 — event outbox tenant_id
 import rai_gateway.models.evidence  # noqa: F401
+import rai_gateway.models.extensions  # noqa: F401 — RAI-WP08 entitlements
 import rai_gateway.models.finops  # noqa: F401 — FinOps pricing/reservation
 import rai_gateway.models.governance  # noqa: F401 — organizations FK for AI systems
 import rai_gateway.models.identity  # noqa: F401

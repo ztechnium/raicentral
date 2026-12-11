@@ -17,6 +17,7 @@ and a vulnerability report as release assets. See the
 - RAI-WP39: Core SaaS tenant isolation architecture (`tenants` table, membership/outbox
   `tenant_id`, API/job/cache/storage helpers, single→default-tenant migration). Community
   Edition remains `TENANCY_MODE=single` by default; multi mode denies spoofed `X-Tenant-ID`.
+- Open-core extension foundation (RAI-WP08): versioned extension manifests, backend entitlements table, admin discovery API, and `require_extension` dependency that never gates core governance.
 - OpenSSF Best Practices (passing) and CodeQL badges in the README.
 - `MAINTAINERS.md`: the project's maintainers and their roles. The Open Source Policy names
   the OSS Program Manager and Security Assurance Lead, and SECURITY.md names who handles
