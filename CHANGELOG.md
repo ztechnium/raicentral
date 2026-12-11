@@ -14,6 +14,9 @@ and a vulnerability report as release assets. See the
 
 ### Added
 
+- Safe red-team policy testing (RAI-WP13): reusable inert suites, expected vs actual
+  decisions, mocked side-effect checks, and attack success rate metrics
+  (`docs/security/POLICY_REDTEAM.md`).
 - Delegation interception (RAI-WP10): agent-to-agent handoff gate with sender/receiver
   identity checks, scope intersection, revocation, depth/cycle denial, and receipts
   (`docs/governance/DELEGATION_INTERCEPTION.md`).
