@@ -38,6 +38,7 @@ Start with the [README](../README.md). [Current status](releases/SYSTEM_STATUS.m
 - [API compatibility](operations/API_COMPATIBILITY.md)
 - [Instance data model](operations/TENANT_OWNERSHIP_MAP.md)
 - [Message interception](governance/MESSAGE_INTERCEPTION.md)
+- [MCP security hardening](security/MCP_SECURITY.md)
 - [Fail-closed behavior](public/operations/fail-closed.md)
 - [Kubernetes reference chart](../deploy/helm/rai-control-plane/Chart.yaml)
 - [Network enforcement reference deployments (Step 6)](../deploy/network-enforcement/README.md)

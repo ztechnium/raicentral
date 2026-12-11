@@ -14,6 +14,9 @@ and a vulnerability report as release assets. See the
 
 ### Added
 
+- MCP security hardening (RAI-WP15): tool poisoning, schema drift, typosquatting,
+  and argument/result schema validation with inert regression fixtures
+  (`docs/security/MCP_SECURITY.md`).
 - Message interception (RAI-WP09): mandatory INPUT/OUTPUT policy decisions with
   destination/content binding, approval, receipts, and streaming safety
   (`docs/governance/MESSAGE_INTERCEPTION.md`).
