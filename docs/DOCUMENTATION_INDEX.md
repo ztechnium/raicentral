@@ -33,6 +33,7 @@ Start with the [README](../README.md). [Current status](releases/SYSTEM_STATUS.m
 9a. [Routing and fallback](developer/ROUTING_AND_FALLBACK.md)
 9b. [Virtual keys and rate limits](developer/VIRTUAL_KEYS_AND_RATE_LIMITS.md)
 9c. [Gateway response caching](developer/GATEWAY_RESPONSE_CACHING.md)
+9d. [Streaming and multimodal](developer/STREAMING_AND_MULTIMODAL.md)
 10. [Onboarding Step 01 — Community foundations](onboarding/step-01-community-foundations.md)
 11. [Onboarding Step 02 — Durable sessions, sources and jobs](onboarding/step-02-sessions-sources-jobs.md)
 12. [Onboarding Step 03 — Extraction and AI configuration](onboarding/step-03-extraction-ai-configuration.md)

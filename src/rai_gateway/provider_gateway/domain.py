@@ -56,6 +56,8 @@ class ProxyResponse:
     # Set for gateway-generated (non-upstream) responses.
     gateway_generated: bool = False
     receipt_id: str | None = None
+    # Optional cooperative cancel handle for active streams (RAI-WP22).
+    stream_cancel: Any | None = None
 
 
 @dataclass

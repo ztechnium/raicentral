@@ -16,6 +16,9 @@ and a vulnerability report as release assets. See the
 
 ### Added
 
+- RAI-WP22 streaming and multimodal: safe stream lifecycle, cooperative cancel,
+  modality allowlist validation, deferred stream usage settlement
+  (`provider_gateway/multimodal/`, `docs/developer/STREAMING_AND_MULTIMODAL.md`).
 - RAI-WP21 exact and semantic gateway response caching: tenant-safe keys, TTL,
   policy-fingerprint revalidation, no cross-tenant leakage
   (`provider_gateway/caching/`, Alembic `v0w1x2y3z4a5`,

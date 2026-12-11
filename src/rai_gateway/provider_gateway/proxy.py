@@ -46,7 +46,12 @@ from rai_gateway.provider_gateway.domain import (
     UsageInfo,
 )
 from rai_gateway.provider_gateway.metering import build_execution_metadata
-from rai_gateway.provider_gateway.streaming import StreamLifecycle, relay_stream
+from rai_gateway.provider_gateway.streaming import (
+    StreamCancel,
+    StreamLifecycle,
+    StreamLifecyclePhase,
+    relay_stream,
+)
 from rai_gateway.provider_gateway.transport import UpstreamTransport
 from rai_gateway.runtime_enforcement.domain import (
     MODEL_PROVIDER_INTEGRATION,
@@ -341,6 +346,24 @@ class ProviderProxy:
 
         await self._enforce_input_content(adapter, request, action, decision, policy_ms)
 
+        # RAI-WP22: modality validation before upstream / streaming.
+        from rai_gateway.provider_gateway.multimodal import validate_modalities
+
+        modality = validate_modalities(request.body)
+        if not modality.allowed:
+            if vk_reservation is not None and vk_service is not None:
+                vk_service.release_limits(vk_reservation)
+            raise errors.ProviderGatewayError(
+                400,
+                modality.code or "MODALITY_NOT_ALLOWED",
+                modality.reason or "Disallowed multimodal content",
+                rai={"modalities": modality.to_dict(), "receipt_id": _rid(decision)},
+            )
+        action.input_metadata = {
+            **action.input_metadata,
+            "modalities": list(modality.modalities),
+        }
+
         streaming = adapter.is_streaming(request)
         runtime_key = secret[:16] if secret else None
         stream_slot = (runtime_key, adapter.provider_name) if streaming else None
@@ -398,6 +421,7 @@ class ProviderProxy:
             ) from exc
 
         defer_stream_release = False
+        defer_vk_settle = False
         try:
             response = await self._forward(
                 adapter,
@@ -409,9 +433,15 @@ class ProviderProxy:
                 policy_ms=policy_ms,
                 runtime_key=runtime_key,
                 streaming=streaming,
+                vk_reservation=vk_reservation,
+                vk_service=vk_service,
             )
             if streaming and response.stream is not None:
                 defer_stream_release = True
+                # VK settlement runs in stream on_done (RAI-WP22 usage settlement).
+                defer_vk_settle = vk_reservation is not None
+                if defer_vk_settle:
+                    vk_reservation = None
             if (
                 not streaming
                 and response.body is not None
@@ -421,7 +451,11 @@ class ProviderProxy:
                 self._store_response_cache(
                     adapter, request, action, decision, db, response
                 )
-            if vk_reservation is not None and vk_service is not None:
+            if (
+                not defer_vk_settle
+                and vk_reservation is not None
+                and vk_service is not None
+            ):
                 actual_tokens = None
                 if response.body and not response.gateway_generated:
                     usage = _usage_from_body(adapter, response.body)
@@ -648,6 +682,8 @@ class ProviderProxy:
         *,
         runtime_key: str | None = None,
         streaming: bool = False,
+        vk_reservation: Any = None,
+        vk_service: Any = None,
     ) -> ProxyResponse:
         from rai_gateway.provider_gateway.production.finops import (
             attach_finops_metadata,
@@ -816,6 +852,8 @@ class ProviderProxy:
 
         collector = adapter.new_stream_usage_collector()
         stream_lifecycle = StreamLifecycle()
+        stream_lifecycle.record(StreamLifecyclePhase.REQUEST_ACCEPTED)
+        stream_cancel = StreamCancel()
 
         async def on_done(
             outcome: str,
@@ -826,6 +864,8 @@ class ProviderProxy:
         ) -> None:
             try:
                 completed = outcome == "completed"
+                # RAI-WP22: settle available usage even on cancel (partial metering).
+                settle_usage = usage if usage is not None and not usage.empty else None
                 await self._finalize(
                     decision,
                     succeeded=completed,
@@ -834,7 +874,7 @@ class ProviderProxy:
                         upstream_status=upstream.status_code,
                         response_bytes=streamed,
                         outcome=outcome,
-                        usage=usage if completed else None,
+                        usage=settle_usage,
                         stream_lifecycle=dict(stream_meta),
                     ),
                     content=self._observed_content(
@@ -850,6 +890,19 @@ class ProviderProxy:
                         else ExecutionStatus.FAILED.value
                     ),
                 )
+                if vk_reservation is not None and vk_service is not None:
+                    if outcome == "error" and settle_usage is None:
+                        vk_service.release_limits(vk_reservation)
+                    else:
+                        actual_tokens = None
+                        if (
+                            settle_usage is not None
+                            and settle_usage.total_tokens is not None
+                        ):
+                            actual_tokens = float(settle_usage.total_tokens)
+                        vk_service.settle_limits(
+                            vk_reservation, actual_tokens=actual_tokens
+                        )
             finally:
                 _release_stream_slot(stream_slot)
 
@@ -857,9 +910,14 @@ class ProviderProxy:
             status_code=upstream.status_code,
             headers=adapter.sanitize_response_metadata(dict(upstream.headers)),
             stream=relay_stream(
-                upstream, collector, on_done, lifecycle=stream_lifecycle
+                upstream,
+                collector,
+                on_done,
+                lifecycle=stream_lifecycle,
+                cancel=stream_cancel,
             ),
             receipt_id=_rid(decision),
+            stream_cancel=stream_cancel,
         )
 
     async def _finalize(

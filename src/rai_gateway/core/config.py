@@ -219,6 +219,9 @@ class Settings(BaseSettings):
     provider_gateway_semantic_cache_enabled: bool = True
     provider_gateway_semantic_cache_threshold: float = 0.92
     provider_gateway_semantic_cache_max_entries_per_tenant: int = 1000
+    # RAI-WP22: multimodal modality allowlist (comma-separated). Empty = Core defaults.
+    provider_gateway_allowed_modalities: str = ""
+    provider_gateway_modality_strict: bool = True
     provider_gateway_outbound_allowlist: str = ""
     # Private link / PSC host suffixes allowed when not in the public catalog.
     provider_gateway_private_endpoint_suffixes: str = (

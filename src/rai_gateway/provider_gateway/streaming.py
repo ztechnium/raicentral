@@ -1,4 +1,7 @@
-"""Streaming relay: passes upstream bytes through untouched while observing usage."""
+"""Streaming relay: passes upstream bytes through untouched while observing usage.
+
+RAI-WP22: explicit cancel handle, lifecycle phases, and cancel-safe settlement hooks.
+"""
 
 from __future__ import annotations
 
@@ -20,6 +23,24 @@ class StreamLifecyclePhase(StrEnum):
     STREAM_CHUNK = "STREAM_CHUNK"
     STREAM_COMPLETED = "STREAM_COMPLETED"
     STREAM_ABORTED = "STREAM_ABORTED"
+    STREAM_CANCELLED = "STREAM_CANCELLED"
+
+
+@dataclass
+class StreamCancel:
+    """Cooperative cancel flag for gateway-initiated stream abortion."""
+
+    _cancelled: bool = False
+    reason: str | None = None
+
+    def cancel(self, reason: str | None = None) -> None:
+        self._cancelled = True
+        if reason:
+            self.reason = reason
+
+    @property
+    def cancelled(self) -> bool:
+        return self._cancelled
 
 
 @dataclass
@@ -29,6 +50,8 @@ class StreamLifecycle:
     total_duration_ms: int = 0
     client_disconnect: bool = False
     upstream_disconnect: bool = False
+    gateway_cancelled: bool = False
+    cancel_reason: str | None = None
     usage_available: bool = False
 
     def record(self, phase: StreamLifecyclePhase) -> None:
@@ -41,6 +64,8 @@ class StreamLifecycle:
             "total_duration_ms": self.total_duration_ms,
             "client_disconnect": self.client_disconnect,
             "upstream_disconnect": self.upstream_disconnect,
+            "gateway_cancelled": self.gateway_cancelled,
+            "cancel_reason": self.cancel_reason,
             "usage_available": self.usage_available,
         }
 
@@ -57,6 +82,7 @@ async def relay_stream(
     on_done: StreamDone,
     *,
     lifecycle: StreamLifecycle | None = None,
+    cancel: StreamCancel | None = None,
     max_duration_seconds: float | None = None,
 ) -> AsyncIterator[bytes]:
     from rai_gateway.core.config import settings
@@ -70,13 +96,24 @@ async def relay_stream(
     streamed = 0
     outcome = "completed"
     tracker = lifecycle or StreamLifecycle()
+    if StreamLifecyclePhase.REQUEST_ACCEPTED.value not in tracker.phases:
+        tracker.record(StreamLifecyclePhase.REQUEST_ACCEPTED)
     tracker.record(StreamLifecyclePhase.UPSTREAM_CONNECTED)
     first_token_at: float | None = None
     try:
         async for chunk in response.aiter_bytes():
+            if cancel is not None and cancel.cancelled:
+                outcome = "cancelled"
+                tracker.gateway_cancelled = True
+                tracker.cancel_reason = cancel.reason or "gateway_cancel"
+                tracker.record(StreamLifecyclePhase.STREAM_CANCELLED)
+                tracker.record(StreamLifecyclePhase.STREAM_ABORTED)
+                break
             if cap > 0 and (time.monotonic() - started) > cap:
                 outcome = "cancelled"
-                tracker.client_disconnect = True
+                tracker.gateway_cancelled = True
+                tracker.cancel_reason = "max_duration"
+                tracker.record(StreamLifecyclePhase.STREAM_CANCELLED)
                 tracker.record(StreamLifecyclePhase.STREAM_ABORTED)
                 break
             if chunk:
@@ -93,10 +130,13 @@ async def relay_stream(
             except Exception:  # observation must never break the relay
                 pass
             yield chunk
-        tracker.record(StreamLifecyclePhase.STREAM_COMPLETED)
+        if outcome == "completed":
+            tracker.record(StreamLifecyclePhase.STREAM_COMPLETED)
     except GeneratorExit:
         outcome = "cancelled"
         tracker.client_disconnect = True
+        tracker.cancel_reason = tracker.cancel_reason or "client_disconnect"
+        tracker.record(StreamLifecyclePhase.STREAM_CANCELLED)
         tracker.record(StreamLifecyclePhase.STREAM_ABORTED)
         raise
     except Exception:
@@ -111,7 +151,9 @@ async def relay_stream(
             usage = collector.usage()
         except Exception:
             usage = None
-        tracker.usage_available = usage is not None and not usage.empty
+        tracker.usage_available = usage is not None and not getattr(
+            usage, "empty", True
+        )
         await on_done(
             outcome,
             usage,

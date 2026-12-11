@@ -70,6 +70,8 @@ Scoped **virtual keys** with RPM/TPM limits and revocation are documented in [VI
 
 **Exact and semantic response caching** (tenant-safe keys, TTL, policy revalidation) is documented in [GATEWAY_RESPONSE_CACHING.md](./GATEWAY_RESPONSE_CACHING.md) (RAI-WP21).
 
+**Streaming and multimodal** (safe cancel, modality allowlist, usage settlement) is documented in [STREAMING_AND_MULTIMODAL.md](./STREAMING_AND_MULTIMODAL.md) (RAI-WP22).
+
 ## Open-core repository boundaries
 
 | Repository | Role |
