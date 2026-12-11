@@ -29,6 +29,8 @@ and a vulnerability report as release assets. See the
   `/ready` returns HTTP 503 when dependencies are unavailable (RAI-WP06).
 - Bypass prevention proofs: static NetworkPolicy/nftables/fail-closed validators and
   `docs/operations/BYPASS_PREVENTION.md` (RAI-WP04).
+- Security hardening docs: threat model, pen-test regression map, and WP07
+  negative regression anchors (`tests/security/`) (RAI-WP07).
 - OpenSSF Best Practices (passing) and CodeQL badges in the README.
 - `MAINTAINERS.md`: the project's maintainers and their roles. The Open Source Policy names
   the OSS Program Manager and Security Assurance Lead, and SECURITY.md names who handles
