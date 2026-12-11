@@ -41,4 +41,4 @@ Alembic revision `k7l8m9n0o1p2`:
 - Job envelopes without `tenant_id` → rejected by `parse_job_envelope`.
 - No `parent_tenant_id` (or equivalent) on the tenant model.
 
-Adversarial expansion continues in **RAI-WP49**. Tenant lifecycle provisioning is **RAI-WP50**.
+Adversarial expansion continues in **RAI-WP49** — see `docs/security/TENANT_ISOLATION_VERIFICATION.md` for the defensive verification matrix (synthetic tenants, mocked integrations). Tenant lifecycle provisioning is **RAI-WP50**.

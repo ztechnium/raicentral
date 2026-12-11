@@ -1,0 +1,98 @@
+# Message interception (RAI-WP09)
+
+**Status:** Canonical Core capability  
+**Package:** `rai_gateway.message_interception`
+
+## Purpose
+
+Every governed **INPUT** (pre-dispatch) and **OUTPUT** (pre-release) message must obtain a
+server-side policy decision **before** the message is sent to a destination or released to a
+sink. Decisions bind to the exact **destination + content digest**, not merely a message type.
+
+## Mandatory gate
+
+```text
+message proposal
+    → bind(destination, content) → binding_digest
+    → MessageInterceptionService.intercept_input | intercept_output
+    → ALLOW | DENY | REQUIRE_APPROVAL + durable receipt
+    → only ALLOW may dispatch / release
+```
+
+- Fail closed if the policy evaluator raises.
+- Core governance does **not** check premium entitlements.
+- Receipts store digests and metadata (`HASH_ONLY`); raw bodies are not persisted by default.
+
+## Destination / content binding
+
+`binding_digest` covers:
+
+- direction (`INPUT` | `OUTPUT`)
+- destination digest (`kind` + `identifier` + attributes)
+- content digest (SHA-256 of canonical bytes)
+
+Approvals are valid only for that exact binding. Changing the content or destination after
+approval yields `APPROVAL_BINDING_MISMATCH` (deny).
+
+## Approval
+
+`REQUIRE_APPROVAL` creates a pending `MessageInterceptionApproval` tied to `binding_digest`.
+Resume with `resume_with_approval` (or pass `approval_id` on a new intercept) after
+`grant_approval`. Rejected or pending approvals do not permit dispatch/release.
+
+## Streaming safety
+
+Use `StreamingSafetyGate`:
+
+| Mode | Behavior |
+|---|---|
+| `BUFFERED` | Withhold all bytes until a covering `ALLOW`; `DENY` releases nothing |
+| `INCREMENTAL` | Release only up to `evaluated_len - exposure_bound`; `DENY` withholds unreleased bytes |
+
+Rules:
+
+1. No content is released beyond the exposure bound ahead of a covering verdict.
+2. A `DENY` terminates the stream and withholds everything not yet released.
+3. Stream end without a covering verdict — or with an unevaluated tail — fails closed
+   (`STREAM_UNEVALUATED_TAIL`).
+
+## Service API
+
+```python
+from rai_gateway.message_interception import (
+    DestinationBinding,
+    MessageDirection,
+    MessageInterceptionRequest,
+    MessageInterceptionService,
+    MessagePolicyRules,
+    RuleBasedMessagePolicyEvaluator,
+)
+
+svc = MessageInterceptionService(
+    db,
+    evaluator=RuleBasedMessagePolicyEvaluator(
+        MessagePolicyRules(
+            deny_patterns=[r"exfiltrate"],
+            approval_patterns=[r"wire transfer"],
+            allowed_destinations={"MODEL_PROVIDER:gpt-governed"},
+        )
+    ),
+)
+result = svc.intercept_input(
+    MessageInterceptionRequest(
+        direction=MessageDirection.INPUT.value,
+        destination=DestinationBinding(
+            kind="MODEL_PROVIDER", identifier="gpt-governed"
+        ),
+        content="user prompt text",
+    )
+)
+assert result.receipt_id is not None
+```
+
+## Related work
+
+- Tool/model action enforcement remains in `runtime_enforcement` (WP01/WP03).
+- Agent Control Specification (ACS) versioned adapter for MESSAGE/HANDOFF/TOOL_HOOK is RAI-WP16 (`docs/governance/AGENT_CONTROL_SPEC.md`). Native client hook prompt/output observation remains observe-only until framework adapters consume ACS.
+- Programmable guardrail providers are WP23; provider streaming settlement is WP22.
+- Alembic revision `m9n0o1p2q3r4` revises `i5j6k7l8m9n0` (merge with WP08/WP11/WP39 heads after first lands).

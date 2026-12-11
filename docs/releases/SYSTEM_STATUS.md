@@ -28,11 +28,13 @@ No certification has been granted. Words such as certified, compliant, or produc
 | Policy | Policy library and RAI rules |
 | Approval | Action-bound human approval before a held action runs |
 | Runtime enforcement | Authorize or deny a tool, MCP, or model action before it runs, with decision receipts |
+| Agent Control Spec | ACS v1.0.0 versioned adapter for MESSAGE / HANDOFF / TOOL_HOOK with authoritative decision preservation and conformance suite (RAI-WP16) |
 | Evidence | Trajectories and the runtime audit explorer. A client `conversation_id` can still be stored on a trajectory. There is no Conversations page |
 | Risk | Overview, budgets, findings, monitoring, emergency controls, and content evaluation |
 | FinOps | Usage overview for this instance |
 | Reporting | Operational reports and one portfolio overview |
 | Team | One company profile (default tenant), departments, membership roles, and platform users and roles on Team & roles |
+| Tenant isolation | Core `tenants` table, membership/outbox `tenant_id`, API/job/cache/storage helpers; CE defaults to single tenant (RAI-WP39); defensive verification matrix for IDOR/SQL/jobs/events/cache/export/credentials/restore (RAI-WP49) |
 | Tenant isolation | Core `tenants` table, membership/outbox `tenant_id`, API/job/cache/storage helpers; CE defaults to single tenant (RAI-WP39) |
 | Commercial licensing | Signed/versioned premium entitlements + private distribution descriptors; Core governance remains ungated (RAI-WP48) |
 | Product surface | Sign-in at `/`, `/sdk/v1`, webhooks, API keys, Python SDK, TypeScript SDK |
