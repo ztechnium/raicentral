@@ -70,6 +70,12 @@ security:
 docs:
 	@echo "See DEVELOPMENT.md and docs/"
 
+# Authorization performance harness (RAI-WP02). Demo CLI + pytest microbench.
+perf-auth:
+	@uv run python scripts/perf/authorization_bench.py --iterations 50 --concurrency 1
+	@echo "DB-backed microbench:"
+	@uv run pytest tests/runtime_enforcement/test_authorization_performance_wp02.py -q --tb=line
+
 # Prefer seeding inside the running compose stack (uses container DATABASE_URL).
 # Fallback: host run against localhost:5434 after postgres port is published.
 seed-mcp-catalog:
