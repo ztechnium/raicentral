@@ -1,0 +1,34 @@
+# HA reference overlay for RaiCentral Community Edition (RAI-WP06).
+# Usage:
+#   helm upgrade --install rai ./deploy/helm/rai-control-plane \
+#     -f deploy/helm/rai-control-plane/values.yaml \
+#     -f deploy/helm/rai-control-plane/values-ha.yaml
+#
+# Requires an external PostgreSQL (and Redis when policy cache uses it).
+# Keep provider secrets only on gateway pods.
+
+replicaCount: 2
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 70
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    cpu: 2
+    memory: 2Gi
+
+env:
+  LOG_LEVEL: INFO
+  FAIL_CLOSED_ON_RAI_UNAVAILABLE: "true"
+  GATEWAY_ENFORCEMENT_MODE: ENFORCE
+  PROVIDER_GATEWAY_ISOLATED_CREDENTIALS: "true"

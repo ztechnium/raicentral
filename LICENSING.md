@@ -21,6 +21,18 @@ mark files you changed, as the license requires.
 There is no proprietary or "enterprise-only" code in this repository, and no
 feature here is locked behind a license key. What you see is what you get.
 
+## Optional paid extensions (open core)
+
+The Community Edition core in this repository remains Apache-2.0 and is not
+locked behind a license key. Ztechnium may distribute **optional premium
+modules separately**. Those modules plug into the versioned extension contracts
+documented in [docs/extensions/OPEN_CORE_EXTENSIONS.md](docs/extensions/OPEN_CORE_EXTENSIONS.md).
+
+- Premium activation is evaluated server-side and fails closed when inactive or
+  expired.
+- Core policy enforcement, approvals, and deny decisions never require a
+  premium entitlement and must not be bypassed when an entitlement expires.
+
 ## Paid enterprise services
 
 Ztechnium offers paid services to companies that want help running RaiCentral:

@@ -15,16 +15,19 @@ from alembic import context
 from sqlalchemy import engine_from_config, pool
 
 import rai_gateway.models.approval  # noqa: F401
+import rai_gateway.models.audit_integrity  # noqa: F401 — RAI-WP11
 import rai_gateway.models.auth  # noqa: F401 — SaaS auth sessions
 import rai_gateway.models.client_hooks  # noqa: F401
 import rai_gateway.models.data_access  # noqa: F401 — Phase 2 data access
 import rai_gateway.models.evaluations  # noqa: F401 — WP7
 import rai_gateway.models.events  # noqa: F401 — event outbox tenant_id
 import rai_gateway.models.evidence  # noqa: F401
+import rai_gateway.models.extensions  # noqa: F401 — RAI-WP08 entitlements
 import rai_gateway.models.finops  # noqa: F401 — FinOps pricing/reservation
 import rai_gateway.models.governance  # noqa: F401 — organizations FK for AI systems
 import rai_gateway.models.identity  # noqa: F401
 import rai_gateway.models.lineage  # noqa: F401
+import rai_gateway.models.message_interception  # noqa: F401 — RAI-WP09
 import rai_gateway.models.metering  # noqa: F401 — runtime metering spans
 import rai_gateway.models.network_bypass  # noqa: F401 — Step 7 bypass detection
 import rai_gateway.models.onboarding  # noqa: F401 — Step 02 intake
