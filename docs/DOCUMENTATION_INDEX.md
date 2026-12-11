@@ -49,6 +49,7 @@ Start with the [README](../README.md). [Current status](releases/SYSTEM_STATUS.m
 - [Generic audit and SIEM export](security/SIEM_EXPORT.md)
 - [Delegation interception](governance/DELEGATION_INTERCEPTION.md)
 - [MCP security hardening](security/MCP_SECURITY.md)
+- [Safe red-team policy testing](security/POLICY_REDTEAM.md)
 - [Fail-closed behavior](public/operations/fail-closed.md)
 - [Security assurance](security/SECURITY_ASSURANCE.md)
 - [Threat model](security/THREAT_MODEL.md)
