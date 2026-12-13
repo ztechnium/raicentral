@@ -17,6 +17,7 @@ from rai_gateway.core.authorization import (
     require_any_permission,
     require_permission,
     require_platform_permission,
+    require_tenant,
     require_user,
 )
 from rai_gateway.core.database import get_db
@@ -312,23 +313,30 @@ def create_settlement(
 def finops_filters(
     period_start: datetime | None = None,
     period_end: datetime | None = None,
+    tenant_id: UUID | None = None,
     ai_system_id: UUID | None = None,
     agent_id: UUID | None = None,
     agent_version_id: UUID | None = None,
     runtime_identity_id: UUID | None = None,
     delegation_id: UUID | None = None,
+    trajectory_id: UUID | None = None,
     provider: str | None = Query(default=None, max_length=200),
     model: str | None = Query(default=None, max_length=300),
     environment: str | None = Query(default=None, max_length=100),
     cost_state: str | None = Query(default=None, max_length=20),
     metering_source: str | None = Query(default=None, max_length=60),
     currency: str | None = Query(default=None, min_length=3, max_length=3),
+    tenant: TenantContext = Depends(require_tenant),
 ):
     """One validated filter set shared by every FinOps read endpoint.
 
     Every supported filter is accepted everywhere, so the UI can carry the same
     context from Overview to Usage to drill-down. Unknown values are rejected
     rather than silently ignored.
+
+    When the caller is bound to a concrete tenant and does not pass tenant_id,
+    the bound tenant is applied so SaaS reads do not cross tenants by default.
+    Permission checks remain on each endpoint.
     """
     from rai_gateway.finops.reporting import (
         MAX_PERIOD_DAYS,
@@ -352,14 +360,27 @@ def finops_filters(
         raise HTTPException(
             status_code=400, detail=f"Unsupported cost_state: {cost_state}"
         )
+    resolved_tenant = tenant_id
+    if resolved_tenant is None and tenant.tenant_id is not None:
+        resolved_tenant = tenant.tenant_id
+    if (
+        tenant_id is not None
+        and tenant.tenant_id is not None
+        and tenant_id != tenant.tenant_id
+    ):
+        raise HTTPException(
+            status_code=403, detail="Cannot query FinOps for another tenant"
+        )
     return FinOpsFilters(
         period_start=start,
         period_end=end,
+        tenant_id=resolved_tenant,
         ai_system_id=ai_system_id,
         agent_id=agent_id,
         agent_version_id=agent_version_id,
         runtime_identity_id=runtime_identity_id,
         delegation_id=delegation_id,
+        trajectory_id=trajectory_id,
         provider=provider,
         model=model,
         environment=environment,
@@ -524,11 +545,46 @@ def finops_tenants(
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
 ) -> dict[str, Any]:
+    """Tenant cost breakdown (WP39 tenant_id). Delegation remains a separate dim."""
     from rai_gateway.finops.reporting import FinOpsReportingService
 
     return FinOpsReportingService(db).breakdown(
-        filters, dimension="delegation", limit=limit, offset=offset
+        filters, dimension="tenant", limit=limit, offset=offset
     )
+
+
+@router.get("/alerts")
+def finops_alerts(
+    db: Session = Depends(get_db),
+    tenant: TenantContext = Depends(require_permission("finops:read")),
+    ai_system_id: UUID | None = None,
+    since: datetime | None = None,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, Any]:
+    """Budget-pressure alerts (WARNING/EXCEEDED). Observational only."""
+    from rai_gateway.finops.alerts import list_finops_alerts
+
+    return list_finops_alerts(
+        db,
+        ai_system_id=ai_system_id,
+        tenant_id=tenant.tenant_id,
+        since=since,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/reconciliation")
+def finops_reconciliation(
+    db: Session = Depends(get_db),
+    tenant: TenantContext = Depends(require_permission("finops:read")),
+    filters=Depends(finops_filters),
+) -> dict[str, Any]:
+    """Reconcile dashboard known-cost with dimension rollups and settlement ledger."""
+    from rai_gateway.finops.reconciliation import reconcile_totals
+
+    return reconcile_totals(db, filters)
 
 
 @router.get("/export")

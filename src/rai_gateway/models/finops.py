@@ -74,6 +74,7 @@ class UsageReservation(Base):
     __tablename__ = "finops_usage_reservations"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id = Column(UUID(as_uuid=True), nullable=True, index=True)
     ai_system_id = Column(
         UUID(as_uuid=True), ForeignKey("ai_systems.id"), nullable=True, index=True
     )
@@ -106,6 +107,7 @@ class UsageSettlement(Base):
     __tablename__ = "finops_usage_settlements"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id = Column(UUID(as_uuid=True), nullable=True, index=True)
     ai_system_id = Column(UUID(as_uuid=True), nullable=True, index=True)
     agent_id = Column(UUID(as_uuid=True), nullable=True, index=True)
     agent_version_id = Column(UUID(as_uuid=True), nullable=True, index=True)

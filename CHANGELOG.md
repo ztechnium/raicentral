@@ -16,6 +16,11 @@ and a vulnerability report as release assets. See the
 
 ### Added
 
+- RAI-WP25 FinOps and cost attribution: `tenant_id` on metering/settlements,
+  tenant + trajectory breakdown dimensions, budget-pressure alerts,
+  reconciliation API, and developer docs (`finops/alerts.py`,
+  `finops/reconciliation.py`, Alembic `w1x2y3z4a5b6`,
+  `docs/developer/FINOPS_COST_ATTRIBUTION.md`).
 - RAI-WP24 MCP gateway enhancement: governed discovery and tool calls with
   runtime identity, WP15 security checks, `MCP_PROXY` receipts, and integration
   example (`mcp_gateway/`, `docs/developer/MCP_GATEWAY.md`,
