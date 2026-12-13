@@ -38,7 +38,7 @@ No certification has been granted. Words such as certified, compliant, or produc
 | OWASP Agentic Top 10 mapping | Evidence-backed ASI01–ASI10 FULL/PARTIAL/MISSING matrix; no certification claim (RAI-WP14) |
 | Evidence | Trajectories and the runtime audit explorer. A client `conversation_id` can still be stored on a trajectory. There is no Conversations page |
 | Risk | Overview, budgets, findings, monitoring, emergency controls, and content evaluation |
-| FinOps | Usage overview for this instance |
+| FinOps | Model/agent/system/trajectory/tenant cost attribution, pricing states, budgets, alerts, reconciliation (RAI-WP25) |
 | Reporting | Operational reports and one portfolio overview |
 | Team | One company profile (default tenant), departments, membership roles, and platform users and roles on Team & roles |
 | Tenant isolation | Core `tenants` table, membership/outbox `tenant_id`, API/job/cache/storage helpers; CE defaults to single tenant (RAI-WP39); defensive verification matrix for IDOR/SQL/jobs/events/cache/export/credentials/restore (RAI-WP49) |

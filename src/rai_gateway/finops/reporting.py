@@ -55,7 +55,9 @@ DIMENSIONS = (
     "agent",
     "agent_version",
     "runtime_identity",
+    "tenant",
     "delegation",
+    "trajectory",
     "provider",
     "model",
     "tool",
@@ -90,11 +92,13 @@ DEFINITIONS = {
 class FinOpsFilters:
     period_start: datetime
     period_end: datetime
+    tenant_id: UUID | None = None
     ai_system_id: UUID | None = None
     agent_id: UUID | None = None
     agent_version_id: UUID | None = None
     runtime_identity_id: UUID | None = None
     delegation_id: UUID | None = None
+    trajectory_id: UUID | None = None
     provider: str | None = None
     model: str | None = None
     environment: str | None = None
@@ -395,7 +399,9 @@ class FinOpsReportingService:
         dimension = {
             "systems": "ai_system",
             "models": "model",
-            "tenants": "delegation",
+            "tenants": "tenant",
+            "trajectories": "trajectory",
+            "agents": "agent",
         }.get(view, view)
         return self.breakdown(filters, dimension=dimension, limit=_EXPORT_CAP)["items"]
 
@@ -406,11 +412,13 @@ class FinOpsReportingService:
             _M.started_at < filters.period_end,
         )
         mapping = {
+            "tenant_id": _M.tenant_id,
             "ai_system_id": _M.ai_system_id,
             "agent_id": _M.agent_id,
             "agent_version_id": _M.agent_version_id,
             "runtime_identity_id": _M.runtime_identity_id,
             "delegation_id": _M.delegation_id,
+            "trajectory_id": _M.trajectory_id,
             "provider": _M.provider,
             "model": _M.model,
             "environment": _M.environment,
@@ -698,6 +706,16 @@ class FinOpsReportingService:
         if dimension == "agent":
             row = self._db.query(Agent).filter(Agent.id == key).first()
             return row.name if row else str(key)
+        if dimension == "tenant":
+            try:
+                from rai_gateway.models.tenancy import Tenant
+
+                row = self._db.query(Tenant).filter(Tenant.id == key).first()
+                if row:
+                    return row.name or row.slug or str(key)
+            except Exception:
+                pass
+            return str(key)
         if dimension == "delegation":
             row = (
                 self._db.query(DelegationGrant)
@@ -708,6 +726,8 @@ class FinOpsReportingService:
                 label = row.scope.get("tenant_label") or row.scope.get("name")
                 if isinstance(label, str) and label.strip():
                     return label
+            return str(key)
+        if dimension == "trajectory":
             return str(key)
         return str(key)
 
@@ -790,7 +810,9 @@ def _dimension_column(dimension: str):
         "agent": _M.agent_id,
         "agent_version": _M.agent_version_id,
         "runtime_identity": _M.runtime_identity_id,
+        "tenant": _M.tenant_id,
         "delegation": _M.delegation_id,
+        "trajectory": _M.trajectory_id,
         "provider": _M.provider,
         "model": _M.model,
         "tool": _M.operation,

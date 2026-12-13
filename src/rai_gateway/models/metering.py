@@ -23,6 +23,7 @@ class RuntimeMeteringSpan(Base):
         Index("ix_finops_span_version_started", "agent_version_id", "started_at"),
         Index("ix_finops_span_identity_started", "runtime_identity_id", "started_at"),
         Index("ix_finops_span_delegation_started", "delegation_id", "started_at"),
+        Index("ix_finops_span_tenant_started", "tenant_id", "started_at"),
         Index(
             "ix_finops_span_conversation_started",
             "runtime_conversation_id",
@@ -35,6 +36,7 @@ class RuntimeMeteringSpan(Base):
     )
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id = Column(UUID(as_uuid=True), nullable=True, index=True)
     ai_system_id = Column(UUID(as_uuid=True), nullable=True, index=True)
     agent_id = Column(UUID(as_uuid=True), nullable=True, index=True)
     agent_version_id = Column(UUID(as_uuid=True), nullable=True, index=True)

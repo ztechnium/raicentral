@@ -2135,18 +2135,24 @@ class RuntimeEnforcementService:
                     usage = extracted
             if not usage and not cost:
                 return
+            from rai_gateway.finops.tenant_stamp import resolve_tenant_id
+
+            tenant_id = resolve_tenant_id()
             settlement = FinOpsService(self._db).settle(
                 usage=usage,
                 cost=cost,
                 enforcement_receipt_id=receipt.id,
                 correlation_id=receipt.correlation_id,
+                tenant_id=tenant_id,
                 ai_system_id=receipt.ai_system_id,
                 agent_id=receipt.agent_id,
                 agent_version_id=receipt.agent_version_id,
                 runtime_identity_id=receipt.runtime_identity_id,
                 delegation_id=receipt.delegation_id,
             )
-            self._record_compatible_metering_span(receipt, settlement, usage, cost)
+            self._record_compatible_metering_span(
+                receipt, settlement, usage, cost, tenant_id=tenant_id
+            )
             # Reconcile hierarchical COST/TOKEN budget reservations.
             if receipt.correlation_id:
                 from rai_gateway.risk_intelligence.budgets import BudgetService
@@ -2170,6 +2176,8 @@ class RuntimeEnforcementService:
         settlement: Any,
         usage: dict[str, Any] | None,
         cost: dict[str, Any] | None,
+        *,
+        tenant_id: Any = None,
     ) -> None:
         from rai_gateway.finops.metering import RuntimeMeteringService
         from rai_gateway.models.evidence import RuntimeTrajectory
@@ -2188,6 +2196,7 @@ class RuntimeEnforcementService:
                 trajectory = matches[0]
         span_type = "TOOL_CALL" if getattr(receipt, "tool_id", None) else "MODEL_CALL"
         span = RuntimeMeteringService(self._db).record_span(
+            tenant_id=tenant_id or getattr(settlement, "tenant_id", None),
             ai_system_id=receipt.ai_system_id,
             agent_id=receipt.agent_id,
             agent_version_id=receipt.agent_version_id,

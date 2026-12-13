@@ -546,6 +546,7 @@ class FinOpsService:
         *,
         estimated_cost: float,
         currency: str = "USD",
+        tenant_id: UUID | None = None,
         ai_system_id: UUID | None = None,
         agent_id: UUID | None = None,
         agent_version_id: UUID | None = None,
@@ -561,7 +562,10 @@ class FinOpsService:
         pricing_entry_id: UUID | None = None,
         allocation: dict[str, Any] | None = None,
     ) -> UsageReservation:
+        from rai_gateway.finops.tenant_stamp import resolve_tenant_id
+
         row = UsageReservation(
+            tenant_id=resolve_tenant_id(tenant_id),
             ai_system_id=ai_system_id,
             agent_id=agent_id,
             agent_version_id=agent_version_id,
@@ -625,6 +629,7 @@ class FinOpsService:
         enforcement_receipt_id: UUID | None = None,
         correlation_id: str | None = None,
         allocation: dict[str, Any] | None = None,
+        tenant_id: UUID | None = None,
         ai_system_id: UUID | None = None,
         agent_id: UUID | None = None,
         agent_version_id: UUID | None = None,
@@ -748,7 +753,13 @@ class FinOpsService:
                 return explicit
             return getattr(reservation, name, None) if reservation else None
 
+        from rai_gateway.finops.tenant_stamp import resolve_tenant_id
+
         settlement = UsageSettlement(
+            tenant_id=resolve_tenant_id(
+                tenant_id,
+                fallback=_owned("tenant_id", None),
+            ),
             ai_system_id=_owned("ai_system_id", ai_system_id),
             agent_id=_owned("agent_id", agent_id),
             agent_version_id=_owned("agent_version_id", agent_version_id),
@@ -830,6 +841,7 @@ class FinOpsService:
         return {
             "id": str(row.id),
             "status": row.status,
+            "tenant_id": str(row.tenant_id) if row.tenant_id else None,
             "estimated_cost": row.estimated_cost,
             "currency": row.currency,
             "provider": row.provider,
@@ -853,6 +865,7 @@ class FinOpsService:
         return {
             "id": str(row.id),
             "reservation_id": str(row.reservation_id) if row.reservation_id else None,
+            "tenant_id": str(row.tenant_id) if row.tenant_id else None,
             "metering_source": row.metering_source,
             "actual_cost": row.actual_cost,
             "estimated_cost": row.estimated_cost,

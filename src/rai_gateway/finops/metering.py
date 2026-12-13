@@ -382,7 +382,13 @@ class RuntimeMeteringService:
         duration = fields.get("duration_ms")
         if duration is None and started and completed:
             duration = int((completed - started).total_seconds() * 1000)
+        from rai_gateway.finops.tenant_stamp import coerce_uuid, resolve_tenant_id
+
+        tenant_id = resolve_tenant_id(
+            coerce_uuid(fields.get("tenant_id")),
+        )
         span = RuntimeMeteringSpan(
+            tenant_id=tenant_id,
             ai_system_id=fields.get("ai_system_id"),
             agent_id=fields.get("agent_id"),
             agent_version_id=fields.get("agent_version_id"),
@@ -540,6 +546,7 @@ class RuntimeMeteringService:
                 self._db.flush()
                 return adopted
         settlement = UsageSettlement(
+            tenant_id=span.tenant_id,
             ai_system_id=span.ai_system_id,
             agent_id=span.agent_id,
             agent_version_id=span.agent_version_id,
@@ -725,6 +732,9 @@ class RuntimeMeteringService:
             "completed_at": span.completed_at.isoformat()
             if span.completed_at
             else None,
+            "tenant_id": str(span.tenant_id) if span.tenant_id else None,
+            "ai_system_id": str(span.ai_system_id) if span.ai_system_id else None,
+            "agent_id": str(span.agent_id) if span.agent_id else None,
             "trajectory_id": str(span.trajectory_id) if span.trajectory_id else None,
             "runtime_conversation_id": str(span.runtime_conversation_id)
             if span.runtime_conversation_id
