@@ -37,14 +37,17 @@ Python entry points:
 
 ## Relation to existing client hooks
 
-Cursor / Claude Code / Gemini CLI adapters in `rai_gateway.client_hooks` remain the native bridge. ACS is the versioned control layer those bridges (and future framework adapters in WP26) should converge on for message/handoff/tool control envelopes.
+Cursor / Claude Code / Gemini CLI adapters in `rai_gateway.client_hooks` remain the IDE/CLI bridge. ACS is the versioned control layer those bridges and native framework integrations (WP26) converge on for message/handoff/tool control envelopes.
+
+Native framework adapters (OpenAI Agents SDK, LangGraph, Google ADK, CrewAI, Microsoft Agent Framework) live in `rai_gateway.framework_integrations` — see `docs/developer/FRAMEWORK_INTEGRATIONS.md`.
 
 ## Conformance
 
 The conformance suite asserts version negotiation, MESSAGE/HANDOFF/TOOL_HOOK authority preservation, and receipt presence on deny paths. Passing conformance is evidence of ACS v1 compatibility — not a product certification.
 
+WP26 adds per-framework no-bypass contract tests on top of ACS conformance.
+
 ## Non-goals
 
-- Native framework SDKs (WP26)
 - Programmable guardrail providers (WP23) — see `docs/developer/PROGRAMMABLE_GUARDRAILS.md`
 - Premium licensing gates on the control path

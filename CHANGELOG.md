@@ -16,6 +16,11 @@ and a vulnerability report as release assets. See the
 
 ### Added
 
+- RAI-WP26 native framework integrations: ACS-backed adapters for OpenAI Agents
+  SDK, LangGraph, Google ADK, CrewAI, and Microsoft Agent Framework with
+  authorize-before-execute bypass guards and contract tests
+  (`framework_integrations/`, `docs/developer/FRAMEWORK_INTEGRATIONS.md`,
+  `examples/framework_integrations/`).
 - RAI-WP25 FinOps and cost attribution: `tenant_id` on metering/settlements,
   tenant + trajectory breakdown dimensions, budget-pressure alerts,
   reconciliation API, and developer docs (`finops/alerts.py`,
