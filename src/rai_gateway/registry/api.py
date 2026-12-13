@@ -616,10 +616,15 @@ class ContentCapturePolicy(BaseModel):
 
     Modes: FULL, REDACTED (secrets scrubbed, text kept), HASH_ONLY, METADATA_ONLY,
     DO_NOT_STORE. A kind left unset is not captured.
+
+    RAI-WP29: ``retention_days`` controls prompt-body purge eligibility;
+    ``link_prompt_catalog`` enables catalog version attribution.
     """
 
     prompt: str | None = None
     model_response: str | None = None
+    retention_days: int | None = None
+    link_prompt_catalog: bool | None = None
 
 
 @router.put("/agent-versions/{version_id}/content-capture")

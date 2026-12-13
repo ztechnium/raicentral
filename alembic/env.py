@@ -39,6 +39,7 @@ import rai_gateway.models.policy_engine  # noqa: F401 — policy engine tables
 import rai_gateway.models.policy_library  # noqa: F401 — Policy Library sources
 import rai_gateway.models.portfolio  # noqa: F401
 import rai_gateway.models.productization  # noqa: F401
+import rai_gateway.models.prompt_capture  # noqa: F401 — RAI-WP29
 import rai_gateway.models.registry  # noqa: F401 — WP1 registry tables
 import rai_gateway.models.risk_intelligence  # noqa: F401 — WP6
 import rai_gateway.models.runtime_enforcement  # noqa: F401

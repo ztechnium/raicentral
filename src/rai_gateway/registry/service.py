@@ -449,13 +449,17 @@ class RegistryService:
         return version
 
     def set_content_capture(
-        self, version_id: UUID, policy: dict[str, str]
+        self, version_id: UUID, policy: dict[str, object]
     ) -> AgentVersion:
-        """Set prompt/response evidence capture. Operational: allowed on any status."""
+        """Set prompt/response evidence capture. Operational: allowed on any status.
+
+        RAI-WP29 also accepts ``retention_days`` and ``link_prompt_catalog``.
+        """
         from rai_gateway.evidence.domain import ContentHandlingMode
+        from rai_gateway.prompt_capture.domain import DEFAULT_PROMPT_RETENTION_DAYS
 
         allowed = {m.value for m in ContentHandlingMode}
-        clean: dict[str, str] = {}
+        clean: dict[str, object] = {}
         for kind in ("prompt", "model_response"):
             value = policy.get(kind)
             if value is None:
@@ -467,6 +471,22 @@ class RegistryService:
                     f"{sorted(allowed)}"
                 )
             clean[kind] = mode
+        if "retention_days" in policy and policy.get("retention_days") is not None:
+            try:
+                days = int(policy["retention_days"])  # type: ignore[arg-type]
+            except (TypeError, ValueError) as exc:
+                raise RegistryError("retention_days must be an integer") from exc
+            if days < 0:
+                raise RegistryError("retention_days must be >= 0")
+            clean["retention_days"] = days
+        elif clean:
+            # Default retention when enabling capture without an explicit value.
+            clean["retention_days"] = DEFAULT_PROMPT_RETENTION_DAYS
+        if (
+            "link_prompt_catalog" in policy
+            and policy.get("link_prompt_catalog") is not None
+        ):
+            clean["link_prompt_catalog"] = bool(policy["link_prompt_catalog"])
         version = self.get_agent_version(version_id)
         version.evidence_content_policy = clean or None
         self._db.commit()

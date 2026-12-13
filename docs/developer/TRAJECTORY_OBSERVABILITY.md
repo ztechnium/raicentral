@@ -56,7 +56,10 @@ Legacy `POST /v1/trajectories/{id}/export` remains for WP5 clients.
 | Export metadata | `evidence:export` |
 | Export content bodies | `evidence:content:export` |
 
+## Related
+
+- Prompt capture version attribution (RAI-WP29) — see [PROMPT_CAPTURE.md](./PROMPT_CAPTURE.md)
+
 ## Non-goals
 
-- Prompt capture version attribution (RAI-WP29)
 - Premium SIEM connectors (RAI-WP42)

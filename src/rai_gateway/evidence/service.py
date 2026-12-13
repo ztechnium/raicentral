@@ -1020,12 +1020,15 @@ class TrajectoryService:
         response: str | None,
         model: str | None = None,
         provider: str | None = None,
+        prompt_id: str | None = None,
+        prompt_version: int | None = None,
     ) -> None:
         """Persist gateway-observed prompt/response per the agent version's policy.
 
         Nothing is stored unless the agent version opted in for that content kind, so
         raw text is never retained by default. Secrets are scrubbed by the content
-        handling mode before persistence.
+        handling mode before persistence. RAI-WP29 stamps version attribution when a
+        prompt body is captured.
         """
         from rai_gateway.evidence.content_policy import resolve_content_handling
 
@@ -1037,7 +1040,11 @@ class TrajectoryService:
         if receipt is None or receipt.agent_version_id is None:
             return
         policy = self._agent_content_policy(receipt.agent_version_id) or {}
-        wanted = {str(k).strip().lower() for k in policy}
+        wanted = {
+            str(k).strip().lower()
+            for k in policy
+            if str(k).strip().lower() in {"prompt", "model_response"}
+        }
         items = (
             (EvidenceEventType.PROMPT_OBSERVED.value, "prompt", "prompt", prompt),
             (
@@ -1056,17 +1063,23 @@ class TrajectoryService:
             if not text or kind not in wanted:
                 continue
             mode = resolve_content_handling(event_type, agent_policy=policy).value
+            payload: dict[str, Any] = {
+                field: text,
+                "provider": provider,
+                "observed_model": model,
+                "captured_by": "RAI_GATEWAY",
+            }
+            if kind == "prompt":
+                if prompt_id:
+                    payload["prompt_id"] = prompt_id
+                if prompt_version is not None:
+                    payload["prompt_version"] = prompt_version
             event, created = self.append_event(
                 trajectory,
                 event_type=event_type,
                 source_type=EvidenceSourceType.RAI_AUTHORITATIVE.value,
                 source_reference=f"receipt:{receipt_id}:{kind}",
-                payload={
-                    field: text,
-                    "provider": provider,
-                    "observed_model": model,
-                    "captured_by": "RAI_GATEWAY",
-                },
+                payload=payload,
                 occurred_at=receipt.started_at,
                 correlation_id=receipt.correlation_id,
                 content_handling_mode=mode,
@@ -1075,6 +1088,16 @@ class TrajectoryService:
                 self._maybe_create_content_artifact(
                     trajectory, event=event, event_type=event_type
                 )
+                if event_type == EvidenceEventType.PROMPT_OBSERVED.value:
+                    from rai_gateway.prompt_capture.service import PromptCaptureService
+
+                    PromptCaptureService(self._db).record_from_event(
+                        event,
+                        trajectory=trajectory,
+                        prompt_id=prompt_id,
+                        prompt_version=prompt_version,
+                        capture_opted_in=True,
+                    )
         self.refresh_coverage(trajectory)
         self._db.flush()
 
@@ -2206,6 +2229,17 @@ class TrajectoryService:
         if preview and len(preview) > 160:
             preview = preview[:159].rstrip() + "…"
 
+        attribution: dict[str, Any] = {}
+        try:
+            from rai_gateway.prompt_capture.service import PromptCaptureService
+
+            linked = PromptCaptureService(self._db).attribution_for_event(event.id)
+            if linked:
+                attribution = linked
+        except Exception:
+            attribution = {}
+
+        payload_ids = event.payload if isinstance(event.payload, dict) else {}
         return {
             "id": str(event.id),
             "trajectory_id": str(event.trajectory_id),
@@ -2228,6 +2262,26 @@ class TrajectoryService:
             "agent_id": str(trajectory.agent_id) if trajectory else None,
             "agent_name": names.get("agent_name"),
             "agent_avatar": names.get("agent_avatar"),
+            "agent_version_id": (
+                str(trajectory.agent_version_id)
+                if trajectory and trajectory.agent_version_id
+                else attribution.get("agent_version_id")
+            ),
+            "prompt_id": attribution.get("prompt_id")
+            or (
+                payload_ids.get("prompt_id")
+                if isinstance(payload_ids, dict)
+                else None
+            ),
+            "prompt_version": attribution.get("prompt_version")
+            or (
+                payload_ids.get("prompt_version")
+                if isinstance(payload_ids, dict)
+                else None
+            ),
+            "attribution_method": attribution.get("attribution_method"),
+            "template_fingerprint": attribution.get("template_fingerprint"),
+            "capture_record_id": attribution.get("capture_record_id"),
             "runtime_identity_id": (
                 str(trajectory.runtime_identity_id) if trajectory else None
             ),
