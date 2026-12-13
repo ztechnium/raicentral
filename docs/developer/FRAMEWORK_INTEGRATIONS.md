@@ -74,5 +74,5 @@ Cursor / Claude Code / Gemini CLI remain under `rai_gateway.client_hooks`. WP26 
 ## Non-goals
 
 - Pinning OpenAI Agents / LangGraph / ADK / CrewAI / Microsoft Agent Framework as required Core dependencies
-- Trajectory search UI (RAI-WP28)
+- Trajectory / session observability APIs (RAI-WP28) — see `TRAJECTORY_OBSERVABILITY.md`
 - Federated peer A2A trust (premium RAI-WP59)

@@ -29,6 +29,7 @@ _AUDIT_INDEX_MAPPINGS = {
         "decision": {"type": "keyword"},
         "execution_status": {"type": "keyword"},
         "correlation_id": {"type": "keyword"},
+        "trace_id": {"type": "keyword"},
         "action": {"type": "text"},
         "content_text": {"type": "text"},
         "principal": {"type": "keyword"},

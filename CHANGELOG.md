@@ -16,6 +16,9 @@ and a vulnerability report as release assets. See the
 
 ### Added
 
+- RAI-WP28 trajectory and session observability: session↔OTEL trace correlation,
+  `trace_id` audit search, OTEL span annotations, secret-scrubbed exports
+  (`trajectory_observability/`, `docs/developer/TRAJECTORY_OBSERVABILITY.md`).
 - RAI-WP26 native framework integrations: ACS-backed adapters for OpenAI Agents
   SDK, LangGraph, Google ADK, CrewAI, and Microsoft Agent Framework with
   authorize-before-execute bypass guards and contract tests

@@ -59,6 +59,7 @@ def index_evidence_event(
         "decision": payload.get("decision") or payload.get("effect"),
         "action": event.event_type,
         "correlation_id": event.correlation_id or trajectory.correlation_id,
+        "trace_id": event.trace_id,
         "content_text": _content_snippet(payload),
         "assurance": event.assurance_level,
     }
@@ -94,6 +95,7 @@ def index_enforcement_receipt(
         "decision": receipt.enforcement_decision,
         "execution_status": receipt.execution_status,
         "correlation_id": receipt.correlation_id,
+        "trace_id": receipt.trace_id,
         "principal": principal,
         "channel": channel,
         "action": receipt.action_digest,

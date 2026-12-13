@@ -38,6 +38,7 @@ Start with the [README](../README.md). [Current status](releases/SYSTEM_STATUS.m
 9f. [MCP gateway](developer/MCP_GATEWAY.md)
 9g. [FinOps cost attribution](developer/FINOPS_COST_ATTRIBUTION.md)
 9h. [Native framework integrations](developer/FRAMEWORK_INTEGRATIONS.md)
+9i. [Trajectory and session observability](developer/TRAJECTORY_OBSERVABILITY.md)
 10. [Onboarding Step 01 — Community foundations](onboarding/step-01-community-foundations.md)
 11. [Onboarding Step 02 — Durable sessions, sources and jobs](onboarding/step-02-sessions-sources-jobs.md)
 12. [Onboarding Step 03 — Extraction and AI configuration](onboarding/step-03-extraction-ai-configuration.md)

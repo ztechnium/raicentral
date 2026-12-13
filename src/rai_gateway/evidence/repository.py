@@ -62,10 +62,31 @@ def _apply_trajectory_filters(
     tokens: tuple[str, float] | None = None,
     cost: tuple[str, float] | None = None,
     trajectory_ids: tuple[UUID, ...] | None = None,
+    correlation_id: str | None = None,
+    client_session_id: str | None = None,
+    session_key: str | None = None,
+    otel_trace_id: str | None = None,
 ):
     T = RuntimeTrajectory
     if trajectory_ids:
         query = query.filter(T.id.in_(list(trajectory_ids)))
+    if correlation_id:
+        query = query.filter(T.correlation_id == correlation_id)
+    if client_session_id:
+        query = query.filter(T.client_session_id == client_session_id)
+    if session_key:
+        query = query.filter(T.session_key == session_key)
+    if otel_trace_id:
+        from rai_gateway.models.evidence import EvidenceEvent
+
+        query = query.filter(
+            db.query(EvidenceEvent.id)
+            .filter(
+                EvidenceEvent.trajectory_id == T.id,
+                EvidenceEvent.trace_id == otel_trace_id,
+            )
+            .exists()
+        )
     if ai_system_id:
         query = query.filter(T.ai_system_id == ai_system_id)
     if agent_id:
