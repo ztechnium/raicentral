@@ -16,6 +16,11 @@ and a vulnerability report as release assets. See the
 
 ### Added
 
+- RAI-WP27 Helm and Terraform packaging: expanded `deploy/helm/rai-control-plane`
+  (ConfigMap, ServiceAccount, Ingress, secret contract, pre-upgrade Alembic Job),
+  Terraform `helm_release` module under `deploy/terraform/rai-control-plane`,
+  offline smoke script, and deployment docs (`docs/deployment/kubernetes.md`,
+  `docs/deployment/terraform.md`).
 - RAI-WP29 prompt capture and version attribution: opt-in body capture,
   agent/prompt catalog version links, retention purge with attribution retained,
   secret redaction (`prompt_capture/`, Alembic `x2y3z4a5b6c7`,

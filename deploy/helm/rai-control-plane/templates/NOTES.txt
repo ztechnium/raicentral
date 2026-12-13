@@ -1,0 +1,22 @@
+RaiCentral Community Edition ({{ .Chart.AppVersion }}) — powered by Ztechnium.
+
+Release: {{ .Release.Name }}
+Namespace: {{ .Release.Namespace }}
+Secret: {{ include "rai-control-plane.secretName" . }}
+Migration Job: {{ if .Values.migration.enabled }}enabled (pre-upgrade Alembic hook){{ else }}disabled{{ end }}
+
+1. Confirm readiness:
+   kubectl -n {{ .Release.Namespace }} rollout status deploy/{{ include "rai-control-plane.fullname" . }}
+   kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "rai-control-plane.fullname" . }} 8000:{{ .Values.service.port }}
+   curl -fsS http://127.0.0.1:8000/health
+   curl -fsS http://127.0.0.1:8000/ready
+
+2. Secrets must never be committed. Create or sync the Secret named above with at least:
+   DATABASE_URL, JWT_SECRET_KEY, EVIDENCE_ENCRYPTION_KEY
+
+3. Upgrade (runs Alembic hook first when migration.enabled=true):
+   helm upgrade {{ .Release.Name }} ./deploy/helm/rai-control-plane \
+     -n {{ .Release.Namespace }} \
+     -f deploy/helm/rai-control-plane/values.yaml
+
+Docs: docs/deployment/kubernetes.md

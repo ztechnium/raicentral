@@ -1,0 +1,45 @@
+{{- if .Values.migration.enabled }}
+{{/*
+Pre-upgrade hook only. First install relies on the container entrypoint
+(`alembic upgrade head`) because an existing Secret / chart Secret may not yet
+be available to hooks that run before regular resources.
+*/}}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "rai-control-plane.fullname" . }}-migrate
+  labels:
+    {{- include "rai-control-plane.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": pre-upgrade
+    "helm.sh/hook-weight": "-5"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+    {{- with .Values.migration.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  backoffLimit: {{ .Values.migration.backoffLimit }}
+  activeDeadlineSeconds: {{ .Values.migration.activeDeadlineSeconds }}
+  template:
+    metadata:
+      labels:
+        {{- include "rai-control-plane.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: migrate
+    spec:
+      restartPolicy: Never
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: alembic-upgrade
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["alembic", "upgrade", "head"]
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "rai-control-plane.secretName" . }}
+                  key: {{ include "rai-control-plane.databaseUrlKey" . }}
+{{- end }}

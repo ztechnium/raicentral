@@ -4,7 +4,7 @@ kind: HorizontalPodAutoscaler
 metadata:
   name: {{ include "rai-control-plane.fullname" . }}
   labels:
-    app.kubernetes.io/name: rai-control-plane
+    {{- include "rai-control-plane.labels" . | nindent 4 }}
 spec:
   scaleTargetRef:
     apiVersion: apps/v1
