@@ -68,6 +68,7 @@ Start with the [README](../README.md). [Current status](releases/SYSTEM_STATUS.m
 - [Security assurance](security/SECURITY_ASSURANCE.md)
 - [Threat model](security/THREAT_MODEL.md)
 - [Penetration-test regression map](security/PENTEST_REGRESSION.md)
+- [Evaluation UI and datasets (RAI-WP30)](developer/EVALUATION_UI.md)
 - [Kubernetes Helm deployment (RAI-WP27)](deployment/kubernetes.md)
 - [Terraform Helm module (RAI-WP27)](deployment/terraform.md)
 - [Kubernetes reference chart](../deploy/helm/rai-control-plane/Chart.yaml)

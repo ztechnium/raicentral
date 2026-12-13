@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from rai_gateway.core.observability import log_siem_event, logger
 from rai_gateway.evaluations.domain import (
     IMPACT_MAP,
+    LIVE_ASSURANCE_RUNNER_TYPES,
     AssuranceStatus,
     CaseResultStatus,
     EvaluationEnvironment,
@@ -203,6 +204,65 @@ class EvaluationService:
         self._db.commit()
         self._db.refresh(case)
         return self._serialize_case(case)
+
+    def set_case_human_decision(
+        self,
+        suite_id: UUID,
+        case_id: UUID,
+        *,
+        passed: bool,
+        reviewer: str,
+        score: float | None = None,
+        explanation: str | None = None,
+    ) -> dict[str, Any]:
+        """Attach a human review decision to a draft suite case fixture.
+
+        Published suite versions are immutable — operators must create a new
+        suite version (same suite_key) to change datasets or decisions.
+        """
+        suite = self._get_suite(suite_id)
+        self._validate_ai_system_ownership(suite.ai_system_id)
+        if suite.published:
+            raise SuiteImmutableError(
+                "Published suite versions are immutable; create a new suite version"
+            )
+        case = (
+            self._db.query(EvaluationCase)
+            .filter(
+                EvaluationCase.id == case_id,
+                EvaluationCase.suite_id == suite.id,
+            )
+            .first()
+        )
+        if not case:
+            raise EvaluationNotFoundError("Evaluation case not found")
+        fixture = dict(case.input_fixture or {})
+        fixture["human_decision"] = {
+            "pass": bool(passed),
+            "passed": bool(passed),
+            "score": float(score if score is not None else (1.0 if passed else 0.0)),
+            "reviewer": reviewer,
+            "reviewed_at": _utcnow().isoformat(),
+            "explanation": explanation,
+        }
+        case.input_fixture = fixture
+        self._db.commit()
+        self._db.refresh(case)
+        return self._serialize_case(case)
+
+    def list_supported_runners(self) -> dict[str, Any]:
+        """Catalog of runner types exposed to the Evaluation UI (RAI-WP30)."""
+        return {
+            "items": [
+                {
+                    "runner_type": rt.value,
+                    "live_assurance": rt.value in LIVE_ASSURANCE_RUNNER_TYPES,
+                    "label": rt.value.replace("_", " ").title(),
+                }
+                for rt in RunnerType
+            ],
+            "live_assurance_runner_types": sorted(LIVE_ASSURANCE_RUNNER_TYPES),
+        }
 
     def list_suites(
         self,

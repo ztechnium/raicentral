@@ -197,6 +197,12 @@ export const navSections: NavSection[] = [
         icon: "scan-text",
         roles: ["General Admin", "RAI Officer"],
       },
+      {
+        label: "Evaluations",
+        href: "/risk/evaluations",
+        icon: "flask-conical",
+        roles: ["General Admin", "RAI Officer", "Auditor", "Business Approver"],
+      },
     ],
   },
   {

@@ -29,10 +29,18 @@ describe("prompt ownership navigation", () => {
     expect(labels).not.toContain("Audit");
     const items = navSections.flatMap((section) => section.items.map((item) => item.href));
     expect(items).toContain("/organization/team");
+    expect(items).toContain("/risk/evaluations");
     expect(items).not.toContain("/administration/users");
     expect(items).not.toContain("/administration/feature-flags");
     expect(items).not.toContain("/audit/logs");
     expect(items).not.toContain("/pilot");
+  });
+
+  it("exposes Evaluations under Risk (RAI-WP30)", () => {
+    const risk = navSections.find((s) => s.label === "Risk");
+    expect(risk).toBeTruthy();
+    const labels = risk!.items.map((i) => i.label);
+    expect(labels).toContain("Evaluations");
   });
 
   it("keeps a single Integrations entry, under Organization", () => {

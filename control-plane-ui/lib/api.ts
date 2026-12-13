@@ -2007,6 +2007,24 @@ export function addEvaluationCase(
   return apiPost<EvaluationCase>(`/v1/evaluation-suites/${suiteId}/cases`, payload);
 }
 
+export function setEvaluationCaseHumanDecision(
+  suiteId: string,
+  caseId: string,
+  payload: { passed: boolean; score?: number; explanation?: string },
+) {
+  return apiPost<EvaluationCase>(
+    `/v1/evaluation-suites/${suiteId}/cases/${caseId}/human-decision`,
+    payload,
+  );
+}
+
+export function listEvaluationRunners() {
+  return apiGet<{
+    items: Array<{ runner_type: string; live_assurance: boolean; label: string }>;
+    live_assurance_runner_types: string[];
+  }>(`/v1/evaluation-runners`);
+}
+
 export function listEvaluationRequirements(params?: {
   ai_system_id?: string;
   environment?: string;
