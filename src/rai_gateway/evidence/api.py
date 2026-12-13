@@ -53,6 +53,12 @@ def list_trajectories(
     tokens: str | None = Query(default=None, description="e.g. gt:1000"),
     cost: str | None = Query(default=None, description="e.g. lte:0.5"),
     q: str | None = Query(default=None, description="Full-text search (Elasticsearch)"),
+    correlation_id: str | None = Query(default=None),
+    client_session_id: str | None = Query(default=None),
+    session_key: str | None = Query(default=None),
+    otel_trace_id: str | None = Query(
+        default=None, description="Filter trajectories that recorded this OTEL trace id"
+    ),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
 ):
@@ -98,6 +104,10 @@ def list_trajectories(
         model=model,
         department_id=department_id,
         delegator_id=delegator_id,
+        correlation_id=correlation_id,
+        client_session_id=client_session_id,
+        session_key=session_key,
+        otel_trace_id=otel_trace_id,
         **numeric,
     )
     if trajectory_ids is not None:
@@ -302,6 +312,9 @@ def search_runtime_audit(
     execution_status: str | None = Query(default=None),
     assurance: str | None = Query(default=None),
     correlation_id: str | None = Query(default=None),
+    trace_id: str | None = Query(
+        default=None, description="OpenTelemetry / runtime trace id"
+    ),
     receipt_id: UUID | None = Query(default=None),
     event_type: str | None = Query(default=None),
     record_kind: str | None = Query(
@@ -371,6 +384,7 @@ def search_runtime_audit(
         execution_status=execution_status,
         assurance=assurance,
         correlation_id=correlation_id,
+        trace_id=trace_id,
         receipt_id=receipt_id,
         event_type=event_type,
         record_kind=kind,  # type: ignore[arg-type]

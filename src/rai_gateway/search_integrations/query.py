@@ -64,6 +64,8 @@ def _bool_filter(filters: AuditSearchFilters) -> list[dict[str, Any]]:
         must.append({"term": {"execution_status": filters.execution_status}})
     if filters.correlation_id:
         must.append({"term": {"correlation_id": filters.correlation_id}})
+    if getattr(filters, "trace_id", None):
+        must.append({"term": {"trace_id": filters.trace_id}})
     if filters.conversation_id:
         must.append({"term": {"conversation_id": filters.conversation_id}})
     if filters.principal:

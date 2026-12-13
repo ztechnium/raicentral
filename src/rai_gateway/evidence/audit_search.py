@@ -56,6 +56,7 @@ class AuditSearchFilters:
     execution_status: str | None = None
     assurance: str | None = None
     correlation_id: str | None = None
+    trace_id: str | None = None
     receipt_id: UUID | None = None
     event_type: str | None = None
     record_kind: RecordKind | None = None
@@ -212,6 +213,8 @@ class AuditSearchService:
             query = query.filter(
                 RuntimeEnforcementReceipt.correlation_id == filters.correlation_id
             )
+        if filters.trace_id:
+            query = query.filter(RuntimeEnforcementReceipt.trace_id == filters.trace_id)
         if filters.receipt_id:
             query = query.filter(RuntimeEnforcementReceipt.id == filters.receipt_id)
         if filters.conversation_id:
@@ -360,6 +363,8 @@ class AuditSearchService:
             query = query.filter(RuntimeTrajectory.id == filters.trajectory_id)
         if filters.correlation_id:
             query = query.filter(EvidenceEvent.correlation_id == filters.correlation_id)
+        if filters.trace_id:
+            query = query.filter(EvidenceEvent.trace_id == filters.trace_id)
         if filters.assurance:
             query = query.filter(EvidenceEvent.assurance_level == filters.assurance)
         resolved_event_type = filters.event_type
