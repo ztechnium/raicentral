@@ -1,0 +1,5 @@
+# Copy to terraform.tfvars locally. Do not commit real cluster paths or secrets.
+namespace            = "raicentral"
+existing_secret_name = "rai-db"
+ha                   = true
+# kubeconfig_path    = "~/.kube/config"

@@ -4,11 +4,11 @@ kind: NetworkPolicy
 metadata:
   name: {{ include "rai-control-plane.fullname" . }}-egress
   labels:
-    app.kubernetes.io/name: rai-control-plane
+    {{- include "rai-control-plane.labels" . | nindent 4 }}
 spec:
   podSelector:
     matchLabels:
-      app.kubernetes.io/name: rai-control-plane
+      {{- include "rai-control-plane.selectorLabels" . | nindent 6 }}
   policyTypes:
     - Egress
   egress:

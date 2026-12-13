@@ -1,0 +1,39 @@
+# Smoke / CI render overlay for RAI-WP27.
+# Uses a named existing Secret — no plaintext credentials in git.
+# Usage:
+#   helm template smoke ./deploy/helm/rai-control-plane \
+#     -f deploy/helm/rai-control-plane/values.yaml \
+#     -f deploy/helm/rai-control-plane/values-smoke.yaml
+
+secrets:
+  create: false
+  existingSecret: rai-smoke-secrets
+
+postgresql:
+  existingSecret: ""
+
+migration:
+  enabled: true
+
+serviceAccount:
+  create: true
+
+ingress:
+  enabled: true
+  className: nginx
+  hosts:
+    - host: rai.smoke.example
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - hosts:
+        - rai.smoke.example
+      secretName: rai-smoke-tls
+
+config:
+  LOG_LEVEL: INFO
+  ENVIRONMENT: staging
+  FAIL_CLOSED_ON_RAI_UNAVAILABLE: "true"
+  GATEWAY_ENFORCEMENT_MODE: ENFORCE
+  ADMIN_BOOTSTRAP_ENABLED: "false"

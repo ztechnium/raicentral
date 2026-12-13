@@ -44,12 +44,15 @@ recorded as `FAILED` — treat that as a drill negative.
 ```bash
 helm upgrade --install rai ./deploy/helm/rai-control-plane \
   -f deploy/helm/rai-control-plane/values.yaml \
-  -f deploy/helm/rai-control-plane/values-ha.yaml
+  -f deploy/helm/rai-control-plane/values-ha.yaml \
+  --set secrets.existingSecret=rai-db \
+  --set postgresql.existingSecret=
 ```
 
 `values-ha.yaml` sets `replicaCount: 2`, enables **PodDisruptionBudget**
 (`minAvailable: 1`), and enables **HPA** (`minReplicas: 2`). Pair with managed
-PostgreSQL and keep provider API keys only on gateway pods.
+PostgreSQL and keep provider API keys only on gateway pods. Full install,
+secrets, and upgrade hooks: `docs/deployment/kubernetes.md` (RAI-WP27).
 
 ## Outage drills
 

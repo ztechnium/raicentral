@@ -2,7 +2,7 @@
 
 **Status:** Canonical
 
-**Last reviewed:** 2026-12-11
+**Last reviewed:** 2026-12-13
 
 **Product stage:** Alpha
 
@@ -38,6 +38,7 @@ No certification has been granted. Words such as certified, compliant, or produc
 | Native framework integrations | OpenAI Agents SDK, LangGraph, Google ADK, CrewAI, Microsoft Agent Framework adapters over ACS with no-bypass contract tests (RAI-WP26) |
 | Trajectory / session observability | Session↔OTEL trace correlation, audit/trace search, secret-scrubbed exports (RAI-WP28) |
 | Prompt capture / version attribution | Opt-in prompt body capture, agent/catalog version links, retention purge, redaction (RAI-WP29) |
+| Helm / Terraform packaging | Reproducible CE Helm chart with secret refs, pre-upgrade Alembic Job, HA overlay, Terraform `helm_release` module, offline smoke (RAI-WP27) |
 | OWASP Agentic Top 10 mapping | Evidence-backed ASI01–ASI10 FULL/PARTIAL/MISSING matrix; no certification claim (RAI-WP14) |
 | Evidence | Trajectories and the runtime audit explorer. A client `conversation_id` can still be stored on a trajectory. There is no Conversations page |
 | Risk | Overview, budgets, findings, monitoring, emergency controls, and content evaluation |

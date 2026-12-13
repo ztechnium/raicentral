@@ -1,8 +1,21 @@
-# RaiCentral Community Edition Helm chart
+# RaiCentral Community Edition Helm chart (RAI-WP27)
 
 apiVersion: v2
 name: rai-control-plane
-description: Single-instance RaiCentral Community Edition, powered by Ztechnium.
+description: >
+  Single-organization RaiCentral Community Edition control plane (API gateway).
+  Powered by Ztechnium. Secrets must come from an existing Kubernetes Secret;
+  this chart does not ship credentials.
 type: application
-version: 0.1.0
+version: 0.2.0
 appVersion: "1.0.2"
+keywords:
+  - raicentral
+  - ai-governance
+  - gateway
+home: https://raicentral.com
+sources:
+  - https://github.com/ztechnium/raicentral
+maintainers:
+  - name: Ztechnium
+    url: https://ztechnium.com

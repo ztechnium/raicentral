@@ -3,42 +3,69 @@ kind: Deployment
 metadata:
   name: {{ include "rai-control-plane.fullname" . }}
   labels:
-    app.kubernetes.io/name: rai-control-plane
+    {{- include "rai-control-plane.labels" . | nindent 4 }}
 spec:
+  {{- if not .Values.autoscaling.enabled }}
   replicas: {{ .Values.replicaCount }}
+  {{- end }}
   selector:
     matchLabels:
-      app.kubernetes.io/name: rai-control-plane
+      {{- include "rai-control-plane.selectorLabels" . | nindent 6 }}
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: rai-control-plane
+        {{- include "rai-control-plane.selectorLabels" . | nindent 8 }}
+        {{- include "rai-control-plane.labels" . | nindent 8 }}
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
     spec:
+      serviceAccountName: {{ include "rai-control-plane.serviceAccountName" . }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       containers:
         - name: rai-gateway
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           ports:
-            - containerPort: 8000
+            - containerPort: {{ .Values.service.port }}
               name: http
+          envFrom:
+            - configMapRef:
+                name: {{ include "rai-control-plane.fullname" . }}-config
           env:
-            - name: LOG_LEVEL
-              value: {{ .Values.env.LOG_LEVEL | quote }}
-            - name: FAIL_CLOSED_ON_RAI_UNAVAILABLE
-              value: {{ .Values.env.FAIL_CLOSED_ON_RAI_UNAVAILABLE | quote }}
-            - name: GATEWAY_ENFORCEMENT_MODE
-              value: {{ .Values.env.GATEWAY_ENFORCEMENT_MODE | quote }}
-            - name: PROVIDER_GATEWAY_ISOLATED_CREDENTIALS
-              value: {{ .Values.env.PROVIDER_GATEWAY_ISOLATED_CREDENTIALS | quote }}
-            - name: SDK_RATE_LIMIT_PER_MINUTE
-              value: {{ .Values.rateLimits.sdkPerMinute | quote }}
-            - name: OBJECT_STORAGE_BACKEND
-              value: {{ .Values.objectStorage.backend | quote }}
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef:
-                  name: {{ .Values.postgresql.existingSecret }}
-                  key: {{ .Values.postgresql.urlKey }}
+                  name: {{ include "rai-control-plane.secretName" . }}
+                  key: {{ include "rai-control-plane.databaseUrlKey" . }}
+            - name: JWT_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "rai-control-plane.secretName" . }}
+                  key: {{ .Values.secrets.keys.jwtSecretKey }}
+            - name: EVIDENCE_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "rai-control-plane.secretName" . }}
+                  key: {{ .Values.secrets.keys.evidenceEncryptionKey }}
+            {{- if .Values.redis.enabled }}
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "rai-control-plane.secretName" . }}
+                  key: {{ .Values.secrets.keys.redisUrl }}
+                  optional: true
+            {{- end }}
+            - name: AUDIT_INTEGRITY_HMAC_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "rai-control-plane.secretName" . }}
+                  key: {{ .Values.secrets.keys.auditIntegrityHmacKey }}
+                  optional: true
           livenessProbe:
             httpGet:
               path: /health
@@ -53,15 +80,29 @@ spec:
             periodSeconds: 10
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
 ---
 apiVersion: v1
 kind: Service
 metadata:
   name: {{ include "rai-control-plane.fullname" . }}
+  labels:
+    {{- include "rai-control-plane.labels" . | nindent 4 }}
 spec:
   type: {{ .Values.service.type }}
   selector:
-    app.kubernetes.io/name: rai-control-plane
+    {{- include "rai-control-plane.selectorLabels" . | nindent 4 }}
   ports:
     - port: {{ .Values.service.port }}
       targetPort: http

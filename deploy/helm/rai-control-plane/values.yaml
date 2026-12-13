@@ -1,6 +1,12 @@
-# RaiCentral Community Edition on Kubernetes, powered by Ztechnium.
-# One API process. It does not create organizations.
-# Put DATABASE_URL in the secret named by postgresql.existingSecret.
+# RaiCentral Community Edition on Kubernetes (RAI-WP27).
+# Powered by Ztechnium. One organization per deployment.
+#
+# SECURITY: Do not put real passwords, JWT keys, or API tokens in this file.
+# Point secrets.existingSecret (or postgresql.existingSecret) at a Secret you
+# create out-of-band (External Secrets, Sealed Secrets, or kubectl).
+
+nameOverride: ""
+fullnameOverride: ""
 
 replicaCount: 2
 
@@ -8,6 +14,13 @@ image:
   repository: rai-gateway
   tag: latest
   pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
 
 service:
   type: ClusterIP
@@ -35,10 +48,24 @@ networkEnforcement:
   enabled: false
   workloadEgressDenyInternet: true
 
-postgresql:
-  # External managed Postgres recommended for production
-  existingSecret: rai-db
-  urlKey: DATABASE_URL
+# Non-secret configuration → ConfigMap
+config:
+  LOG_LEVEL: INFO
+  ENVIRONMENT: production
+  TENANCY_MODE: single
+  DEFAULT_TENANT_SLUG: default
+  FAIL_CLOSED_ON_RAI_UNAVAILABLE: "true"
+  GATEWAY_ENFORCEMENT_MODE: ENFORCE
+  PROVIDER_GATEWAY_ISOLATED_CREDENTIALS: "false"
+  ADMIN_BOOTSTRAP_ENABLED: "false"
+  OBJECT_STORAGE_BACKEND: postgres
+  SDK_RATE_LIMIT_PER_MINUTE: "600"
+
+# Back-compat alias used by older overlays / docs
+env: {}
+
+rateLimits:
+  sdkPerMinute: 600
 
 objectStorage:
   backend: postgres # postgres | s3 | minio
@@ -48,17 +75,56 @@ objectStorage:
 oidc:
   jwksUrl: ""
 
-rateLimits:
-  sdkPerMinute: 600
+# Secret contract (RAI-WP27).
+# Prefer an existing Secret that already holds DATABASE_URL, JWT_SECRET_KEY,
+# EVIDENCE_ENCRYPTION_KEY, and optionally REDIS_URL / AUDIT_INTEGRITY_HMAC_KEY.
+secrets:
+  # When false (default), the chart never creates a Secret and requires
+  # existingSecret (or postgresql.existingSecret) to be set.
+  create: false
+  existingSecret: ""
+  # Keys inside the Secret (operators may remap).
+  keys:
+    databaseUrl: DATABASE_URL
+    jwtSecretKey: JWT_SECRET_KEY
+    evidenceEncryptionKey: EVIDENCE_ENCRYPTION_KEY
+    redisUrl: REDIS_URL
+    auditIntegrityHmacKey: AUDIT_INTEGRITY_HMAC_KEY
+  # Lab-only: used when secrets.create=true. Leave empty in git; smoke overlays
+  # may set placeholders. Never commit production material here.
+  data: {}
 
-env:
-  LOG_LEVEL: INFO
-  FAIL_CLOSED_ON_RAI_UNAVAILABLE: "true"
-  GATEWAY_ENFORCEMENT_MODE: ENFORCE
-  PROVIDER_GATEWAY_ISOLATED_CREDENTIALS: "false"
+# Legacy alias: if set, used when secrets.existingSecret is empty.
+postgresql:
+  existingSecret: rai-db
+  urlKey: DATABASE_URL
+
+redis:
+  # When true, REDIS_URL is mounted from the shared secrets Secret.
+  enabled: true
+
+migration:
+  # Pre-install / pre-upgrade Job runs `alembic upgrade head` before new pods.
+  # Gateway entrypoint also migrates; the Job makes upgrades explicit and ordered.
+  enabled: true
+  backoffLimit: 3
+  activeDeadlineSeconds: 600
+  annotations: {}
 
 ingress:
   enabled: false
   className: ""
+  annotations: {}
   hosts: []
+  # Example:
+  # hosts:
+  #   - host: rai.example.com
+  #     paths:
+  #       - path: /
+  #         pathType: Prefix
   tls: []
+
+podAnnotations: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

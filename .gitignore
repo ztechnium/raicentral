@@ -82,3 +82,6 @@ control-plane-ui/.turbo/
 # GCP service account keys (never commit)
 vertex-gemini.json
 *-sa-key.json
+# Local terraform plugin caches (lockfiles are kept)
+deploy/terraform/**/.terraform/
+deploy/terraform/**/*.tfstate*
