@@ -64,6 +64,14 @@ class CaseCreate(BaseModel):
     sort_order: int = 0
 
 
+class HumanDecisionBody(BaseModel):
+    """Human review decision for a draft suite dataset case (RAI-WP30)."""
+
+    passed: bool
+    score: float | None = None
+    explanation: str | None = None
+
+
 class RequirementCreate(BaseModel):
     ai_system_id: UUID
     name: str = Field(..., min_length=1)
@@ -191,6 +199,37 @@ def add_case(
         )
     except EvaluationError as exc:
         raise _handle(exc) from exc
+
+
+@router.post("/evaluation-suites/{suite_id}/cases/{case_id}/human-decision")
+def set_case_human_decision(
+    suite_id: UUID,
+    case_id: UUID,
+    payload: HumanDecisionBody,
+    tenant: TenantContext = Depends(require_permission("evaluation:manage")),
+    svc: EvaluationService = Depends(_svc),
+):
+    """Record a human review decision on a draft suite case (datasets)."""
+    try:
+        return svc.set_case_human_decision(
+            suite_id,
+            case_id,
+            passed=payload.passed,
+            reviewer=_actor(tenant.principal),
+            score=payload.score,
+            explanation=payload.explanation,
+        )
+    except EvaluationError as exc:
+        raise _handle(exc) from exc
+
+
+@router.get("/evaluation-runners")
+def list_runners(
+    tenant: TenantContext = Depends(require_permission("evaluation:read")),
+    svc: EvaluationService = Depends(_svc),
+):
+    """Supported evaluation runner catalog for the console (RAI-WP30)."""
+    return svc.list_supported_runners()
 
 
 # --- Requirements ---------------------------------------------------------

@@ -16,6 +16,9 @@ and a vulnerability report as release assets. See the
 
 ### Added
 
+- RAI-WP30 evaluation UI and datasets: Risk → Evaluations console for suites,
+  dataset cases, human-review decisions, live runner catalog, and run results
+  (`/risk/evaluations`, human-decision API, `docs/developer/EVALUATION_UI.md`).
 - RAI-WP27 Helm and Terraform packaging: expanded `deploy/helm/rai-control-plane`
   (ConfigMap, ServiceAccount, Ingress, secret contract, pre-upgrade Alembic Job),
   Terraform `helm_release` module under `deploy/terraform/rai-control-plane`,
