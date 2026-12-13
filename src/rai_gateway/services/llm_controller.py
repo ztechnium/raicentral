@@ -70,6 +70,7 @@ from rai_gateway.services.provider_settings_store import (
     load_provider_settings_into_runtime,
 )
 from rai_gateway.services.rai_guard import RaiGuardService
+from rai_gateway.prompt_capture.api import router as prompt_capture_router
 from rai_gateway.trajectory_observability.api import (
     router as trajectory_observability_router,
 )
@@ -94,6 +95,7 @@ app.include_router(network_enforcement_router)
 app.include_router(client_hooks_router)
 app.include_router(evidence_router)
 app.include_router(trajectory_observability_router)
+app.include_router(prompt_capture_router)
 app.include_router(risk_intelligence_router)
 app.include_router(evaluations_router)
 app.include_router(governance_router)

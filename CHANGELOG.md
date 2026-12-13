@@ -16,6 +16,10 @@ and a vulnerability report as release assets. See the
 
 ### Added
 
+- RAI-WP29 prompt capture and version attribution: opt-in body capture,
+  agent/prompt catalog version links, retention purge with attribution retained,
+  secret redaction (`prompt_capture/`, Alembic `x2y3z4a5b6c7`,
+  `docs/developer/PROMPT_CAPTURE.md`).
 - RAI-WP28 trajectory and session observability: session↔OTEL trace correlation,
   `trace_id` audit search, OTEL span annotations, secret-scrubbed exports
   (`trajectory_observability/`, `docs/developer/TRAJECTORY_OBSERVABILITY.md`).
