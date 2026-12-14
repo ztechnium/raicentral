@@ -13,12 +13,22 @@ from rai_gateway.risk_intelligence.domain import (
     SEVERITY_RANK,
     RiskLevel,
     RiskScopeType,
-    RiskScoreBreakdown,
     RiskSeverity,
     dominant_severity,
 )
 from rai_gateway.risk_intelligence.repository import RiskIntelligenceRepository
+from rai_gateway.risk_intelligence.scoring import (
+    attribution_scope_pairs,
+    build_score_breakdown,
+    explain_score,
+    extract_attribution,
+    level_from_score,
+    merge_attribution,
+    points_for_severity,
+    scoring_formula,
+)
 
+# Re-export for callers that imported SCORE_BY_SEVERITY / level_from_score here.
 SCORE_BY_SEVERITY = {
     RiskSeverity.INFO.value: 2,
     RiskSeverity.LOW.value: 8,
@@ -26,20 +36,6 @@ SCORE_BY_SEVERITY = {
     RiskSeverity.HIGH.value: 30,
     RiskSeverity.CRITICAL.value: 45,
 }
-
-
-def level_from_score(score: int, high_count: int) -> str:
-    if high_count >= 1 and score >= 45:
-        return RiskLevel.CRITICAL.value
-    if score >= 70 or high_count >= 3:
-        return RiskLevel.CRITICAL.value
-    if score >= 45:
-        return RiskLevel.HIGH.value
-    if score >= 25:
-        return RiskLevel.MEDIUM.value
-    if score >= 8:
-        return RiskLevel.LOW.value
-    return RiskLevel.NONE.value
 
 
 class RiskStateService:
@@ -67,25 +63,69 @@ class RiskStateService:
             scopes.append((RiskScopeType.AGENT.value, str(signal.agent_id)))
         scopes.append((RiskScopeType.AI_SYSTEM.value, str(signal.ai_system_id)))
 
+        # RAI-WP33: also roll MODEL / TOOL / DATA scopes from attribution.
+        attribution = extract_attribution(signal)
+        for scope_type, scope_id in attribution_scope_pairs(attribution):
+            scopes.append((scope_type, scope_id))
+
+        # De-dupe while preserving order
+        seen: set[tuple[str, str]] = set()
+        unique_scopes: list[tuple[str, str]] = []
+        for item in scopes:
+            if item in seen:
+                continue
+            seen.add(item)
+            unique_scopes.append(item)
+
         updated = []
-        for scope_type, scope_id in scopes:
+        for scope_type, scope_id in unique_scopes:
             updated.append(
                 self._upsert_from_signal(
-                    signal, scope_type=scope_type, scope_id=scope_id
+                    signal,
+                    scope_type=scope_type,
+                    scope_id=scope_id,
+                    attribution=attribution,
                 )
             )
         return updated
 
     def _upsert_from_signal(
-        self, signal: RiskSignal, *, scope_type: str, scope_id: str
+        self,
+        signal: RiskSignal,
+        *,
+        scope_type: str,
+        scope_id: str,
+        attribution: dict[str, dict[str, str]] | None = None,
     ) -> Any:
         existing = self._repo.get_risk_state(scope_type, scope_id)
-        add = SCORE_BY_SEVERITY.get(signal.severity, 5)
-        drivers = []
+        add = points_for_severity(signal.severity)
+        drivers: list[str] = []
+        contributions: list[dict[str, Any]] = []
+        prior_attribution: dict[str, Any] | None = None
         if existing and existing.score_breakdown:
             drivers = list(existing.score_breakdown.get("drivers") or [])
-        drivers.append(f"+ {signal.severity} {signal.signal_type}")
+            contributions = list(existing.score_breakdown.get("contributions") or [])
+            prior_attribution = existing.score_breakdown.get("attribution")
+        drivers.append(f"+ {signal.severity} {signal.signal_type} (+{add})")
         drivers = drivers[-12:]
+
+        attr = attribution if attribution is not None else extract_attribution(signal)
+        contributions.append(
+            {
+                "signal_type": signal.signal_type,
+                "severity": signal.severity,
+                "points": add,
+                "attribution": attr,
+            }
+        )
+        contributions = contributions[-20:]
+        attribution_rollups = merge_attribution(
+            prior_attribution,
+            attribution=attr,
+            severity=signal.severity,
+            points=add,
+            signal_type=signal.signal_type,
+        )
 
         signal_count = (existing.signal_count if existing else 0) + 1
         high_count = existing.high_severity_count if existing else 0
@@ -107,6 +147,7 @@ class RiskStateService:
             ),
             "confidence": signal.confidence,
             "sensitivity": signal.sensitivity,
+            "attribution": attr,
         }
         return self._repo.upsert_risk_state(
             ai_system_id=signal.ai_system_id,
@@ -116,7 +157,12 @@ class RiskStateService:
             cumulative_score=score,
             signal_count=signal_count,
             high_severity_count=high_count,
-            score_breakdown=RiskScoreBreakdown(score=score, drivers=drivers).to_dict(),
+            score_breakdown=build_score_breakdown(
+                score=score,
+                drivers=drivers,
+                contributions=contributions,
+                attribution=attribution_rollups,
+            ),
             dimensions=dims,
             last_signal_at=signal.occurred_at or datetime.now(timezone.utc),
             monitoring_status=existing.monitoring_status if existing else "NONE",
@@ -173,8 +219,22 @@ class RiskStateService:
             "constraints": [self.serialize_constraint(c) for c in constraints],
         }
 
+    def explain_state(self, state_id: UUID) -> dict[str, Any]:
+        state = self._repo.get_risk_state_by_id(state_id)
+        if state is None:
+            raise LookupError("Risk state not found")
+        explanation = explain_score(state=state)
+        explanation["state"] = self.serialize_state(state)
+        return explanation
+
+    def scoring_formula_catalog(self) -> dict[str, Any]:
+        return scoring_formula()
+
     @staticmethod
     def serialize_state(state: Any) -> dict[str, Any]:
+        breakdown = (
+            state.score_breakdown if isinstance(state.score_breakdown, dict) else {}
+        )
         return {
             "id": str(state.id),
             "ai_system_id": str(state.ai_system_id),
@@ -185,6 +245,7 @@ class RiskStateService:
             "signal_count": state.signal_count,
             "high_severity_count": state.high_severity_count,
             "score_breakdown": state.score_breakdown,
+            "attribution": (breakdown or {}).get("attribution"),
             "dimensions": state.dimensions,
             "last_signal_at": state.last_signal_at.isoformat()
             if state.last_signal_at

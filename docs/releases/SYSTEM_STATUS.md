@@ -41,6 +41,7 @@ No certification has been granted. Words such as certified, compliant, or produc
 | Helm / Terraform packaging | Reproducible CE Helm chart with secret refs, pre-upgrade Alembic Job, HA overlay, Terraform `helm_release` module, offline smoke (RAI-WP27) |
 | Evaluation suites / runs UI | Console for suites, dataset cases, human review decisions, live runner catalog, and run results (RAI-WP30) |
 | Six-dimensional evaluation | Task success, response quality, RAG, planning/trajectory/tools, security, cost/latency (TTFT/P95/P99) scorecards on runs (RAI-WP31) |
+| Explainable risk scoring | Transparent severity weights with agent/model/tool/data attribution and score explanations (RAI-WP33) |
 | OWASP Agentic Top 10 mapping | Evidence-backed ASI01–ASI10 FULL/PARTIAL/MISSING matrix; no certification claim (RAI-WP14) |
 | Evidence | Trajectories and the runtime audit explorer. A client `conversation_id` can still be stored on a trajectory. There is no Conversations page |
 | Risk | Overview, budgets, findings, monitoring, emergency controls, and content evaluation |

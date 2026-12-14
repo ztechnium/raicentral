@@ -205,6 +205,9 @@ class RiskIntelligenceRepository:
             .first()
         )
 
+    def get_risk_state_by_id(self, state_id: UUID) -> RiskState | None:
+        return self._owned_query(RiskState).filter(RiskState.id == state_id).first()
+
     def upsert_risk_state(self, **fields: Any) -> RiskState:
         existing = self.get_risk_state(fields["scope_type"], fields["scope_id"])
         if existing:

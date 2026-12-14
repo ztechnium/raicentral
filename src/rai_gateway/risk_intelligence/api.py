@@ -247,6 +247,42 @@ def list_risk_states(
     return {"items": items, "limit": limit, "offset": offset}
 
 
+@router.get("/risk/scoring/formula")
+def risk_scoring_formula(
+    tenant: TenantContext = Depends(require_permission("risk:read")),
+    svc: RiskIntelligenceService = Depends(_svc),
+):
+    """Transparent severity weights and level thresholds (RAI-WP33)."""
+    return svc.scoring_formula()
+
+
+@router.get("/risk/attribution")
+def risk_attribution(
+    ai_system_id: UUID | None = None,
+    limit: int = 20,
+    tenant: TenantContext = Depends(require_permission("risk:read")),
+    svc: RiskIntelligenceService = Depends(_svc),
+):
+    """Agent/model/tool/data risk attribution rollup (RAI-WP33)."""
+    return {
+        "items": svc.top_risk_attribution(ai_system_id=ai_system_id, limit=limit),
+        "limit": limit,
+    }
+
+
+@router.get("/risk/states/{state_id}/explanation")
+def explain_risk_state(
+    state_id: UUID,
+    tenant: TenantContext = Depends(require_permission("risk:read")),
+    svc: RiskIntelligenceService = Depends(_svc),
+):
+    """Explainable score breakdown for a risk state (RAI-WP33)."""
+    try:
+        return svc.explain_risk_state(state_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
 @router.get("/risk/monitors")
 def list_monitors(
     ai_system_id: UUID | None = None,
