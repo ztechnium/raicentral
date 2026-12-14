@@ -14,6 +14,7 @@ from rai_gateway.risk_intelligence.budgets import BudgetService
 from rai_gateway.risk_intelligence.content_evaluation import ContentEvaluationService
 from rai_gateway.risk_intelligence.domain import (
     MONITOR_WINDOW_PRESETS,
+    SEVERITY_RANK,
     ContentEvaluationMode,
     resolve_window_seconds,
 )
@@ -276,6 +277,10 @@ class RiskIntelligenceService:
             ),
             "evaluator": self.get_evaluator_config(ai_system_id),
             "window_presets": MONITOR_WINDOW_PRESETS,
+            "scoring_formula": self._state.scoring_formula_catalog(),
+            "top_attribution": self.top_risk_attribution(
+                ai_system_id=ai_system_id, limit=8
+            ),
         }
 
     def list_findings(self, **kwargs: Any) -> list[dict[str, Any]]:
@@ -425,6 +430,69 @@ class RiskIntelligenceService:
             RiskStateService.serialize_state(s)
             for s in self._repo.list_risk_states(**kwargs)
         ]
+
+    def scoring_formula(self) -> dict[str, Any]:
+        """Transparent severity weights and level thresholds (RAI-WP33)."""
+        return self._state.scoring_formula_catalog()
+
+    def explain_risk_state(self, state_id: UUID) -> dict[str, Any]:
+        return self._state.explain_state(state_id)
+
+    def top_risk_attribution(
+        self,
+        *,
+        ai_system_id: UUID | None = None,
+        limit: int = 8,
+    ) -> list[dict[str, Any]]:
+        """Aggregate agent/model/tool/data attribution across recent risk states."""
+        states = self._repo.list_risk_states(
+            ai_system_id=ai_system_id, limit=100, offset=0
+        )
+        rolled: dict[tuple[str, str], dict[str, Any]] = {}
+        for state in states:
+            breakdown = (
+                state.score_breakdown if isinstance(state.score_breakdown, dict) else {}
+            )
+            attribution = breakdown.get("attribution") or {}
+            if not isinstance(attribution, dict):
+                continue
+            for facet in ("agent", "model", "tool", "data"):
+                entries = attribution.get(facet) or {}
+                if not isinstance(entries, dict):
+                    continue
+                for key, meta in entries.items():
+                    if not isinstance(meta, dict):
+                        continue
+                    bucket_key = (facet, str(key))
+                    prior = rolled.get(bucket_key) or {
+                        "facet": facet,
+                        "key": key,
+                        "id": meta.get("id"),
+                        "label": meta.get("label"),
+                        "points": 0,
+                        "signal_count": 0,
+                        "max_severity": "INFO",
+                    }
+                    prior["points"] = int(prior["points"]) + int(
+                        meta.get("points") or 0
+                    )
+                    prior["signal_count"] = int(prior["signal_count"]) + int(
+                        meta.get("signal_count") or 0
+                    )
+                    if SEVERITY_RANK.get(
+                        str(meta.get("max_severity") or "INFO"), 0
+                    ) >= (
+                        SEVERITY_RANK.get(str(prior.get("max_severity") or "INFO"), 0)
+                    ):
+                        prior["max_severity"] = (
+                            meta.get("max_severity") or prior["max_severity"]
+                        )
+                    rolled[bucket_key] = prior
+        rows = sorted(
+            rolled.values(),
+            key=lambda row: (-int(row["points"]), row["facet"], str(row["key"])),
+        )
+        return rows[: max(0, int(limit))]
 
     def trajectory_risk(
         self,

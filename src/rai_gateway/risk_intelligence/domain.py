@@ -138,6 +138,7 @@ class RiskScopeType(StrEnum):
     MODEL = "MODEL"
     MCP_SERVER = "MCP_SERVER"
     TOOL = "TOOL"
+    DATA = "DATA"
     TRAJECTORY = "TRAJECTORY"
 
 
@@ -347,9 +348,19 @@ class StructuredEvaluatorOutput:
 class RiskScoreBreakdown:
     score: int
     drivers: list[str] = field(default_factory=list)
+    contributions: list[dict[str, Any]] = field(default_factory=list)
+    attribution: dict[str, Any] = field(default_factory=dict)
+    schema_version: str = "wp33.v1"
 
     def to_dict(self) -> dict[str, Any]:
-        return {"score": self.score, "drivers": self.drivers}
+        return {
+            "schema_version": self.schema_version,
+            "score": self.score,
+            "drivers": self.drivers,
+            "contributions": self.contributions,
+            "attribution": self.attribution,
+            "formula_ref": "GET /v1/risk/scoring/formula",
+        }
 
 
 def dominant_severity(severities: list[str]) -> str:

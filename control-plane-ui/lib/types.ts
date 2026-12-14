@@ -1480,6 +1480,25 @@ export interface ObservedPromptDetail extends ObservedPromptSummary {
 
 // WP6 risk intelligence
 
+export interface RiskAttributionFacet {
+  facet: string;
+  key: string;
+  id?: string | null;
+  label?: string | null;
+  points: number;
+  signal_count: number;
+  max_severity?: string | null;
+}
+
+export interface RiskScoringFormula {
+  schema_version?: string;
+  score_cap?: number;
+  severity_weights?: Record<string, number>;
+  level_thresholds?: Record<string, unknown>;
+  attribution_facets?: string[];
+  notes?: string[];
+}
+
 export interface RiskOverview {
   active_findings: number;
   critical_findings: number;
@@ -1494,6 +1513,8 @@ export interface RiskOverview {
   open_recommendations: number;
   evaluator: ContentEvaluatorConfig;
   window_presets?: Record<string, number>;
+  scoring_formula?: RiskScoringFormula | null;
+  top_attribution?: RiskAttributionFacet[];
 }
 
 export interface RuntimeBudget {

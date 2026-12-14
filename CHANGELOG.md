@@ -16,6 +16,10 @@ and a vulnerability report as release assets. See the
 
 ### Added
 
+- RAI-WP33 explainable risk scoring: transparent severity weights, agent/model/
+  tool/data attribution on risk states, scoring formula and explanation APIs,
+  Risk overview attribution panel (`risk_intelligence/scoring.py`,
+  `docs/developer/EXPLAINABLE_RISK_SCORING.md`).
 - RAI-WP31 six-dimensional evaluation: task success, response quality, RAG,
   planning/trajectory/tools, security, and cost/latency (TTFT, P95, P99)
   scorecards on evaluation runs (`evaluations/dimensions.py`,

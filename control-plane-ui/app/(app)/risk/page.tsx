@@ -5,6 +5,7 @@ import Link from "next/link";
 import { SectionHeader } from "@/components/section-header";
 import { Panel } from "@/components/registry/panel";
 import { StatusBadge } from "@/components/registry/status-badge";
+import { Table } from "@/components/ui/table";
 import { getRiskOverview } from "@/lib/api";
 import type { RiskOverview } from "@/lib/types";
 
@@ -58,8 +59,11 @@ export default function RiskOverviewPage() {
     },
   ];
 
+  const weights = data?.scoring_formula?.severity_weights ?? null;
+  const attribution = data?.top_attribution ?? [];
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" data-testid="risk-overview-page">
       <SectionHeader
         title="Risk Overview"
         subtitle="Continuous oversight across budgets, anomalies, monitors, and kill-switch state."
@@ -76,6 +80,41 @@ export default function RiskOverviewPage() {
           </Link>
         ))}
       </div>
+      <Panel title="Explainable scoring">
+        <div data-testid="risk-scoring-formula">
+          {weights ? (
+            <p className="text-sm text-ink-500">
+              Severity weights:{" "}
+              {Object.entries(weights)
+                .map(([sev, pts]) => `${sev}=${pts}`)
+                .join(" · ")}
+            </p>
+          ) : (
+            <p className="text-sm text-ink-500">Scoring formula unavailable.</p>
+          )}
+        </div>
+        {attribution.length > 0 ? (
+          <div className="mt-4" data-testid="risk-attribution">
+            <p className="mb-2 text-sm font-medium">Top agent / model / tool / data attribution</p>
+            <Table
+              columns={["Facet", "Key", "Points", "Severity", "Signals"]}
+              rows={attribution.map((row) => [
+                row.facet,
+                <span key={`${row.facet}-${row.key}`} className="font-mono text-xs">
+                  {row.label || row.id || row.key}
+                </span>,
+                row.points,
+                row.max_severity ?? "—",
+                row.signal_count,
+              ])}
+            />
+          </div>
+        ) : (
+          <p className="mt-3 text-sm text-ink-500" data-testid="risk-attribution-empty">
+            No attribution rollups yet.
+          </p>
+        )}
+      </Panel>
       <Panel>
         <div className="flex items-center justify-between gap-4">
           <div>
