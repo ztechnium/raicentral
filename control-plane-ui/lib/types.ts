@@ -1760,6 +1760,24 @@ export interface EvaluationCaseResult {
   evidence_refs?: Record<string, unknown> | null;
 }
 
+export interface EvaluationDimensionScore {
+  dimension: string;
+  score?: number | null;
+  total_cases: number;
+  passed_cases: number;
+  failed_cases: number;
+  critical_failures: number;
+  case_keys?: string[];
+  metrics?: Record<string, unknown>;
+}
+
+export interface EvaluationDimensionScorecard {
+  schema_version?: string;
+  dimensions: EvaluationDimensionScore[];
+  dimensions_present?: string[];
+  complete?: boolean;
+}
+
 export interface EvaluationRun {
   id: string;
   plan_id: string;
@@ -1777,6 +1795,7 @@ export interface EvaluationRun {
   failed_cases: number;
   critical_failures: number;
   evidence?: Record<string, unknown> | null;
+  dimension_scores?: EvaluationDimensionScorecard | null;
   error_message?: string | null;
   started_at?: string | null;
   completed_at?: string | null;

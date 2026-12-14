@@ -43,6 +43,11 @@ Deterministic fixture runners are suitable for non-production categories;
 production gates for safety/security categories require live runners (existing
 WP7 gate rules).
 
+## Six-dimension scorecard
+
+Run detail surfaces `dimension_scores` when present (RAI-WP31). See
+[EVALUATION_DIMENSIONS.md](EVALUATION_DIMENSIONS.md).
+
 ## Related
 
 - Backend: `src/rai_gateway/evaluations/`

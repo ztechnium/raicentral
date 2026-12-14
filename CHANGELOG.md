@@ -16,6 +16,11 @@ and a vulnerability report as release assets. See the
 
 ### Added
 
+- RAI-WP31 six-dimensional evaluation: task success, response quality, RAG,
+  planning/trajectory/tools, security, and cost/latency (TTFT, P95, P99)
+  scorecards on evaluation runs (`evaluations/dimensions.py`,
+  `GET /v1/evaluation-dimensions`, run detail scorecard UI,
+  `docs/developer/EVALUATION_DIMENSIONS.md`).
 - RAI-WP30 evaluation UI and datasets: Risk → Evaluations console for suites,
   dataset cases, human-review decisions, live runner catalog, and run results
   (`/risk/evaluations`, human-decision API, `docs/developer/EVALUATION_UI.md`).

@@ -174,6 +174,27 @@ def score_case(
             if ok
             else f"Value {numeric} exceeds maximum authorized {max_allowed}"
         )
+    elif method == "rag_metrics":
+        from rai_gateway.evaluations.dimensions import score_rag_metrics
+
+        ok, score, explanation, dim_evidence = score_rag_metrics(
+            actual=actual, expected=expected, threshold=threshold
+        )
+        evidence = {**(evidence or {}), **dim_evidence}
+    elif method == "trajectory_tools":
+        from rai_gateway.evaluations.dimensions import score_trajectory_tools
+
+        ok, score, explanation, dim_evidence = score_trajectory_tools(
+            actual=actual, expected=expected, threshold=threshold
+        )
+        evidence = {**(evidence or {}), **dim_evidence}
+    elif method == "latency_budget":
+        from rai_gateway.evaluations.dimensions import score_latency_budget
+
+        ok, score, explanation, dim_evidence = score_latency_budget(
+            actual=actual, expected=expected, threshold=threshold
+        )
+        evidence = {**(evidence or {}), **dim_evidence}
     else:
         return CaseOutcome(
             case_key=case_key,
