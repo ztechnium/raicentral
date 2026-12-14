@@ -45,6 +45,21 @@ export default function EvaluationRunDetailPage() {
   }
 
   const caseResults = run.case_results ?? [];
+  const dimensionScores =
+    run.dimension_scores ??
+    (run.evidence?.dimension_scores as
+      | {
+          dimensions?: Array<{
+            dimension: string;
+            score?: number | null;
+            total_cases: number;
+            passed_cases: number;
+            failed_cases: number;
+            metrics?: Record<string, unknown>;
+          }>;
+        }
+      | undefined);
+  const dimensions = dimensionScores?.dimensions ?? [];
 
   return (
     <div className="space-y-6" data-testid="evaluation-run-detail">
@@ -68,6 +83,44 @@ export default function EvaluationRunDetailPage() {
           {run.total_cases} passed · {run.failed_cases} failed
         </span>
       </div>
+
+      {dimensions.length > 0 ? (
+        <Panel title="Six-dimension scorecard">
+          <Table
+            columns={["Dimension", "Score", "Passed", "Failed", "Latency / cost"]}
+            rows={dimensions.map((dim) => {
+              const metrics = dim.metrics ?? {};
+              const ttft = metrics.ttft as { p99_ms?: number | null } | undefined;
+              const latency = metrics.latency as
+                | { p95_ms?: number | null; p99_ms?: number | null }
+                | undefined;
+              const cost = metrics.cost as { total?: number | null } | undefined;
+              const latencySummary =
+                dim.dimension === "COST_LATENCY"
+                  ? [
+                      ttft?.p99_ms != null ? `TTFT P99 ${ttft.p99_ms}ms` : null,
+                      latency?.p95_ms != null ? `P95 ${latency.p95_ms}ms` : null,
+                      latency?.p99_ms != null ? `P99 ${latency.p99_ms}ms` : null,
+                      cost?.total != null ? `cost ${cost.total}` : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ") || "—"
+                  : "—";
+              return [
+                <span key={`${dim.dimension}-name`} className="font-mono text-xs">
+                  {dim.dimension}
+                </span>,
+                dim.score == null ? "—" : Number(dim.score).toFixed(4),
+                `${dim.passed_cases}/${dim.total_cases}`,
+                dim.failed_cases,
+                <span key={`${dim.dimension}-lat`} className="text-xs text-ink-500">
+                  {latencySummary}
+                </span>,
+              ];
+            })}
+          />
+        </Panel>
+      ) : null}
 
       <Panel title="Case results">
         {caseResults.length === 0 ? (

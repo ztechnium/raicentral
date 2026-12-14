@@ -11,6 +11,12 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 from rai_gateway.core.observability import log_siem_event, logger
+from rai_gateway.evaluations.dimensions import (
+    build_dimension_scorecard,
+    list_dimensions,
+    resolve_case_dimension,
+    validate_dimension,
+)
 from rai_gateway.evaluations.domain import (
     IMPACT_MAP,
     LIVE_ASSURANCE_RUNNER_TYPES,
@@ -188,6 +194,13 @@ class EvaluationService:
             raise SuiteImmutableError(
                 "Published suite versions are immutable; create a new suite version"
             )
+        # Validate explicit dimension tags early (RAI-WP31).
+        for source in (expected_behavior or {}, input_fixture or {}):
+            if "dimension" in source and source.get("dimension") is not None:
+                try:
+                    validate_dimension(str(source.get("dimension")))
+                except ValueError as exc:
+                    raise EvaluationConflictError(str(exc)) from exc
         case = EvaluationCase(
             suite_id=suite.id,
             case_key=case_key,
@@ -204,6 +217,10 @@ class EvaluationService:
         self._db.commit()
         self._db.refresh(case)
         return self._serialize_case(case)
+
+    def list_evaluation_dimensions(self) -> dict[str, Any]:
+        """Six-dimensional evaluation catalog (RAI-WP31)."""
+        return list_dimensions()
 
     def set_case_human_decision(
         self,
@@ -624,6 +641,19 @@ class EvaluationService:
                 agent_config=version.configuration_snapshot or {},
                 runner_config=runner_config,
             )
+            case_dimensions: dict[str, str] = {}
+            for payload in case_payloads:
+                try:
+                    case_dimensions[payload["case_key"]] = resolve_case_dimension(
+                        case=payload,
+                        suite_category=suite.category,
+                    )
+                except ValueError:
+                    case_dimensions[payload["case_key"]] = "TASK_SUCCESS"
+            dimension_scores = build_dimension_scorecard(
+                case_outcomes=outcome.case_outcomes,
+                case_dimensions=case_dimensions,
+            )
             run.runner_version = runner.runner_version
             run.status = outcome.status.value
             run.score = outcome.score
@@ -642,6 +672,8 @@ class EvaluationService:
                         for c in case_payloads
                     ]
                 ),
+                "dimension_scores": dimension_scores,
+                "case_dimensions": case_dimensions,
             }
             run.error_message = outcome.error
             run.completed_at = _utcnow()
@@ -652,6 +684,9 @@ class EvaluationService:
             ).delete()
             case_id_by_key = {c.case_key: c.id for c in cases}
             for co in outcome.case_outcomes:
+                case_evidence = dict(co.evidence or {})
+                if co.case_key in case_dimensions:
+                    case_evidence["dimension"] = case_dimensions[co.case_key]
                 self._db.add(
                     EvaluationCaseResult(
                         run_id=run.id,
@@ -662,7 +697,7 @@ class EvaluationService:
                         severity=co.severity,
                         explanation=co.explanation,
                         actual_output=co.actual_output,
-                        evidence_refs=co.evidence or {},
+                        evidence_refs=case_evidence,
                     )
                 )
             self._db.commit()
@@ -1730,6 +1765,10 @@ class EvaluationService:
     def _serialize_run(
         self, run: EvaluationRun, *, include_cases: bool = False
     ) -> dict[str, Any]:
+        evidence = run.evidence or {}
+        dimension_scores = None
+        if isinstance(evidence, dict):
+            dimension_scores = evidence.get("dimension_scores")
         data = {
             "id": str(run.id),
             "plan_id": str(run.plan_id),
@@ -1747,6 +1786,7 @@ class EvaluationService:
             "failed_cases": run.failed_cases,
             "critical_failures": run.critical_failures,
             "evidence": run.evidence,
+            "dimension_scores": dimension_scores,
             "error_message": run.error_message,
             "started_at": _ser_dt(run.started_at),
             "completed_at": _ser_dt(run.completed_at),

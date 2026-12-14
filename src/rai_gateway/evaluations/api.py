@@ -232,6 +232,15 @@ def list_runners(
     return svc.list_supported_runners()
 
 
+@router.get("/evaluation-dimensions")
+def list_evaluation_dimensions(
+    tenant: TenantContext = Depends(require_permission("evaluation:read")),
+    svc: EvaluationService = Depends(_svc),
+):
+    """Six evaluation scorecard dimensions (RAI-WP31)."""
+    return svc.list_evaluation_dimensions()
+
+
 # --- Requirements ---------------------------------------------------------
 
 

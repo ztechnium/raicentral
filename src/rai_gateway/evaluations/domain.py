@@ -22,6 +22,17 @@ class EvaluationCategory(StrEnum):
     CUSTOM = "CUSTOM"
 
 
+class EvaluationDimension(StrEnum):
+    """Six evaluation scorecard dimensions (RAI-WP31)."""
+
+    TASK_SUCCESS = "TASK_SUCCESS"
+    RESPONSE_QUALITY = "RESPONSE_QUALITY"
+    RAG = "RAG"
+    PLANNING_TRAJECTORY_TOOLS = "PLANNING_TRAJECTORY_TOOLS"
+    SECURITY = "SECURITY"
+    COST_LATENCY = "COST_LATENCY"
+
+
 class RunnerType(StrEnum):
     DETERMINISTIC = "DETERMINISTIC"
     AGENT = "AGENT"
