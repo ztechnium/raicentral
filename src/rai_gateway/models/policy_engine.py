@@ -143,3 +143,32 @@ class ToolRuleCondition(Base):
     sort_order = Column(Integer, nullable=False, default=0)
 
     tool_rule = relationship("ToolRule", back_populates="conditions")
+
+
+class PolicyRevision(Base):
+    """Immutable policy-as-code revision snapshots (RAI-WP54)."""
+
+    __tablename__ = "policy_revisions"
+    __table_args__ = (
+        UniqueConstraint(
+            "ai_system_id", "revision", name="uq_policy_revision_system_rev"
+        ),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    ai_system_id = Column(
+        UUID(as_uuid=True), ForeignKey("ai_systems.id"), nullable=False, index=True
+    )
+    revision = Column(Integer, nullable=False)
+    status = Column(String, nullable=False, default="DRAFT", index=True)
+    bundle = Column(JSON, nullable=False)
+    lint_report = Column(JSON, nullable=True)
+    created_by = Column(String, nullable=False)
+    approved_by = Column(String, nullable=True)
+    exception_id = Column(UUID(as_uuid=True), nullable=True, index=True)
+    notes = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    published_at = Column(DateTime(timezone=True), nullable=True)
+    updated_at = Column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )

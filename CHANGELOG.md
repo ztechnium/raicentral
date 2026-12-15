@@ -16,6 +16,10 @@ and a vulnerability report as release assets. See the
 
 ### Added
 
+- RAI-WP54 policy lifecycle and policy-as-code: revision snapshots, lint,
+  simulation, import/export, publish approvals with exception linkage, and
+  additive `policy_revisions` migration (`policy/lifecycle.py`,
+  `docs/developer/POLICY_LIFECYCLE.md`).
 - RAI-WP36 basic incidents: first-class triage/assign/remediate/resolve APIs,
   append-only audit history endpoint, and Risk → Incidents console
   (`governance/service.py`, `docs/developer/BASIC_INCIDENTS.md`).
