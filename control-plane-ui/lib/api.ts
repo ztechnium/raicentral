@@ -2800,6 +2800,74 @@ export function listControlFrameworks(params?: { limit?: number; offset?: number
   return apiGet<{ items: ControlFramework[] }>(`/v1/control-frameworks${suffix}`);
 }
 
+/** RAI-WP37 compliance framework registry (pilot + NIST/ISO/EU). */
+export function listComplianceFrameworks() {
+  return apiGet<{
+    items: Array<{
+      framework_key: string;
+      name: string;
+      version: string;
+      description: string | null;
+      kind: string;
+      is_internal: boolean;
+      mapping_count: number;
+      certification_claim: boolean;
+    }>;
+    certification_claim: boolean;
+  }>(`/v1/compliance/frameworks`);
+}
+
+export function listComplianceMappings(externalFramework?: string) {
+  const query = new URLSearchParams();
+  if (externalFramework) query.set("external_framework", externalFramework);
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  return apiGet<{
+    items: Array<{
+      id: string;
+      internal_requirement_key: string;
+      external_framework: string;
+      external_requirement_id: string;
+      external_requirement_title: string | null;
+      certification_claim: boolean;
+    }>;
+    certification_claim: boolean;
+  }>(`/v1/compliance/mappings${suffix}`);
+}
+
+export function getComplianceReport(aiSystemId?: string) {
+  const query = new URLSearchParams();
+  if (aiSystemId) query.set("ai_system_id", aiSystemId);
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  return apiGet<{
+    report_type: string;
+    certification_claim: boolean;
+    control_effectiveness: {
+      assessments_total: number;
+      effective_pass: number;
+      effective_partial: number;
+      effective_fail: number;
+      not_assessed: number;
+      effectiveness_pct: number;
+    };
+    mappings_total: number;
+    report_digest: string;
+    notes: string;
+  }>(`/v1/compliance/report${suffix}`);
+}
+
+export function exportComplianceReport(payload?: {
+  ai_system_id?: string;
+  include_mappings?: boolean;
+}) {
+  return apiPost<{
+    export_format: string;
+    certification_claim: boolean;
+    export_digest: string;
+    report: Record<string, unknown>;
+    mappings?: unknown[];
+  }>(`/v1/compliance/export`, payload ?? {});
+}
+
 export function listControlAssessments(
   aiSystemId: string,
   params?: { organization_id?: string; agent_version_id?: string; limit?: number; offset?: number },

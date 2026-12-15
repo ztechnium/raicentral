@@ -215,6 +215,30 @@ export const navSections: NavSection[] = [
         icon: "shield-check",
         roles: ["General Admin", "RAI Officer", "Auditor", "Business Approver"],
       },
+      {
+        label: "Compliance",
+        href: "/risk/compliance",
+        icon: "file-bar-chart",
+        roles: ["General Admin", "RAI Officer", "Auditor", "Business Approver"],
+      },
+      {
+        label: "Reviews",
+        href: "/risk/reviews",
+        icon: "clipboard-check",
+        roles: ["General Admin", "RAI Officer", "Auditor", "Business Approver"],
+      },
+      {
+        label: "Exceptions",
+        href: "/risk/exceptions",
+        icon: "alert-triangle",
+        roles: ["General Admin", "RAI Officer", "Auditor", "Business Approver"],
+      },
+      {
+        label: "Evidence Packages",
+        href: "/risk/evidence-packages",
+        icon: "package",
+        roles: ["General Admin", "RAI Officer", "Auditor"],
+      },
     ],
   },
   {

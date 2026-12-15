@@ -16,6 +16,11 @@ and a vulnerability report as release assets. See the
 
 ### Added
 
+- RAI-WP37 basic evidence and compliance reports: framework registry with
+  illustrative NIST AI RMF / ISO 42001 / EU AI Act mappings, control
+  effectiveness report, manual JSON export with digest, and Risk consoles for
+  Compliance / Reviews / Exceptions / Evidence Packages
+  (`governance/compliance.py`, `docs/developer/COMPLIANCE_REPORTS.md`).
 - RAI-WP54 policy lifecycle and policy-as-code: revision snapshots, lint,
   simulation, import/export, publish approvals with exception linkage, and
   additive `policy_revisions` migration (`policy/lifecycle.py`,
