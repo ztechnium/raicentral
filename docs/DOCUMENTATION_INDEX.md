@@ -79,6 +79,7 @@ Start with the [README](../README.md). [Current status](releases/SYSTEM_STATUS.m
 - [Basic discovery and shadow AI (RAI-WP38)](developer/DISCOVERY_AND_SHADOW_AI.md)
 - [Runtime sandbox and peer trust (RAI-WP64)](developer/RUNTIME_SANDBOX_AND_PEER_TRUST.md)
 - [Competitive parity validation (RAI-WP65)](governance/COMPETITIVE_PARITY.md)
+- [Identity federation Entra/Okta OIDC (RAI-WP53)](developer/IDENTITY_FEDERATION.md)
 - [Policy lifecycle and policy-as-code (RAI-WP54)](developer/POLICY_LIFECYCLE.md)
 - [Kubernetes Helm deployment (RAI-WP27)](deployment/kubernetes.md)
 - [Terraform Helm module (RAI-WP27)](deployment/terraform.md)

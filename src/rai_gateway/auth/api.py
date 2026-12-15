@@ -37,6 +37,10 @@ class LoginRequest(BaseModel):
     password: str = Field(..., min_length=1)
 
 
+class OidcLoginRequest(BaseModel):
+    id_token: str = Field(..., min_length=20)
+
+
 class RefreshRequest(BaseModel):
     refresh_token: str = Field(..., min_length=10)
 
@@ -164,6 +168,43 @@ def login(
     )
     _set_auth_cookies(response, body)
     return body
+
+
+@router.post("/oidc")
+def oidc_login(
+    payload: OidcLoginRequest,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Login with a verified enterprise IdP OIDC ID token (RAI-WP53).
+
+    Fail-closed: user must already exist. SAML is supported via IdP OIDC
+    federation (Entra/Okta), not a native SAML SP.
+    """
+    ip, ua = _client_meta(request)
+    try:
+        body = auth_service.login_with_oidc(
+            db,
+            id_token=payload.id_token,
+            ip_address=ip,
+            user_agent=ua,
+        )
+    except RaiException as exc:
+        raise HTTPException(
+            status_code=401 if exc.error_code == ErrorCode.UNAUTHENTICATED else 400,
+            detail={"error": exc.error_code.value, "message": exc.message},
+        ) from exc
+    _set_auth_cookies(response, body)
+    return body
+
+
+@router.get("/federation")
+def federation_info() -> dict[str, Any]:
+    """Public federation capabilities and Entra/Okta OIDC presets (no secrets)."""
+    from rai_gateway.identity.federation import federation_capabilities
+
+    return federation_capabilities()
 
 
 @router.post("/refresh")

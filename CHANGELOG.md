@@ -16,6 +16,10 @@ and a vulnerability report as release assets. See the
 
 ### Added
 
+- RAI-WP53 standard identity federation: Entra/Okta OIDC presets, SAML-via-OIDC
+  federation guidance, product `POST /v1/auth/oidc` (fail-closed, no auto-provision),
+  optional group→role / department claim mapping, and identity federation tests
+  (`identity/federation.py`, `docs/developer/IDENTITY_FEDERATION.md`).
 - RAI-WP65 competitive parity validation: machine-readable benchmark of 12 named
   competitors by Core WP category, licensing notes, documented gaps,
   `GET /v1/competitive-parity`, and claim validators (`parity_claim: false`)
