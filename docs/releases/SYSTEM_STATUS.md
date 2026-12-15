@@ -41,6 +41,7 @@ No certification has been granted. Words such as certified, compliant, or produc
 | Helm / Terraform packaging | Reproducible CE Helm chart with secret refs, pre-upgrade Alembic Job, HA overlay, Terraform `helm_release` module, offline smoke (RAI-WP27) |
 | Evaluation suites / runs UI | Console for suites, dataset cases, human review decisions, live runner catalog, and run results (RAI-WP30) |
 | Six-dimensional evaluation | Task success, response quality, RAG, planning/trajectory/tools, security, cost/latency (TTFT/P95/P99) scorecards on runs (RAI-WP31) |
+| Deployment gates | Version-bound evidence, gate decisions, waivers, version comparison/regression, and re-evaluation on material changes (RAI-WP32) |
 | Explainable risk scoring | Transparent severity weights with agent/model/tool/data attribution and score explanations (RAI-WP33) |
 | OWASP Agentic Top 10 mapping | Evidence-backed ASI01–ASI10 FULL/PARTIAL/MISSING matrix; no certification claim (RAI-WP14) |
 | Evidence | Trajectories and the runtime audit explorer. A client `conversation_id` can still be stored on a trajectory. There is no Conversations page |
@@ -53,7 +54,7 @@ No certification has been granted. Words such as certified, compliant, or produc
 | Product surface | Sign-in at `/`, `/sdk/v1`, webhooks, API keys, Python SDK, TypeScript SDK |
 | LLM prompt module | `POST /v1/execute`. Observed prompts open in Trajectories |
 
-The console sidebar is Dashboard, Reports, Onboarding, AI Systems, Resource Catalog, Policy Library, RAI Rules, Runtime Identities, Trajectories, Approvals, Audit Explorer, Risk (including Evaluations), FinOps, Portfolio overview, Team & roles, API Keys, Settings, and Webhooks.
+The console sidebar is Dashboard, Reports, Onboarding, AI Systems, Resource Catalog, Policy Library, RAI Rules, Runtime Identities, Trajectories, Approvals, Audit Explorer, Risk (including Evaluations and Deployment Gates), FinOps, Portfolio overview, Team & roles, API Keys, Settings, and Webhooks.
 
 These areas have application code. Operational evidence — backups, an identity provider, and uptime — is still required before any production claim. See [backup and restore](../operations/BACKUP_RESTORE_DR.md).
 
@@ -63,7 +64,7 @@ These areas have application code. Operational evidence — backups, an identity
 - The legacy `organizations` table / `organization_id` / `X-Organization-ID` header (replaced by Core `tenants` + optional `X-Tenant-ID` in multi mode)
 - Hosted multi-tenant SaaS operations (provisioning, billing) — architecture only until WP50+
 - Conversations list and detail pages
-- Console pages that were marked “soon”: test console, anomalies, interventions, recommendations, deployment gates and waivers, controls, reviews, incidents, exceptions, evidence packages, due work, and the portfolio drill-down pages
+- Console pages that were marked “soon”: test console, anomalies, interventions, recommendations, controls, reviews, incidents, exceptions, evidence packages, due work, and the portfolio drill-down pages
 - Audit logs, compliance reports, feature flags, and the pilot dashboard
 
 Some of those still have backend modules. They are not part of the community console.

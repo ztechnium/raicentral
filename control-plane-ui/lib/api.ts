@@ -2123,6 +2123,82 @@ export function evaluateDeploymentGate(
   );
 }
 
+export function getDeploymentGateEvidence(
+  versionId: string,
+  params?: { environment?: string; evaluation_id?: string },
+) {
+  const query = new URLSearchParams();
+  if (params?.environment) query.set("environment", params.environment);
+  if (params?.evaluation_id) query.set("evaluation_id", params.evaluation_id);
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  return apiGet<{
+    agent_version_id: string;
+    environment: string;
+    gate_evaluation_id: string;
+    decision: string;
+    version_bound_evidence: Record<string, unknown>;
+  }>(`/v1/agent-versions/${versionId}/deployment-gates/evidence${suffix}`);
+}
+
+export function compareDeploymentGates(
+  candidateVersionId: string,
+  baselineVersionId: string,
+  params?: { environment?: string; score_tolerance?: number },
+) {
+  const query = new URLSearchParams();
+  query.set("baseline_version_id", baselineVersionId);
+  if (params?.environment) query.set("environment", params.environment);
+  if (params?.score_tolerance != null) {
+    query.set("score_tolerance", String(params.score_tolerance));
+  }
+  return apiGet<{
+    environment: string;
+    baseline_version_id: string;
+    candidate_version_id: string;
+    comparison: {
+      regression_detected: boolean;
+      decision_regression: boolean;
+      suite_regressions: Array<Record<string, unknown>>;
+      dimension_regressions: Array<Record<string, unknown>>;
+      baseline_decision?: string | null;
+      candidate_decision?: string | null;
+    };
+  }>(`/v1/agent-versions/${candidateVersionId}/deployment-gates/compare?${query.toString()}`);
+}
+
+export function reevaluateDeploymentGate(
+  versionId: string,
+  payload?: {
+    environment?: string;
+    gate_id?: string;
+    plan_id?: string;
+    require_reassessment?: boolean;
+  },
+) {
+  return apiPost<{
+    agent_version_id: string;
+    environment: string;
+    reassessment_was_required: boolean;
+    gate_evaluation: DeploymentGateEvaluationResult;
+    reassessment_completed: boolean;
+    completed_triggers: Array<Record<string, unknown>>;
+    open_triggers: Array<Record<string, unknown>>;
+  }>(`/v1/agent-versions/${versionId}/deployment-gates/reevaluate`, payload ?? {});
+}
+
+export function listDeploymentGateEvaluations(
+  versionId: string,
+  params?: { environment?: string; limit?: number },
+) {
+  const query = new URLSearchParams();
+  if (params?.environment) query.set("environment", params.environment);
+  if (params?.limit != null) query.set("limit", String(params.limit));
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  return apiGet<{ items: DeploymentGateEvaluationResult[] }>(
+    `/v1/agent-versions/${versionId}/deployment-gate-evaluations${suffix}`,
+  );
+}
+
 export function getVersionAssurance(
   versionId: string,
   params?: { environment?: string; include_history?: boolean },

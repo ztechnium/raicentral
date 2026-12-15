@@ -16,6 +16,11 @@ and a vulnerability report as release assets. See the
 
 ### Added
 
+- RAI-WP32 deployment gates and regression: version-bound evidence packages,
+  gate compare/regression APIs, material-change re-evaluation, dimension
+  minimum-score conditions, and Risk → Deployment Gates console
+  (`evaluations/evidence.py`, `evaluations/comparison.py`,
+  `docs/developer/DEPLOYMENT_GATES.md`).
 - RAI-WP33 explainable risk scoring: transparent severity weights, agent/model/
   tool/data attribution on risk states, scoring formula and explanation APIs,
   Risk overview attribution panel (`risk_intelligence/scoring.py`,

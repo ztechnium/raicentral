@@ -48,7 +48,13 @@ WP7 gate rules).
 Run detail surfaces `dimension_scores` when present (RAI-WP31). See
 [EVALUATION_DIMENSIONS.md](EVALUATION_DIMENSIONS.md).
 
+## Deployment gates
+
+Risk → **Deployment Gates** (`/risk/gates`) covers version-bound gate
+decisions, waivers, comparison, and re-evaluation after material changes
+(RAI-WP32). See [DEPLOYMENT_GATES.md](DEPLOYMENT_GATES.md).
+
 ## Related
 
 - Backend: `src/rai_gateway/evaluations/`
-- Existing gates/waivers APIs remain available to WP32
+- Deployment gates: [DEPLOYMENT_GATES.md](DEPLOYMENT_GATES.md)

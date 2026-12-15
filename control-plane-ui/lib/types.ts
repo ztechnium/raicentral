@@ -1869,6 +1869,7 @@ export interface DeploymentGateEvaluationResult {
   condition_results: Array<Record<string, unknown>>;
   reason?: string | null;
   evidence_refs?: string[] | null;
+  version_bound_evidence?: Record<string, unknown> | null;
   evaluated_by: string;
   evaluated_at?: string | null;
   assurance?: AssuranceRecord | null;

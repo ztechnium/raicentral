@@ -70,6 +70,7 @@ Start with the [README](../README.md). [Current status](releases/SYSTEM_STATUS.m
 - [Penetration-test regression map](security/PENTEST_REGRESSION.md)
 - [Evaluation UI and datasets (RAI-WP30)](developer/EVALUATION_UI.md)
 - [Six-dimensional evaluation (RAI-WP31)](developer/EVALUATION_DIMENSIONS.md)
+- [Deployment gates and regression (RAI-WP32)](developer/DEPLOYMENT_GATES.md)
 - [Explainable risk scoring (RAI-WP33)](developer/EXPLAINABLE_RISK_SCORING.md)
 - [Kubernetes Helm deployment (RAI-WP27)](deployment/kubernetes.md)
 - [Terraform Helm module (RAI-WP27)](deployment/terraform.md)
