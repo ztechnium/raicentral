@@ -50,6 +50,7 @@ No certification has been granted. Words such as certified, compliant, or produc
 | Compliance reports | Framework registry, NIST/ISO/EU mappings, control effectiveness, review/exception consoles, manual export (RAI-WP37) |
 | Discovery / shadow AI | SDK/manual inventory, bypass discovery findings with coverage limits (RAI-WP38) |
 | Runtime sandbox / peer trust | Sandbox profiles/sessions, peer verification receipts, kill-switch fail-closed, escape checks (RAI-WP64) |
+| Competitive parity benchmark | 12 named competitors by category with licensing and gaps; parity_claim always false (RAI-WP65) |
 | OWASP Agentic Top 10 mapping | Evidence-backed ASI01–ASI10 FULL/PARTIAL/MISSING matrix; no certification claim (RAI-WP14) |
 | Evidence | Trajectories and the runtime audit explorer. A client `conversation_id` can still be stored on a trajectory. There is no Conversations page |
 | Risk | Overview, budgets, findings, monitoring, emergency controls, and content evaluation |
