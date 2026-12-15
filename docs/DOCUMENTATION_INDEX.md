@@ -74,6 +74,7 @@ Start with the [README](../README.md). [Current status](releases/SYSTEM_STATUS.m
 - [Explainable risk scoring (RAI-WP33)](developer/EXPLAINABLE_RISK_SCORING.md)
 - [Runtime behavior monitoring (RAI-WP34)](developer/RUNTIME_BEHAVIOR_MONITORING.md)
 - [Rule-based anomalies and recommendations (RAI-WP35)](developer/RULE_BASED_ANOMALIES.md)
+- [Basic incidents (RAI-WP36)](developer/BASIC_INCIDENTS.md)
 - [Kubernetes Helm deployment (RAI-WP27)](deployment/kubernetes.md)
 - [Terraform Helm module (RAI-WP27)](deployment/terraform.md)
 - [Kubernetes reference chart](../deploy/helm/rai-control-plane/Chart.yaml)

@@ -274,6 +274,27 @@ class IncidentContain(BaseModel):
     reason: str | None = None
 
 
+class IncidentAssign(BaseModel):
+    incident_manager: str = Field(..., min_length=1)
+    reason: str | None = None
+
+
+class IncidentTriage(BaseModel):
+    reason: str | None = None
+    incident_manager: str | None = None
+
+
+class IncidentRemediate(BaseModel):
+    reason: str | None = None
+    corrective_action: str | None = None
+    corrective_owner: str | None = None
+
+
+class IncidentResolve(BaseModel):
+    reason: str | None = None
+    root_cause: str | None = None
+
+
 class CorrectiveActionCreate(BaseModel):
     description: str = Field(..., min_length=1)
     owner: str = Field(..., min_length=1)
@@ -1341,6 +1362,124 @@ def contain_incident(
             containment_ref=payload.containment_ref,
             reason=payload.reason,
         )
+    except GovernanceError as exc:
+        raise _handle(exc) from exc
+
+
+@router.post("/incidents/{incident_id}/assign")
+def assign_incident(
+    incident_id: UUID,
+    payload: IncidentAssign,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(require_user),
+    svc: GovernanceService = Depends(_svc),
+):
+    """Assign incident manager (RAI-WP36)."""
+    is_platform = any(
+        principal.has_platform_role(role) for role in INSTANCE_ADMIN_ROLES
+    )
+    if not is_platform:
+        _require_active_membership(db, principal.user_id)
+    try:
+        return svc.assign_incident(
+            incident_id,
+            actor=_actor(principal),
+            incident_manager=payload.incident_manager,
+            reason=payload.reason,
+        )
+    except GovernanceError as exc:
+        raise _handle(exc) from exc
+
+
+@router.post("/incidents/{incident_id}/triage")
+def triage_incident(
+    incident_id: UUID,
+    payload: IncidentTriage,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(require_user),
+    svc: GovernanceService = Depends(_svc),
+):
+    """Triage an open incident (RAI-WP36)."""
+    is_platform = any(
+        principal.has_platform_role(role) for role in INSTANCE_ADMIN_ROLES
+    )
+    if not is_platform:
+        _require_active_membership(db, principal.user_id)
+    try:
+        return svc.triage_incident(
+            incident_id,
+            actor=_actor(principal),
+            reason=payload.reason,
+            incident_manager=payload.incident_manager,
+        )
+    except GovernanceError as exc:
+        raise _handle(exc) from exc
+
+
+@router.post("/incidents/{incident_id}/remediate")
+def remediate_incident(
+    incident_id: UUID,
+    payload: IncidentRemediate,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(require_user),
+    svc: GovernanceService = Depends(_svc),
+):
+    """Start remediation on an incident (RAI-WP36)."""
+    is_platform = any(
+        principal.has_platform_role(role) for role in INSTANCE_ADMIN_ROLES
+    )
+    if not is_platform:
+        _require_active_membership(db, principal.user_id)
+    try:
+        return svc.remediate_incident(
+            incident_id,
+            actor=_actor(principal),
+            reason=payload.reason,
+            corrective_action=payload.corrective_action,
+            corrective_owner=payload.corrective_owner,
+        )
+    except GovernanceError as exc:
+        raise _handle(exc) from exc
+
+
+@router.post("/incidents/{incident_id}/resolve")
+def resolve_incident(
+    incident_id: UUID,
+    payload: IncidentResolve,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(require_user),
+    svc: GovernanceService = Depends(_svc),
+):
+    """Resolve an incident after remediation (RAI-WP36)."""
+    is_platform = any(
+        principal.has_platform_role(role) for role in INSTANCE_ADMIN_ROLES
+    )
+    if not is_platform:
+        _require_active_membership(db, principal.user_id)
+    try:
+        return svc.resolve_incident(
+            incident_id,
+            actor=_actor(principal),
+            reason=payload.reason,
+            root_cause=payload.root_cause,
+        )
+    except GovernanceError as exc:
+        raise _handle(exc) from exc
+
+
+@router.get("/incidents/{incident_id}/history")
+def incident_history(
+    incident_id: UUID,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(require_user),
+    svc: GovernanceService = Depends(_svc),
+):
+    """Append-only incident audit history (RAI-WP36)."""
+    is_platform = any(principal.has_platform_role(role) for role in PLATFORM_ROLES)
+    if not is_platform:
+        _require_active_membership(db, principal.user_id)
+    try:
+        return svc.list_incident_history(incident_id)
     except GovernanceError as exc:
         raise _handle(exc) from exc
 

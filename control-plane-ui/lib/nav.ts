@@ -186,6 +186,12 @@ export const navSections: NavSection[] = [
         roles: ["General Admin", "RAI Officer"],
       },
       {
+        label: "Incidents",
+        href: "/risk/incidents",
+        icon: "siren",
+        roles: ["General Admin", "RAI Officer", "Auditor", "Business Approver"],
+      },
+      {
         label: "Emergency Controls",
         href: "/risk/emergency",
         icon: "octagon-alert",
