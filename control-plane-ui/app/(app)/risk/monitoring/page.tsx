@@ -7,12 +7,15 @@ import { Panel } from "@/components/registry/panel";
 import { StatusBadge } from "@/components/registry/status-badge";
 import { Table } from "@/components/ui/table";
 import {
+  getAnomalyRules,
   getBehaviorChannels,
   getBehaviorObservations,
+  getPolicyRecommendations,
+  getRiskAnomalies,
   getRiskBehaviorTrends,
   getRiskMonitors,
 } from "@/lib/api";
-import type { RiskMonitor } from "@/lib/types";
+import type { PolicyRecommendation, RiskMonitor, RuntimeRiskFinding } from "@/lib/types";
 
 function humanWindow(seconds?: number | null) {
   if (!seconds) return "";
@@ -77,27 +80,55 @@ type RiskTrends = {
   }>;
 };
 
+type AnomalyRule = {
+  rule_id: string;
+  title: string;
+  channel: string;
+  metric: string;
+  window_seconds: number;
+  threshold: number;
+  severity: string;
+  auto_policy_change: boolean;
+};
+
 export default function RiskMonitoringPage() {
   const [items, setItems] = useState<RiskMonitor[]>([]);
   const [channels, setChannels] = useState<BehaviorChannel[]>([]);
   const [observations, setObservations] = useState<BehaviorObservation[]>([]);
   const [trends, setTrends] = useState<RiskTrends | null>(null);
+  const [anomalyRules, setAnomalyRules] = useState<AnomalyRule[]>([]);
+  const [anomalies, setAnomalies] = useState<RuntimeRiskFinding[]>([]);
+  const [recommendations, setRecommendations] = useState<PolicyRecommendation[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [monitorsRes, channelsRes, obsRes, trendsRes] = await Promise.all([
+      const [
+        monitorsRes,
+        channelsRes,
+        obsRes,
+        trendsRes,
+        rulesRes,
+        anomaliesRes,
+        recsRes,
+      ] = await Promise.all([
         getRiskMonitors({ status: "ACTIVE", limit: 100 }),
         getBehaviorChannels(),
         getBehaviorObservations({ limit: 25 }),
         getRiskBehaviorTrends({ window: "24h", bucket: "1h" }),
+        getAnomalyRules(),
+        getRiskAnomalies({ limit: 25 }),
+        getPolicyRecommendations({ limit: 25 }),
       ]);
       setItems(monitorsRes.data.items ?? []);
       setChannels(channelsRes.data.items ?? []);
       setObservations(obsRes.data.items ?? []);
       setTrends(trendsRes.data);
+      setAnomalyRules(rulesRes.data.items ?? []);
+      setAnomalies(anomaliesRes.data.items ?? []);
+      setRecommendations(recsRes.data.items ?? []);
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load monitoring");
@@ -153,13 +184,48 @@ export default function RiskMonitoringPage() {
     [observations],
   );
 
+  const anomalyRows = useMemo(
+    () =>
+      anomalies.map((a) => [
+        a.title || a.finding_type,
+        <StatusBadge key={`${a.id}-sev`} status={a.severity} />,
+        a.status,
+        a.created_at ? new Date(a.created_at).toLocaleString() : "—",
+      ]),
+    [anomalies],
+  );
+
+  const recommendationRows = useMemo(
+    () =>
+      recommendations.map((r) => [
+        r.title,
+        r.recommendation_type,
+        <StatusBadge key={`${r.id}-st`} status={r.status} />,
+        "Draft only — never auto-enables",
+      ]),
+    [recommendations],
+  );
+
+  const ruleRows = useMemo(
+    () =>
+      anomalyRules.map((r) => [
+        r.title,
+        r.channel,
+        r.metric,
+        `${r.threshold} / ${humanWindow(r.window_seconds)}`,
+        <StatusBadge key={`${r.rule_id}-sev`} status={r.severity} />,
+        r.auto_policy_change ? "Yes" : "No",
+      ]),
+    [anomalyRules],
+  );
+
   const totals = trends?.totals;
 
   return (
     <div className="space-y-6" data-testid="risk-monitoring-page">
       <SectionHeader
         title="Monitoring"
-        subtitle="Inputs, outputs, and actions with findings and risk trends (RAI-WP34)."
+        subtitle="Behavior channels, rule-based anomalies, and draft recommendations (RAI-WP34/WP35)."
       />
 
       {error ? <p className="text-sm text-red-600">{error}</p> : null}
@@ -219,6 +285,53 @@ export default function RiskMonitoringPage() {
             rows={observationRows}
           />
         )}
+      </Panel>
+
+      <Panel title="Anomaly rules">
+        {anomalyRules.length === 0 ? (
+          <p className="text-sm text-muted-foreground" data-testid="anomaly-rules-empty">
+            No anomaly rules loaded.
+          </p>
+        ) : (
+          <div data-testid="anomaly-rules">
+            <Table
+              columns={["Rule", "Channel", "Metric", "Threshold / window", "Severity", "Auto policy"]}
+              rows={ruleRows}
+            />
+          </div>
+        )}
+      </Panel>
+
+      <Panel title="Open anomalies">
+        {anomalies.length === 0 ? (
+          <p className="text-sm text-muted-foreground" data-testid="anomalies-empty">
+            No open anomalies.
+          </p>
+        ) : (
+          <Table columns={["Title", "Severity", "Status", "When"]} rows={anomalyRows} />
+        )}
+        <div data-testid="anomalies-panel" className="sr-only">
+          anomalies
+        </div>
+      </Panel>
+
+      <Panel title="Draft recommendations">
+        <p className="mb-3 text-xs text-muted-foreground">
+          Recommendations never auto-change policies. Accept creates a disabled draft only.
+        </p>
+        {recommendations.length === 0 ? (
+          <p className="text-sm text-muted-foreground" data-testid="recommendations-empty">
+            No draft recommendations.
+          </p>
+        ) : (
+          <Table
+            columns={["Title", "Type", "Status", "Policy change"]}
+            rows={recommendationRows}
+          />
+        )}
+        <div data-testid="recommendations-panel" className="sr-only">
+          recommendations
+        </div>
       </Panel>
 
       <Panel title="Active Monitors">

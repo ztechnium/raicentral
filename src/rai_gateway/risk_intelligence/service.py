@@ -10,6 +10,10 @@ from sqlalchemy.orm import Session
 
 from rai_gateway.models.registry import AISystem
 from rai_gateway.risk_intelligence.anomaly import AnomalyDetector
+from rai_gateway.risk_intelligence.behavior_anomalies import (
+    BehaviorAnomalyService,
+    list_anomaly_rules,
+)
 from rai_gateway.risk_intelligence.behavior_monitoring import (
     compute_risk_trends,
     list_behavior_channels,
@@ -44,6 +48,7 @@ class RiskIntelligenceService:
         self._state = RiskStateService(db)
         self._budgets = BudgetService(db)
         self._anomalies = AnomalyDetector(db)
+        self._behavior_anomalies = BehaviorAnomalyService(db)
 
     def _ensure_ai_system_owned(
         self,
@@ -733,6 +738,30 @@ class RiskIntelligenceService:
         return [
             self._serialize_finding(f) for f in self._anomalies.list_anomalies(**kwargs)
         ]
+
+    # --- Rule-based behavior anomalies (RAI-WP35) -------------------------
+
+    def list_anomaly_rules(self) -> dict[str, Any]:
+        return list_anomaly_rules()
+
+    def evaluate_anomaly_rules(
+        self,
+        *,
+        ai_system_id: UUID,
+        rule_ids: list[str] | None = None,
+        emit_recommendations: bool = True,
+        dry_run: bool = False,
+    ) -> dict[str, Any]:
+        self._ensure_ai_system_owned(ai_system_id)
+        result = self._behavior_anomalies.evaluate(
+            ai_system_id=ai_system_id,
+            rule_ids=rule_ids,
+            emit_recommendations=emit_recommendations,
+            dry_run=dry_run,
+        )
+        if not dry_run:
+            self._db.commit()
+        return result
 
     # --- Interventions / recommendations actions --------------------------
 

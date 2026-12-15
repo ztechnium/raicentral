@@ -179,7 +179,10 @@ class RecommendationService:
         elif rec.recommendation_type == RecommendationType.TOOL_RULE.value:
             tool_id = proposed.get("tool_id")
             if not tool_id:
-                raise ValueError("Proposed tool rule missing tool_id")
+                raise ValueError(
+                    "Proposed tool rule missing tool_id; "
+                    "cannot auto-activate — provide tool_id before accept"
+                )
             # Draft tool rules with REQUIRE_APPROVAL need a role placeholder
             effect = proposed.get("effect") or "REQUIRE_APPROVAL"
             approver_role = (
@@ -199,6 +202,22 @@ class RecommendationService:
                 actor=actor,
             )
             draft_rule_id = rule.id
+        elif rec.recommendation_type == RecommendationType.MONITOR_RULE.value:
+            # RAI-WP35: draft monitor rule — always disabled on accept
+            rule = self._repo.create_monitor_rule(
+                ai_system_id=rec.ai_system_id,
+                name=proposed.get("title") or rec.title,
+                scope=proposed.get("scope") or "AI_SYSTEM",
+                signal_type=proposed.get("signal_type"),
+                tool_id=None,
+                tool_name=proposed.get("tool_name"),
+                window_seconds=int(proposed.get("window_seconds") or 600),
+                aggregation=proposed.get("aggregation") or "COUNT",
+                threshold=float(proposed.get("threshold") or 1.0),
+                effect=proposed.get("effect") or "MARK_AND_MONITOR",
+                enabled=False,  # never auto-activate (RAI-WP35)
+            )
+            draft_rule_id = rule.id
         else:
             raise ValueError(
                 f"Unsupported recommendation type {rec.recommendation_type}"
@@ -211,6 +230,7 @@ class RecommendationService:
             "recommendation": self.serialize(rec),
             "draft_rule_id": str(draft_rule_id),
             "enabled": False,
+            "auto_policy_change": False,
             "accepted_by": actor,
         }
 

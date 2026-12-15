@@ -13,16 +13,22 @@ vi.mock("@/lib/api", () => ({
   getBehaviorChannels: vi.fn(),
   getBehaviorObservations: vi.fn(),
   getRiskBehaviorTrends: vi.fn(),
+  getAnomalyRules: vi.fn(),
+  getRiskAnomalies: vi.fn(),
+  getPolicyRecommendations: vi.fn(),
 }));
 
 import {
+  getAnomalyRules,
   getBehaviorChannels,
   getBehaviorObservations,
+  getPolicyRecommendations,
+  getRiskAnomalies,
   getRiskBehaviorTrends,
   getRiskMonitors,
 } from "@/lib/api";
 
-describe("Risk monitoring page (RAI-WP34)", () => {
+describe("Risk monitoring page (RAI-WP34/WP35)", () => {
   beforeEach(() => {
     vi.mocked(getRiskMonitors).mockResolvedValue({
       data: { items: [], limit: 100, offset: 0 },
@@ -75,9 +81,39 @@ describe("Risk monitoring page (RAI-WP34)", () => {
       },
       traceId: null,
     } as never);
+    vi.mocked(getAnomalyRules).mockResolvedValue({
+      data: {
+        schema: "rai.anomaly_rules.v1",
+        count: 1,
+        notes: [],
+        items: [
+          {
+            rule_id: "behavior.action.deny_frequency",
+            title: "Elevated action deny frequency",
+            description: "denies",
+            channel: "ACTION",
+            metric: "DENY_COUNT",
+            window_seconds: 600,
+            threshold: 10,
+            severity: "HIGH",
+            anomaly_type: "BEHAVIOR_DENY_FREQUENCY",
+            auto_policy_change: false,
+          },
+        ],
+      },
+      traceId: null,
+    } as never);
+    vi.mocked(getRiskAnomalies).mockResolvedValue({
+      data: { items: [], limit: 25, offset: 0 },
+      traceId: null,
+    } as never);
+    vi.mocked(getPolicyRecommendations).mockResolvedValue({
+      data: { items: [], limit: 25, offset: 0 },
+      traceId: null,
+    } as never);
   });
 
-  it("surfaces channels and trend totals", async () => {
+  it("surfaces channels, trend totals, and anomaly rule catalog", async () => {
     render(<RiskMonitoringPage />);
     expect(await screen.findByTestId("risk-monitoring-page")).toBeInTheDocument();
     await waitFor(() => {
@@ -88,5 +124,10 @@ describe("Risk monitoring page (RAI-WP34)", () => {
     expect(screen.getByText("Action")).toBeInTheDocument();
     expect(screen.getByTestId("behavior-trend-totals")).toHaveTextContent("2");
     expect(screen.getByTestId("observations-empty")).toBeInTheDocument();
+    expect(await screen.findByTestId("anomaly-rules")).toBeInTheDocument();
+    expect(screen.getByText("Elevated action deny frequency")).toBeInTheDocument();
+    expect(screen.getByTestId("anomalies-panel")).toBeInTheDocument();
+    expect(screen.getByTestId("recommendations-panel")).toBeInTheDocument();
+    expect(screen.getByText(/never auto-change policies/i)).toBeInTheDocument();
   });
 });

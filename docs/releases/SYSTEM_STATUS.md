@@ -44,6 +44,7 @@ No certification has been granted. Words such as certified, compliant, or produc
 | Deployment gates | Version-bound evidence, gate decisions, waivers, version comparison/regression, and re-evaluation on material changes (RAI-WP32) |
 | Explainable risk scoring | Transparent severity weights with agent/model/tool/data attribution and score explanations (RAI-WP33) |
 | Runtime behavior monitoring | INPUT/OUTPUT/ACTION observation channels, findings linkage, and risk trends (RAI-WP34) |
+| Rule-based anomalies | Threshold/frequency detectors on behavior channels with explainable draft recommendations; no auto policy changes (RAI-WP35) |
 | OWASP Agentic Top 10 mapping | Evidence-backed ASI01–ASI10 FULL/PARTIAL/MISSING matrix; no certification claim (RAI-WP14) |
 | Evidence | Trajectories and the runtime audit explorer. A client `conversation_id` can still be stored on a trajectory. There is no Conversations page |
 | Risk | Overview, budgets, findings, monitoring, emergency controls, and content evaluation |

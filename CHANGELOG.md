@@ -16,6 +16,12 @@ and a vulnerability report as release assets. See the
 
 ### Added
 
+- RAI-WP35 rule-based anomalies and recommendations: threshold/frequency
+  detectors on WP34 behavior channels, explainable
+  `rai.behavior_anomaly.v1` findings, draft-only recommendations that never
+  auto-enable policies, anomaly-rules APIs, and Monitoring console panels
+  (`risk_intelligence/behavior_anomalies.py`,
+  `docs/developer/RULE_BASED_ANOMALIES.md`).
 - RAI-WP34 runtime behavior monitoring: INPUT/OUTPUT/ACTION channels over
   evidence events, observations and risk-trend APIs, and Monitoring console
   enhancements (`risk_intelligence/behavior_monitoring.py`,

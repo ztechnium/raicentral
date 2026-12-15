@@ -41,4 +41,5 @@ Negative: unknown `channel` → 400; `bucket` > `window` → 400.
 
 - Trajectory observability: [TRAJECTORY_OBSERVABILITY.md](TRAJECTORY_OBSERVABILITY.md)
 - Explainable scoring: [EXPLAINABLE_RISK_SCORING.md](EXPLAINABLE_RISK_SCORING.md)
+- Rule-based anomalies: [RULE_BASED_ANOMALIES.md](RULE_BASED_ANOMALIES.md)
 - Backend: `src/rai_gateway/risk_intelligence/behavior_monitoring.py`
