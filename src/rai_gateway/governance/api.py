@@ -23,6 +23,10 @@ from rai_gateway.core.database import get_db
 from rai_gateway.core.errors import ErrorCode, RaiException
 from rai_gateway.core.principal import Principal
 from rai_gateway.core.tenant_context import TenantContext
+from rai_gateway.governance.competitive_parity import (
+    build_competitive_parity_report,
+    validate_catalog,
+)
 from rai_gateway.governance.compliance import (
     build_compliance_report,
     ensure_compliance_framework_registry,
@@ -1675,6 +1679,32 @@ def post_compliance_export(
         include_mappings=payload.include_mappings,
         generated_by=_actor(principal),
     )
+
+
+# --- Competitive parity (RAI-WP65) ----------------------------------------
+
+
+@router.get("/competitive-parity")
+def get_competitive_parity(
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(require_user),
+):
+    """Representative free/OSS competitor benchmark (never a parity claim)."""
+    is_platform = any(principal.has_platform_role(role) for role in PLATFORM_ROLES)
+    if not is_platform:
+        _require_active_membership(db, principal.user_id)
+    report = build_competitive_parity_report()
+    errors = validate_catalog(report)
+    if errors:
+        raise HTTPException(
+            status_code=500,
+            detail={
+                "error": "CATALOG_INVALID",
+                "message": "Competitive parity catalog failed validation",
+                "errors": errors,
+            },
+        )
+    return report
 
 
 # --- Pilots / readiness ---------------------------------------------------

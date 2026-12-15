@@ -16,6 +16,10 @@ and a vulnerability report as release assets. See the
 
 ### Added
 
+- RAI-WP65 competitive parity validation: machine-readable benchmark of 12 named
+  competitors by Core WP category, licensing notes, documented gaps,
+  `GET /v1/competitive-parity`, and claim validators (`parity_claim: false`)
+  (`governance/competitive_parity.py`, `docs/governance/COMPETITIVE_PARITY.md`).
 - RAI-WP64 runtime sandbox and peer verification: sandbox profiles/sessions,
   peer trust receipts, kill-switch fail-closed authorize path, escape/bypass
   checks (path/network/shell/env/process), Risk → Runtime Sandbox console,
