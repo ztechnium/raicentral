@@ -26,7 +26,11 @@ def _utcnow() -> datetime:
 
 
 def approval_event_payload(request: ApprovalRequest) -> dict[str, Any]:
-    """Safe webhook/outbox payload — no raw action parameters."""
+    """Safe webhook/outbox payload — no raw action parameters.
+
+    ``human_summary`` (agent, action, amount, target) is added by
+    ``enqueue_approval_event``, which has database access.
+    """
     return {
         "approval_request_id": str(request.id),
         "status": request.status,
@@ -85,13 +89,28 @@ def enqueue_approval_event(
     request: ApprovalRequest,
     event_type: str,
 ) -> EventOutbox | None:
+    payload = approval_event_payload(request)
+    summary = _approval_human_summary(db, request)
+    if summary:
+        payload["human_summary"] = summary
     return enqueue_outbox_event(
         db,
         event_type=event_type,
         aggregate_type="approval_request",
         aggregate_id=request.id,
-        payload=approval_event_payload(request),
+        payload=payload,
     )
+
+
+def _approval_human_summary(db: Session, request: ApprovalRequest) -> str | None:
+    """Business one-liner (agent, action, amount, target). Never blocks an approval."""
+    try:
+        # Lazy import: presentation imports the approval services that import us.
+        from rai_gateway.approval.presentation import build_human_summary
+
+        return build_human_summary(request, db) or None
+    except Exception:  # noqa: BLE001 — notification text is best-effort
+        return None
 
 
 def enforcement_event_type(receipt: RuntimeEnforcementReceipt) -> str | None:

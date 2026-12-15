@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Request trajectory · demo</title>
+<style>
+:root { color-scheme: light dark; --surface:#fff; --panel:#f7f7f7; --line:#e4e4e4; --text:#191919; --text2:#666; --accent:#257de0; --warn:#b45309; }
+@media (prefers-color-scheme: dark) { :root { --surface:#191919; --panel:#222; --line:#333; --text:#efefef; --text2:#9c9c9c; --accent:#338ced; --warn:#fbb315; } }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--surface); color:var(--text); font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { max-width:1100px; margin:0 auto; padding:20px 24px 48px; }
+h1 { font-size:20px; margin:0 0 2px; } h2 { font-size:14px; margin:0 0 8px; }
+a { color:var(--accent); } .sub { color:var(--text2); font-size:12.5px; }
+.layout { display:grid; grid-template-columns:300px 1fr; gap:16px; margin-top:14px; }
+@media (max-width:760px) { .layout { grid-template-columns:1fr; } }
+.card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin-bottom:14px; }
+.moment { display:block; width:100%; text-align:left; font:inherit; color:inherit; background:var(--surface); border:1px solid var(--line); border-radius:8px; padding:8px 10px; margin-bottom:8px; cursor:pointer; }
+.moment[aria-current=true] { border-color:var(--accent); outline:1px solid var(--accent); }
+.moment:disabled { opacity:.55; cursor:default; }
+.moment b { display:block; } .moment span { color:var(--text2); font-size:12.5px; }
+.tl { list-style:none; margin:0; padding:0 0 0 14px; border-left:2px solid var(--line); }
+.tl li { position:relative; padding:0 0 12px 14px; }
+.tl li::before { content:""; position:absolute; left:-21px; top:5px; width:10px; height:10px; border-radius:50%; background:var(--surface); border:2px solid var(--accent); }
+.actor { display:inline-block; font-size:11.5px; border:1px solid var(--line); border-radius:999px; padding:0 8px; margin-right:6px; color:var(--text2); }
+.t { color:var(--text2); font-variant-numeric:tabular-nums; font-size:12.5px; }
+dl { display:grid; grid-template-columns:150px 1fr; gap:4px 10px; margin:0; font-size:13px; }
+dt { color:var(--text2); } dd { margin:0; overflow-wrap:anywhere; font-family:ui-monospace,Consolas,monospace; font-size:12.5px; }
+.state { font-weight:600; }
+.empty { color:var(--text2); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Request trajectory</h1>
+  <div class="sub">Everything that happened to one request, in order, and who did it. <a href="/">Console</a> · <a href="/dashboard">Dashboard</a></div>
+  <div class="layout">
+    <aside>
+      <div class="card"><h2>Control moments</h2><div id="moments"><span class="empty">Loading…</span></div></div>
+      <div class="card"><h2>Any request</h2>
+        <form id="pick"><input id="cid" placeholder="request id" style="width:100%;font:inherit;padding:4px 8px" maxlength="64" aria-label="Request id"> </form>
+      </div>
+    </aside>
+    <section>
+      <div class="card" id="head"><span class="empty">Pick a control moment or enter a request id.</span></div>
+      <div class="card"><h2>Timeline</h2><ol class="tl" id="tl"></ol></div>
+      <div class="card"><h2>Evidence</h2><dl id="ev"></dl></div>
+    </section>
+  </div>
+</main>
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+const el = (tag, attrs = {}, ...kids) => { const n = document.createElement(tag); Object.assign(n, attrs); n.append(...kids); return n; };
+const dateTime = (v) => v ? v.replace("T", " ").slice(0, 23) : "–";
+let current = new URLSearchParams(location.search).get("case");
+
+async function getJson(path) {
+  const res = await fetch(path, { cache: "no-store" });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+
+async function loadMoments() {
+  const list = await getJson("/api/control-moments");
+  $("#moments").replaceChildren(...list.map((m) => {
+    const b = el("button", { className: "moment", type: "button", disabled: !m.case_id }, el("b", { textContent: m.title }),
+      el("span", { textContent: m.case_id ? m.proves : "Not run yet. Run the case driver or submit it from the console." }));
+    if (m.case_id === current) b.setAttribute("aria-current", "true");
+    b.onclick = () => show(m.case_id);
+    return b;
+  }));
+}
+
+async function show(id) {
+  current = id; history.replaceState(null, "", "?case=" + encodeURIComponent(id));
+  try {
+    const t = await getJson("/api/trajectory/" + encodeURIComponent(id));
+    const c = t.case;
+    $("#head").replaceChildren(
+      el("div", { className: "state", textContent: c.tool_key.replaceAll("_", " ") + " · " + c.state }),
+      el("div", { className: "sub", textContent: [c.merchant_id, c.order_ref, c.amount == null ? "" : c.currency + " " + c.amount].filter(Boolean).join(" · ") }),
+      el("div", { className: "sub", textContent: c.detail || c.reason_code || "" }));
+    $("#tl").replaceChildren(...t.steps.map((s) => el("li", {}, el("span", { className: "actor", textContent: s.actor }),
+      el("b", { textContent: s.title }), el("div", { className: "t", textContent: dateTime(s.at) + (s.detail ? " · " + s.detail : "") }))));
+    const e = t.evidence, rows = [["First decision", e.first_decision], ["Reason code", e.reason_code], ["Receipt", e.receipt_id],
+      ["Correlation id", e.correlation_id], ["Approval request", e.approval_request_id], ["Attempts", e.attempts]];
+    const dl = $("#ev"); dl.replaceChildren();
+    for (const [k, v] of rows) dl.append(el("dt", { textContent: k }), el("dd", { textContent: v == null || v === "" ? "–" : String(v) }));
+    if (e.approval_url) dl.append(el("dt", { textContent: "In RAICentral" }), el("dd", {}, el("a", { href: e.approval_url, target: "_blank", rel: "noopener", textContent: "Open approval request" })));
+  } catch (err) {
+    $("#head").replaceChildren(el("span", { className: "empty", textContent: err.message }));
+    $("#tl").replaceChildren(); $("#ev").replaceChildren();
+  }
+  loadMoments();
+}
+
+$("#pick").addEventListener("submit", (e) => { e.preventDefault(); if ($("#cid").value.trim()) show($("#cid").value.trim()); });
+loadMoments();
+if (current) show(current);
+</script>
+</body>
+</html>

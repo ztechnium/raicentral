@@ -1,0 +1,11 @@
+# Overlay for the local payments demo. Lets RAICentral call the demo's webhook
+# receiver on the host. Local development only; do not use in production.
+#   docker compose -f docker-compose.yml -f examples/payments_demo/docker-compose.demo.yml \
+#     up -d --no-deps rai-gateway
+services:
+  rai-gateway:
+    environment:
+      - WEBHOOK_ALLOW_HTTP=true
+      - WEBHOOK_ALLOW_PRIVATE_HOSTS=true
+      # Older gateway images do not derive this from API_PUBLIC_BASE_URL and fail at start.
+      - MCP_SERVER_PUBLIC_BASE_URL=http://localhost:8001

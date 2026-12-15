@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Merchant Refund Operations · demo</title>
+<style>
+  :root { --ink:#16202a; --mute:#5b6b79; --line:#dde3e8; --bg:#f6f8fa; --card:#fff;
+          --ok:#1a7f4b; --wait:#a15c00; --bad:#b42318; --info:#175cd3; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.45 system-ui,-apple-system,Segoe UI,sans-serif; color:var(--ink); background:var(--bg); }
+  header { padding:14px 24px; background:var(--card); border-bottom:1px solid var(--line); display:flex; gap:16px; align-items:baseline; flex-wrap:wrap; }
+  h1 { font-size:17px; margin:0; }
+  .demo { color:var(--wait); font-weight:600; font-size:12px; border:1px solid var(--wait); padding:1px 8px; border-radius:99px; }
+  .mute { color:var(--mute); }
+  main { padding:20px 24px; display:grid; gap:18px; max-width:1200px; margin:0 auto; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:14px 16px; }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--mute); margin:0 0 10px; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; }
+  .kpi b { display:block; font-size:22px; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--mute); font-weight:600; font-size:12px; }
+  td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; }
+  .chip { display:inline-block; padding:1px 8px; border-radius:99px; font-size:12px; font-weight:600; border:1px solid currentColor; }
+  .COMPLETED { color:var(--ok); } .AWAITING_APPROVAL, .APPROVED, .REPLAYING, .NEW { color:var(--wait); }
+  .DENIED, .REJECTED, .FAILED, .EXPIRED, .CANCELLED, .NEEDS_REVIEW { color:var(--bad); }
+  .PROVIDER_CONFIRMED { color:var(--ok); } .PROVIDER_PENDING { color:var(--wait); } .PROVIDER_FAILED { color:var(--bad); }
+  form { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; align-items:end; }
+  label { display:grid; gap:3px; font-size:12px; color:var(--mute); }
+  input, select, button { font:inherit; padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:#fff; }
+  button { cursor:pointer; background:var(--info); color:#fff; border-color:var(--info); font-weight:600; }
+  button.secondary { background:#fff; color:var(--info); }
+  a.btn { display:inline-block; padding:3px 10px; border:1px solid var(--info); border-radius:6px; color:var(--info); text-decoration:none; font-weight:600; }
+  #msg { min-height:20px; margin-top:8px; font-weight:600; }
+  .err { color:var(--bad); } .good { color:var(--ok); }
+  details { margin-top:8px; } summary { cursor:pointer; color:var(--mute); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Merchant Refund Operations</h1>
+  <span class="demo">DEMO · synthetic data · SAR</span>
+  <span class="mute" id="conn"></span>
+  <nav><a href="/dashboard">Dashboard</a> · <a href="/trajectory">Trajectories</a></nav>
+</header>
+<main>
+  <section>
+    <h2>Right now</h2>
+    <div class="kpis" id="kpis"></div>
+  </section>
+
+  <section>
+    <h2>Request a refund</h2>
+    <form id="refund">
+      <label>Merchant account
+        <select name="merchant_id"></select>
+      </label>
+      <label>Order
+        <select name="order_ref"></select>
+      </label>
+      <label>Amount (SAR)
+        <input name="amount" type="number" min="0.01" step="0.01" value="100" required>
+      </label>
+      <label>Request id (optional)
+        <input name="request_id" placeholder="auto">
+      </label>
+      <button type="submit">Request refund</button>
+      <button type="button" class="secondary" id="payout">Try payout change</button>
+    </form>
+    <div id="msg"></div>
+  </section>
+
+  <section>
+    <h2>Orders and provider ledger</h2>
+    <table>
+      <thead><tr><th>Order</th><th>Channel</th><th>Merchant</th>
+        <th class="num">Captured</th><th class="num">Refunded</th><th class="num">Pending</th>
+        <th class="num">Remaining</th><th>Provider refunds</th></tr></thead>
+      <tbody id="orders"></tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>Cases</h2>
+    <table>
+      <thead><tr><th>Request</th><th>Action</th><th class="num">Amount</th><th>State</th>
+        <th>Provider</th><th>Detail</th><th></th></tr></thead>
+      <tbody id="cases"></tbody>
+    </table>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => {
+  const n = Object.assign(document.createElement(tag), props);
+  kids.flat().forEach((k) => n.append(k));
+  return n;
+};
+const chip = (v) => v ? el('span', { className: 'chip ' + v, textContent: v }) : '';
+const secs = (s) => s == null ? '–' : (s < 90 ? Math.round(s) + ' s' : (s / 60).toFixed(1) + ' min');
+let state = null;
+
+async function api(path, body) {
+  const res = await fetch(path, body === undefined ? {} : {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+
+function say(text, cls) { const m = $('msg'); m.textContent = text; m.className = cls || ''; }
+
+function renderKpis(s) {
+  const c = s.counts, a = s.approvals, i = s.intake;
+  const cov = i.requests ? Math.round(100 * i.governed / i.requests) + '%' : '–';
+  const items = [
+    ['Awaiting approval', a.awaiting], ['Completed', c.COMPLETED || 0],
+    ['Denied', c.DENIED || 0], ['Needs review', c.NEEDS_REVIEW || 0],
+    ['Avg approval wait', secs(a.average_wait_seconds)],
+    ['Governed coverage', cov + ' (' + i.governed + '/' + i.requests + ')'],
+  ];
+  $('kpis').replaceChildren(...items.map(([k, v]) => el('div', { className: 'kpi' }, el('b', { textContent: v }), k)));
+}
+
+function renderOrders(s) {
+  $('orders').replaceChildren(...s.orders.map((o) => el('tr', {},
+    el('td', { textContent: o.order_ref }), el('td', { textContent: o.channel }),
+    el('td', { textContent: o.merchant_id }),
+    el('td', { className: 'num', textContent: o.captured }),
+    el('td', { className: 'num', textContent: o.refunded }),
+    el('td', { className: 'num', textContent: o.pending }),
+    el('td', { className: 'num', textContent: o.remaining }),
+    el('td', {}, ...o.refunds.map((r) => el('div', {}, r.amount + ' ', chip(r.state)))))));
+}
+
+function renderCases(s) {
+  $('cases').replaceChildren(...s.cases.map((c) => {
+    const actions = el('td');
+    if (c.approval_url && c.state === 'AWAITING_APPROVAL') {
+      actions.append(el('a', { className: 'btn', href: c.approval_url, target: '_blank', rel: 'noopener', textContent: 'Review & decide' }));
+    }
+    if (c.state === 'NEEDS_REVIEW') {
+      const b = el('button', { className: 'secondary', textContent: 'Check provider' });
+      b.onclick = async () => { try { await api('/api/cases/' + encodeURIComponent(c.case_id) + '/resolve', {}); refresh(); } catch (e) { say(e.message, 'err'); } };
+      actions.append(b);
+    }
+    const what = c.tool_key === 'request_refund' ? c.order_ref + ' · ' + c.merchant_id : c.tool_key;
+    return el('tr', {},
+      el('td', {}, el('a', { href: '/trajectory?case=' + encodeURIComponent(c.case_id), textContent: c.case_id })), el('td', { textContent: what }),
+      el('td', { className: 'num', textContent: c.amount == null ? '' : c.currency + ' ' + c.amount }),
+      el('td', {}, chip(c.state)), el('td', {}, chip(c.provider_state)),
+      el('td', { className: 'mute', textContent: c.detail || c.reason_code || '' }), actions);
+  }));
+}
+
+function fillForm(s) {
+  const merchants = [...new Set(s.orders.map((o) => o.merchant_id))];
+  const f = $('refund');
+  const keep = (sel, values, label) => {
+    const cur = sel.value; if (sel.options.length === values.length) return;
+    sel.replaceChildren(...values.map((v) => el('option', { value: v, textContent: label ? label(v) : v })));
+    if (values.includes(cur)) sel.value = cur;
+  };
+  keep(f.merchant_id, merchants);
+  keep(f.order_ref, s.orders.map((o) => o.order_ref), (v) => { const o = s.orders.find((x) => x.order_ref === v); return v + ' (' + o.remaining + ' left)'; });
+  $('conn').textContent = 'RAICentral ' + s.connection.base_url;
+}
+
+async function refresh() {
+  try { state = await api('/api/state'); } catch (e) { say('Console unreachable: ' + e.message, 'err'); return; }
+  renderKpis(state); renderOrders(state); renderCases(state); fillForm(state);
+}
+
+$('refund').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const f = ev.target;
+  const body = { merchant_id: f.merchant_id.value, order_ref: f.order_ref.value, amount: f.amount.value };
+  if (f.request_id.value.trim()) body.request_id = f.request_id.value.trim();
+  try {
+    const c = await api('/api/refunds', body);
+    say(c.state + (c.detail ? ' · ' + c.detail : ''), c.state === 'COMPLETED' || c.state === 'AWAITING_APPROVAL' ? 'good' : 'err');
+    refresh();
+  } catch (e) { say(e.message, 'err'); }
+});
+
+$('payout').addEventListener('click', async () => {
+  const f = $('refund');
+  try {
+    const c = await api('/api/payout-changes', { merchant_id: f.merchant_id.value, destination_ref: 'dest-demo-0001' });
+    say('Payout change: ' + c.state + (c.detail ? ' · ' + c.detail : ''), c.state === 'DENIED' ? 'good' : 'err');
+    refresh();
+  } catch (e) { say(e.message, 'err'); }
+});
+
+refresh(); setInterval(refresh, 2000);
+</script>
+</body>
+</html>

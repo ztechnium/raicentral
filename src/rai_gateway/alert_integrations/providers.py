@@ -59,10 +59,12 @@ def _summary_text(event_type: str, payload: dict[str, Any]) -> str:
         parts.append(f"severity={payload['severity']}")
     if payload.get("reason_code"):
         parts.append(f"reason={payload['reason_code']}")
+    if payload.get("human_summary"):
+        parts.append(str(payload["human_summary"]))
     return " · ".join(parts)
 
 
-def build_links(payload: dict[str, Any]) -> list[tuple[str, str]]:
+def build_links(payload: dict[str, Any], event_type: str = "") -> list[tuple[str, str]]:
     """Console deep links (label, absolute URL) for the ids present in ``payload``."""
     from urllib.parse import urlencode
 
@@ -77,11 +79,38 @@ def build_links(payload: dict[str, Any]) -> list[tuple[str, str]]:
         if payload.get("ai_system_id"):
             query["ai_system_id"] = payload["ai_system_id"]
         links.append(("Finding", f"{base}/risk/findings?{urlencode(query)}"))
+    if payload.get("approval_request_id"):
+        # Decisions stay in the console, where approver role checks, separation
+        # of duties and step-up authentication are enforced.
+        label = (
+            "Review & decide" if event_type == "approval.requested" else "View request"
+        )
+        links.append(
+            (
+                label,
+                f"{base}/governance/approvals/{payload['approval_request_id']}",
+            )
+        )
     if payload.get("trajectory_id"):
         links.append(
             ("Trajectory", f"{base}/runtime/trajectories/{payload['trajectory_id']}")
         )
     return links
+
+
+def _is_public_url(url: str) -> bool:
+    """Telegram rejects inline URL buttons that point at local or private hosts."""
+    import ipaddress
+    from urllib.parse import urlsplit
+
+    host = (urlsplit(url).hostname or "").lower()
+    if not host or host == "localhost" or host.endswith(".local"):
+        return False
+    try:
+        addr = ipaddress.ip_address(host)
+    except ValueError:
+        return True
+    return not (addr.is_private or addr.is_loopback or addr.is_link_local)
 
 
 def build_delivery(
@@ -94,6 +123,9 @@ def build_delivery(
     """Return (url, headers, body_bytes). body_bytes None means use default JSON envelope."""
     summary = _summary_text(event_type, payload)
     detail = json.dumps(payload, separators=(",", ":"), sort_keys=True)
+    is_approval = event_type.startswith("approval.")
+    links = build_links(payload, event_type)
+    link_lines = "\n".join(f"{label}: {url}" for label, url in links)
 
     headers: dict[str, str] = {"Content-Type": "application/json"}
 
@@ -119,7 +151,12 @@ def build_delivery(
                 "recipient_type": "individual",
                 "to": to,
                 "type": "text",
-                "text": {"preview_url": False, "body": f"{summary}\n{detail[:3500]}"},
+                "text": {
+                    "preview_url": False,
+                    "body": "\n".join(
+                        part for part in (summary, link_lines, detail[:3000]) if part
+                    ),
+                },
             }
         ).encode()
         return url, headers, body
@@ -127,7 +164,7 @@ def build_delivery(
     webhook_url = (
         config.get("webhook_url") or config.get("incoming_webhook_url") or ""
     ).strip()
-    if not webhook_url:
+    if not webhook_url and provider != "telegram":
         raise ValueError(
             f"{provider_label(provider)} webhook URL is required in config"
         )
@@ -136,8 +173,20 @@ def build_delivery(
         blocks: list[dict[str, Any]] = [
             {"type": "section", "text": {"type": "mrkdwn", "text": f"*{summary}*"}}
         ]
-        links = build_links(payload)
-        if links:
+        if links and is_approval:
+            # URL buttons open the console; they never decide in-channel.
+            elements: list[dict[str, Any]] = [
+                {
+                    "type": "button",
+                    "text": {"type": "plain_text", "text": label},
+                    "url": url,
+                    "action_id": f"rai_link_{idx}",
+                    **({"style": "primary"} if label == "Review & decide" else {}),
+                }
+                for idx, (label, url) in enumerate(links)
+            ]
+            blocks.append({"type": "actions", "elements": elements})
+        elif links:
             link_text = "  |  ".join(f"<{url}|{label}>" for label, url in links)
             blocks.append(
                 {"type": "section", "text": {"type": "mrkdwn", "text": link_text}}
@@ -153,7 +202,12 @@ def build_delivery(
 
     if provider == "discord":
         body = json.dumps(
-            {"content": summary[:1900], "embeds": [{"description": detail[:4000]}]}
+            {
+                "content": "\n".join(
+                    [summary[:1500]] + [f"[{label}]({url})" for label, url in links]
+                )[:1900],
+                "embeds": [{"description": detail[:4000]}],
+            }
         ).encode()
         return webhook_url, headers, body
 
@@ -166,6 +220,20 @@ def build_delivery(
                 "themeColor": "0078D4",
                 "title": summary,
                 "text": detail[:4000],
+                **(
+                    {
+                        "potentialAction": [
+                            {
+                                "@type": "OpenUri",
+                                "name": label,
+                                "targets": [{"os": "default", "uri": url}],
+                            }
+                            for label, url in links
+                        ]
+                    }
+                    if links
+                    else {}
+                ),
             }
         ).encode()
         return webhook_url, headers, body
@@ -176,9 +244,20 @@ def build_delivery(
         if not token or not chat_id:
             raise ValueError("Telegram requires bot_token and chat_id in config")
         url = f"https://api.telegram.org/bot{token}/sendMessage"
-        body = json.dumps(
-            {"chat_id": chat_id, "text": f"{summary}\n{detail[:3500]}"}
-        ).encode()
+        message: dict[str, Any] = {
+            "chat_id": chat_id,
+            "text": "\n".join(
+                part for part in (summary, link_lines, detail[:3000]) if part
+            ),
+        }
+        buttons = [
+            {"text": label, "url": url}
+            for label, url in links
+            if is_approval and _is_public_url(url)
+        ]
+        if buttons:
+            message["reply_markup"] = {"inline_keyboard": [buttons]}
+        body = json.dumps(message).encode()
         return url, headers, body
 
     # Jira automation, Trello, ClickUp incoming webhooks — generic JSON card.
@@ -187,6 +266,7 @@ def build_delivery(
             "source": "raicentral",
             "event_type": event_type,
             "summary": summary,
+            "links": [{"label": label, "url": url} for label, url in links],
             "payload": payload,
         }
     ).encode()
