@@ -245,6 +245,12 @@ export const navSections: NavSection[] = [
         icon: "search",
         roles: ["General Admin", "RAI Officer", "Auditor"],
       },
+      {
+        label: "Runtime Sandbox",
+        href: "/risk/runtime-sandbox",
+        icon: "package",
+        roles: ["General Admin", "RAI Officer", "Auditor"],
+      },
     ],
   },
   {

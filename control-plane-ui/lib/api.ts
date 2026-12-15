@@ -2931,6 +2931,59 @@ export function runDiscoveryBypassScan(payload?: {
   }>(`/v1/discovery/bypass-scan`, payload ?? {});
 }
 
+/** RAI-WP64 runtime sandbox / peer trust */
+export function listSandboxProfiles(params?: {
+  status?: string;
+  limit?: number;
+  offset?: number;
+}) {
+  const query = new URLSearchParams();
+  if (params?.status) query.set("status", params.status);
+  if (params?.limit != null) query.set("limit", String(params.limit));
+  if (params?.offset != null) query.set("offset", String(params.offset));
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  return apiGet<{ items: Array<Record<string, unknown>> }>(
+    `/v1/runtime-sandbox/profiles${suffix}`,
+  );
+}
+
+export function createSandboxProfile(payload: {
+  profile_key: string;
+  name: string;
+  description?: string;
+  constraints?: Record<string, unknown>;
+}) {
+  return apiPost<Record<string, unknown>>(`/v1/runtime-sandbox/profiles`, payload);
+}
+
+export function listSandboxSessions(params?: {
+  runtime_identity_id?: string;
+  status?: string;
+  limit?: number;
+  offset?: number;
+}) {
+  const query = new URLSearchParams();
+  if (params?.runtime_identity_id)
+    query.set("runtime_identity_id", params.runtime_identity_id);
+  if (params?.status) query.set("status", params.status);
+  if (params?.limit != null) query.set("limit", String(params.limit));
+  if (params?.offset != null) query.set("offset", String(params.offset));
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  return apiGet<{ items: Array<Record<string, unknown>> }>(
+    `/v1/runtime-sandbox/sessions${suffix}`,
+  );
+}
+
+export function listPeerTrustReceipts(params?: { limit?: number; offset?: number }) {
+  const query = new URLSearchParams();
+  if (params?.limit != null) query.set("limit", String(params.limit));
+  if (params?.offset != null) query.set("offset", String(params.offset));
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  return apiGet<{ items: Array<Record<string, unknown>> }>(
+    `/v1/runtime-sandbox/peer-receipts${suffix}`,
+  );
+}
+
 export function listControlAssessments(
   aiSystemId: string,
   params?: { organization_id?: string; agent_version_id?: string; limit?: number; offset?: number },

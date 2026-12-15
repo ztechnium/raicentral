@@ -55,6 +55,7 @@ from rai_gateway.network_enforcement.api import router as network_enforcement_ro
 from rai_gateway.onboarding.api import register as register_onboarding_intake
 from rai_gateway.policy.api import router as policy_router
 from rai_gateway.portfolio.api import router as portfolio_router
+from rai_gateway.prompt_capture.api import router as prompt_capture_router
 from rai_gateway.provider_gateway.router import router as provider_gateway_router
 from rai_gateway.public_product.first_run_api import router as first_run_router
 from rai_gateway.public_product.welcome_api import router as welcome_router
@@ -62,6 +63,7 @@ from rai_gateway.registry.api import router as registry_router
 from rai_gateway.reporting.api import router as reporting_router
 from rai_gateway.risk_intelligence.api import router as risk_intelligence_router
 from rai_gateway.runtime_enforcement.api import router as runtime_enforcement_router
+from rai_gateway.runtime_sandbox.api import router as runtime_sandbox_router
 from rai_gateway.sdk.api import admin_router as productization_admin_router
 from rai_gateway.sdk.api import router as sdk_router
 from rai_gateway.services.admin_console import router as admin_router
@@ -71,7 +73,6 @@ from rai_gateway.services.provider_settings_store import (
     load_provider_settings_into_runtime,
 )
 from rai_gateway.services.rai_guard import RaiGuardService
-from rai_gateway.prompt_capture.api import router as prompt_capture_router
 from rai_gateway.trajectory_observability.api import (
     router as trajectory_observability_router,
 )
@@ -94,6 +95,7 @@ app.include_router(runtime_enforcement_router)
 app.include_router(provider_gateway_router)
 app.include_router(network_enforcement_router)
 app.include_router(discovery_router)
+app.include_router(runtime_sandbox_router)
 app.include_router(client_hooks_router)
 app.include_router(evidence_router)
 app.include_router(trajectory_observability_router)

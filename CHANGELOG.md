@@ -16,6 +16,11 @@ and a vulnerability report as release assets. See the
 
 ### Added
 
+- RAI-WP64 runtime sandbox and peer verification: sandbox profiles/sessions,
+  peer trust receipts, kill-switch fail-closed authorize path, escape/bypass
+  checks (path/network/shell/env/process), Risk → Runtime Sandbox console,
+  Alembic `a5b6c7d8e9f0` (`runtime_sandbox/`,
+  `docs/developer/RUNTIME_SANDBOX_AND_PEER_TRUST.md`).
 - RAI-WP38 basic discovery and shadow AI: SDK/manual discovery inventory,
   bypass scan into findings with coverage limits, Risk → Discovery console,
   Alembic `z4a5b6c7d8e9` (`discovery/`, `docs/developer/DISCOVERY_AND_SHADOW_AI.md`).
