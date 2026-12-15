@@ -16,6 +16,10 @@ and a vulnerability report as release assets. See the
 
 ### Added
 
+- RAI-WP34 runtime behavior monitoring: INPUT/OUTPUT/ACTION channels over
+  evidence events, observations and risk-trend APIs, and Monitoring console
+  enhancements (`risk_intelligence/behavior_monitoring.py`,
+  `docs/developer/RUNTIME_BEHAVIOR_MONITORING.md`).
 - RAI-WP32 deployment gates and regression: version-bound evidence packages,
   gate compare/regression APIs, material-change re-evaluation, dimension
   minimum-score conditions, and Risk → Deployment Gates console

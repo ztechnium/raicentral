@@ -144,6 +144,63 @@ def risk_overview(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
+@router.get("/risk/behavior/channels")
+def behavior_channels(
+    tenant: TenantContext = Depends(require_permission("risk:read")),
+    svc: RiskIntelligenceService = Depends(_svc),
+):
+    """Catalog of INPUT/OUTPUT/ACTION monitoring channels (RAI-WP34)."""
+    return svc.list_behavior_channels()
+
+
+@router.get("/risk/behavior/observations")
+def behavior_observations(
+    ai_system_id: UUID | None = None,
+    channel: str | None = None,
+    since: datetime | None = None,
+    until: datetime | None = None,
+    limit: int = 100,
+    offset: int = 0,
+    tenant: TenantContext = Depends(require_permission("risk:read")),
+    svc: RiskIntelligenceService = Depends(_svc),
+):
+    """Recent monitored input/output/action observations."""
+    try:
+        return svc.list_behavior_observations(
+            ai_system_id=ai_system_id,
+            channel=channel,
+            since=since,
+            until=until,
+            limit=limit,
+            offset=offset,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.get("/risk/behavior/trends")
+def behavior_risk_trends(
+    ai_system_id: UUID | None = None,
+    window: str = "24h",
+    bucket: str = "1h",
+    tenant: TenantContext = Depends(require_permission("risk:read")),
+    svc: RiskIntelligenceService = Depends(_svc),
+):
+    """Bucketed risk trends across behavior channels, findings, and signals."""
+    try:
+        return svc.risk_trends(
+            ai_system_id=ai_system_id,
+            window=window,
+            bucket=bucket,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
 @router.get("/risk/findings")
 def list_findings(
     ai_system_id: UUID | None = None,
