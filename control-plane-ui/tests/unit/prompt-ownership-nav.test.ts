@@ -52,6 +52,21 @@ describe("prompt ownership navigation", () => {
     expect(items).toContain("/risk/gates");
   });
 
+  it("exposes Compliance, Reviews, Exceptions, Evidence under Risk (RAI-WP37)", () => {
+    const risk = navSections.find((s) => s.label === "Risk");
+    expect(risk).toBeTruthy();
+    const labels = risk!.items.map((i) => i.label);
+    expect(labels).toContain("Compliance");
+    expect(labels).toContain("Reviews");
+    expect(labels).toContain("Exceptions");
+    expect(labels).toContain("Evidence Packages");
+    const items = risk!.items.map((i) => i.href);
+    expect(items).toContain("/risk/compliance");
+    expect(items).toContain("/risk/reviews");
+    expect(items).toContain("/risk/exceptions");
+    expect(items).toContain("/risk/evidence-packages");
+  });
+
   it("keeps a single Integrations entry, under Organization", () => {
     const entries = navSections.flatMap((s) =>
       s.items

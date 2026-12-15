@@ -47,6 +47,7 @@ No certification has been granted. Words such as certified, compliant, or produc
 | Rule-based anomalies | Threshold/frequency detectors on behavior channels with explainable draft recommendations; no auto policy changes (RAI-WP35) |
 | Basic incidents | Open, triage, assign, remediate, resolve with append-only audit history (RAI-WP36) |
 | Policy lifecycle | Policy-as-code revisions with lint, simulation, import/export, and publish approvals (RAI-WP54) |
+| Compliance reports | Framework registry, NIST/ISO/EU mappings, control effectiveness, review/exception consoles, manual export (RAI-WP37) |
 | OWASP Agentic Top 10 mapping | Evidence-backed ASI01–ASI10 FULL/PARTIAL/MISSING matrix; no certification claim (RAI-WP14) |
 | Evidence | Trajectories and the runtime audit explorer. A client `conversation_id` can still be stored on a trajectory. There is no Conversations page |
 | Risk | Overview, budgets, findings, monitoring, emergency controls, and content evaluation |
@@ -68,8 +69,8 @@ These areas have application code. Operational evidence — backups, an identity
 - The legacy `organizations` table / `organization_id` / `X-Organization-ID` header (replaced by Core `tenants` + optional `X-Tenant-ID` in multi mode)
 - Hosted multi-tenant SaaS operations (provisioning, billing) — architecture only until WP50+
 - Conversations list and detail pages
-- Console pages that were marked “soon”: test console, anomalies, interventions, recommendations, controls, reviews, exceptions, evidence packages, due work, and the portfolio drill-down pages
-- Audit logs, compliance reports, feature flags, and the pilot dashboard
+- Console pages that remain deferred: test console, interventions, controls catalog page, due work, and some portfolio drill-down pages
+- Audit logs, feature flags, and the pilot dashboard (compliance reports, reviews, exceptions, and evidence packages are available under Risk — RAI-WP37)
 
 Some of those still have backend modules. They are not part of the community console.
 

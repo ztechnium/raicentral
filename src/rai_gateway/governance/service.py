@@ -11,10 +11,7 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 from rai_gateway.core.observability import log_siem_event
-from rai_gateway.governance.controls import (
-    automated_assess,
-    ensure_pilot_control_framework,
-)
+from rai_gateway.governance.controls import automated_assess
 from rai_gateway.governance.domain import (
     INCOMPATIBLE_ACCOUNTABILITY_PAIRS,
     AssessmentMethod,
@@ -823,7 +820,11 @@ class GovernanceService:
     def list_frameworks(
         self, *, limit: int = 50, offset: int = 0
     ) -> list[dict[str, Any]]:
-        ensure_pilot_control_framework(self._db, created_by="system")
+        from rai_gateway.governance.compliance import (
+            ensure_compliance_framework_registry,
+        )
+
+        ensure_compliance_framework_registry(self._db, created_by="system")
         rows = (
             self._db.query(ControlFramework)
             .order_by(ControlFramework.created_at.desc())

@@ -75,6 +75,7 @@ Start with the [README](../README.md). [Current status](releases/SYSTEM_STATUS.m
 - [Runtime behavior monitoring (RAI-WP34)](developer/RUNTIME_BEHAVIOR_MONITORING.md)
 - [Rule-based anomalies and recommendations (RAI-WP35)](developer/RULE_BASED_ANOMALIES.md)
 - [Basic incidents (RAI-WP36)](developer/BASIC_INCIDENTS.md)
+- [Basic evidence and compliance reports (RAI-WP37)](developer/COMPLIANCE_REPORTS.md)
 - [Policy lifecycle and policy-as-code (RAI-WP54)](developer/POLICY_LIFECYCLE.md)
 - [Kubernetes Helm deployment (RAI-WP27)](deployment/kubernetes.md)
 - [Terraform Helm module (RAI-WP27)](deployment/terraform.md)

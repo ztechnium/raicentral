@@ -23,6 +23,13 @@ from rai_gateway.core.database import get_db
 from rai_gateway.core.errors import ErrorCode, RaiException
 from rai_gateway.core.principal import Principal
 from rai_gateway.core.tenant_context import TenantContext
+from rai_gateway.governance.compliance import (
+    build_compliance_report,
+    ensure_compliance_framework_registry,
+    export_compliance_report,
+    list_framework_mappings,
+    list_framework_registry,
+)
 from rai_gateway.governance.controls import ensure_pilot_control_framework
 from rai_gateway.governance.domain import GovernanceRole, MembershipStatus
 from rai_gateway.governance.errors import GovernanceError, GovernanceNotFoundError
@@ -1583,6 +1590,91 @@ def get_evidence_package(
         return svc.get_evidence_package(package_id)
     except GovernanceError as exc:
         raise _handle(exc) from exc
+
+
+# --- Compliance (RAI-WP37) ------------------------------------------------
+
+
+class ComplianceExportRequest(BaseModel):
+    ai_system_id: UUID | None = None
+    include_mappings: bool = True
+
+
+@router.get("/compliance/frameworks")
+def get_compliance_frameworks(
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(require_user),
+):
+    """Framework registry: internal pilot pack + NIST / ISO / EU references."""
+    is_platform = any(principal.has_platform_role(role) for role in PLATFORM_ROLES)
+    if not is_platform:
+        _require_active_membership(db, principal.user_id)
+    items = list_framework_registry(db)
+    return {"items": items, "certification_claim": False}
+
+
+@router.post("/compliance/frameworks/ensure")
+def ensure_compliance_frameworks(
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(require_platform_permission("control:manage")),
+):
+    """Platform-only: seed pilot pack + illustrative NIST/ISO/EU mappings."""
+    result = ensure_compliance_framework_registry(db, created_by=_actor(principal))
+    return {"ok": True, **result, "certification_claim": False}
+
+
+@router.get("/compliance/mappings")
+def get_compliance_mappings(
+    external_framework: str | None = None,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(require_user),
+):
+    """List illustrative NIST/ISO/EU control mappings."""
+    is_platform = any(principal.has_platform_role(role) for role in PLATFORM_ROLES)
+    if not is_platform:
+        _require_active_membership(db, principal.user_id)
+    try:
+        items = list_framework_mappings(db, external_framework=external_framework)
+        return {
+            "items": items,
+            "external_framework": external_framework,
+            "certification_claim": False,
+        }
+    except GovernanceError as exc:
+        raise _handle(exc) from exc
+
+
+@router.get("/compliance/report")
+def get_compliance_report(
+    ai_system_id: UUID | None = None,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(require_user),
+):
+    """Live compliance report with control effectiveness (not a certification)."""
+    is_platform = any(principal.has_platform_role(role) for role in PLATFORM_ROLES)
+    if not is_platform:
+        _require_active_membership(db, principal.user_id)
+    return build_compliance_report(db, ai_system_id=ai_system_id)
+
+
+@router.post("/compliance/export")
+def post_compliance_export(
+    payload: ComplianceExportRequest,
+    db: Session = Depends(get_db),
+    principal: Principal = Depends(require_user),
+):
+    """Manual compliance export JSON (operator download / evidence attachment)."""
+    is_platform = any(
+        principal.has_platform_role(role) for role in INSTANCE_ADMIN_ROLES
+    )
+    if not is_platform:
+        _require_active_membership(db, principal.user_id)
+    return export_compliance_report(
+        db,
+        ai_system_id=payload.ai_system_id,
+        include_mappings=payload.include_mappings,
+        generated_by=_actor(principal),
+    )
 
 
 # --- Pilots / readiness ---------------------------------------------------

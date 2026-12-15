@@ -7,6 +7,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from rai_gateway.governance.compliance import ensure_compliance_framework_registry
 from rai_gateway.governance.controls import ensure_pilot_control_framework
 from rai_gateway.governance.domain import (
     GovernanceRole,
@@ -135,6 +136,7 @@ def seed_reference_pilots(db: Session) -> dict[str, Any]:
     """
     created_by = "system:wp8-seed"
     framework = ensure_pilot_control_framework(db, created_by=created_by)
+    ensure_compliance_framework_registry(db, created_by=created_by)
     svc = GovernanceService(db)
     svc.get_governance_profile()
     memberships = _ensure_memberships(svc, created_by=created_by)
