@@ -85,3 +85,7 @@ vertex-gemini.json
 # Local terraform plugin caches (lockfiles are kept)
 deploy/terraform/**/.terraform/
 deploy/terraform/**/*.tfstate*
+
+# Payments demo runtime state and connection manifests (hold credentials)
+examples/payments_demo/.rai-connection*.json
+examples/payments_demo/state/
