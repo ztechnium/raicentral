@@ -523,3 +523,181 @@ def delete_tool_rule(
         svc.delete_tool_rule(rule_id, actor=tenant.user_id)
     except PolicyError as exc:
         raise _handle_error(exc) from exc
+
+
+# --- Policy lifecycle / policy-as-code (RAI-WP54) -------------------------
+
+
+class PolicyLintRequest(BaseModel):
+    bundle: dict[str, Any]
+
+
+class PolicyImportRequest(BaseModel):
+    bundle: dict[str, Any]
+    notes: str | None = None
+
+
+class PolicySimulateRequest(BaseModel):
+    tool_id: str | None = None
+    tool_name: str | None = None
+    revision_id: UUID | None = None
+    bundle: dict[str, Any] | None = None
+
+
+class PolicyPublishRequest(BaseModel):
+    exception_id: UUID | None = None
+
+
+class PolicyRejectRequest(BaseModel):
+    reason: str | None = None
+
+
+def _lifecycle(db: Session = Depends(get_db)):
+    from rai_gateway.policy.lifecycle import PolicyLifecycleService
+
+    return PolicyLifecycleService(db)
+
+
+@router.get("/ai-systems/{system_id}/policy-lifecycle/export")
+def export_policy_bundle(
+    system_id: UUID,
+    revision_id: UUID | None = None,
+    tenant: TenantContext = Depends(require_permission("policies:read")),
+    svc=Depends(_lifecycle),
+):
+    try:
+        return svc.export_revision(system_id, revision_id)
+    except PolicyError as exc:
+        raise _handle_error(exc) from exc
+
+
+@router.post("/ai-systems/{system_id}/policy-lifecycle/snapshot")
+def snapshot_policy_bundle(
+    system_id: UUID,
+    notes: str | None = None,
+    tenant: TenantContext = Depends(require_permission("policies:write")),
+    svc=Depends(_lifecycle),
+):
+    try:
+        return svc.snapshot(system_id, actor=tenant.user_id, notes=notes)
+    except PolicyError as exc:
+        raise _handle_error(exc) from exc
+
+
+@router.post("/ai-systems/{system_id}/policy-lifecycle/import")
+def import_policy_bundle(
+    system_id: UUID,
+    payload: PolicyImportRequest,
+    tenant: TenantContext = Depends(require_permission("policies:write")),
+    svc=Depends(_lifecycle),
+):
+    try:
+        return svc.import_bundle(
+            system_id,
+            actor=tenant.user_id,
+            bundle=payload.bundle,
+            notes=payload.notes,
+        )
+    except PolicyError as exc:
+        raise _handle_error(exc) from exc
+
+
+@router.post("/ai-systems/{system_id}/policy-lifecycle/lint")
+def lint_policy_bundle(
+    system_id: UUID,
+    payload: PolicyLintRequest,
+    tenant: TenantContext = Depends(require_permission("policies:read")),
+    svc=Depends(_lifecycle),
+):
+    try:
+        # system_id validates tenancy/read access via permission; lint is pure
+        _ = system_id
+        return svc.lint_bundle(payload.bundle)
+    except PolicyError as exc:
+        raise _handle_error(exc) from exc
+
+
+@router.post("/ai-systems/{system_id}/policy-lifecycle/simulate")
+def simulate_policy_bundle(
+    system_id: UUID,
+    payload: PolicySimulateRequest,
+    tenant: TenantContext = Depends(require_permission("policies:read")),
+    svc=Depends(_lifecycle),
+):
+    try:
+        return svc.simulate(
+            ai_system_id=system_id,
+            tool_id=payload.tool_id,
+            tool_name=payload.tool_name,
+            revision_id=payload.revision_id,
+            bundle=payload.bundle,
+        )
+    except PolicyError as exc:
+        raise _handle_error(exc) from exc
+
+
+@router.get("/ai-systems/{system_id}/policy-lifecycle/history")
+def policy_lifecycle_history(
+    system_id: UUID,
+    limit: int = 50,
+    offset: int = 0,
+    tenant: TenantContext = Depends(require_permission("policies:read")),
+    svc=Depends(_lifecycle),
+):
+    try:
+        return svc.list_history(system_id, limit=limit, offset=offset)
+    except PolicyError as exc:
+        raise _handle_error(exc) from exc
+
+
+@router.post(
+    "/ai-systems/{system_id}/policy-lifecycle/revisions/{revision_id}/request-publish"
+)
+def request_policy_publish(
+    system_id: UUID,
+    revision_id: UUID,
+    payload: PolicyPublishRequest,
+    tenant: TenantContext = Depends(require_permission("policies:write")),
+    svc=Depends(_lifecycle),
+):
+    try:
+        return svc.request_publish(
+            system_id,
+            revision_id,
+            actor=tenant.user_id,
+            exception_id=payload.exception_id,
+        )
+    except PolicyError as exc:
+        raise _handle_error(exc) from exc
+
+
+@router.post("/ai-systems/{system_id}/policy-lifecycle/revisions/{revision_id}/approve")
+def approve_policy_publish(
+    system_id: UUID,
+    revision_id: UUID,
+    tenant: TenantContext = Depends(require_permission("policies:write")),
+    svc=Depends(_lifecycle),
+):
+    try:
+        return svc.approve_publish(system_id, revision_id, actor=tenant.user_id)
+    except PolicyError as exc:
+        raise _handle_error(exc) from exc
+
+
+@router.post("/ai-systems/{system_id}/policy-lifecycle/revisions/{revision_id}/reject")
+def reject_policy_publish(
+    system_id: UUID,
+    revision_id: UUID,
+    payload: PolicyRejectRequest,
+    tenant: TenantContext = Depends(require_permission("policies:write")),
+    svc=Depends(_lifecycle),
+):
+    try:
+        return svc.reject_publish(
+            system_id,
+            revision_id,
+            actor=tenant.user_id,
+            reason=payload.reason,
+        )
+    except PolicyError as exc:
+        raise _handle_error(exc) from exc

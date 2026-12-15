@@ -1371,6 +1371,45 @@ export function createPolicySource(payload: {
   return apiPost<PolicySourceSummary>("/v1/policy-library", payload);
 }
 
+export function getPolicyLifecycleHistory(systemId: string, params?: { limit?: number }) {
+  const query = new URLSearchParams();
+  if (params?.limit != null) query.set("limit", String(params.limit));
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  return apiGet<{
+    schema: string;
+    ai_system_id: string;
+    count: number;
+    items: Array<{
+      id: string;
+      revision: number;
+      status: string;
+      created_by: string;
+      approved_by?: string | null;
+      created_at?: string | null;
+      published_at?: string | null;
+    }>;
+  }>(`/v1/ai-systems/${systemId}/policy-lifecycle/history${suffix}`);
+}
+
+export function snapshotPolicyLifecycle(systemId: string, notes?: string) {
+  const query = notes ? `?notes=${encodeURIComponent(notes)}` : "";
+  return apiPost<Record<string, unknown>>(
+    `/v1/ai-systems/${systemId}/policy-lifecycle/snapshot${query}`,
+    {},
+  );
+}
+
+export function lintPolicyBundle(systemId: string, bundle: Record<string, unknown>) {
+  return apiPost<{
+    schema: string;
+    ok: boolean;
+    error_count: number;
+    warning_count: number;
+    errors: Array<{ code: string; message: string; path?: string }>;
+    warnings: Array<{ code: string; message: string; path?: string }>;
+  }>(`/v1/ai-systems/${systemId}/policy-lifecycle/lint`, { bundle });
+}
+
 export function createContentRule(
   systemId: string,
   payload: {

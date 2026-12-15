@@ -23,3 +23,8 @@ class PolicyNotFoundError(PolicyError):
 class PolicyValidationError(PolicyError):
     error_code = "POLICY_VALIDATION_ERROR"
     status_code = 422
+
+
+class PolicyConflictError(PolicyError):
+    error_code = "POLICY_CONFLICT"
+    status_code = 409
