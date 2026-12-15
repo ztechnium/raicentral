@@ -169,6 +169,12 @@ class Settings(BaseSettings):
     admin_oidc_audience: Optional[str] = None
     admin_oidc_jwks_url: Optional[str] = None
     admin_oidc_email_claim: str = "email"
+    # RAI-WP53: OIDC group/department claim mapping (JSON object group→GovernanceRole)
+    admin_oidc_groups_claim: str = "groups"
+    admin_oidc_department_claim: Optional[str] = None
+    admin_oidc_claim_role_map: Optional[str] = None
+    # When true, OIDC login may update membership role/department from claims.
+    oidc_apply_claim_mapping: bool = True
 
     # WP5 evidence content handling (org defaults).
     # Prompt, model request/response, and agent output stay REDACTED (text kept,

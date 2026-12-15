@@ -80,6 +80,158 @@ def create_session(
     )
 
 
+def _apply_oidc_claim_mapping(
+    db: Session,
+    *,
+    user: UserAccount,
+    groups: list[str],
+    department_name: str | None,
+) -> dict[str, Any]:
+    """Optionally sync membership roles/department from IdP claims (RAI-WP53)."""
+    from rai_gateway.identity.federation import (
+        map_groups_to_roles,
+        parse_claim_role_map,
+    )
+    from rai_gateway.models.governance import Department
+
+    summary: dict[str, Any] = {
+        "applied": False,
+        "mapped_roles": [],
+        "department_id": None,
+        "memberships_created": 0,
+    }
+    if not settings.oidc_apply_claim_mapping:
+        return summary
+
+    try:
+        role_map = parse_claim_role_map(settings.admin_oidc_claim_role_map)
+    except ValueError as exc:
+        raise RaiException(
+            error_code=ErrorCode.INVALID_REQUEST,
+            message=f"Invalid OIDC claim role map: {exc}",
+        ) from exc
+
+    mapped_roles = map_groups_to_roles(groups, role_map=role_map)
+    summary["mapped_roles"] = mapped_roles
+
+    department_id = None
+    if department_name:
+        dept = db.query(Department).filter(Department.name == department_name).first()
+        if dept is not None:
+            department_id = dept.id
+            summary["department_id"] = str(dept.id)
+
+    created = 0
+    for role in mapped_roles:
+        existing = (
+            db.query(OrganizationMembership)
+            .filter(
+                OrganizationMembership.user_id == user.user_id,
+                OrganizationMembership.role == role,
+                OrganizationMembership.status == MembershipStatus.ACTIVE.value,
+            )
+            .first()
+        )
+        if existing is None:
+            db.add(
+                OrganizationMembership(
+                    user_id=user.user_id,
+                    role=role,
+                    status=MembershipStatus.ACTIVE.value,
+                    department_id=department_id,
+                    created_by="oidc-federation",
+                )
+            )
+            created += 1
+        elif department_id is not None and existing.department_id != department_id:
+            existing.department_id = department_id
+
+    if created or department_id is not None:
+        db.commit()
+    summary["applied"] = True
+    summary["memberships_created"] = created
+    return summary
+
+
+def login_with_oidc(
+    db: Session,
+    *,
+    id_token: str,
+    ip_address: str | None = None,
+    user_agent: str | None = None,
+) -> dict[str, Any]:
+    """Product-user login via verified IdP OIDC ID token (fail-closed).
+
+    Does not auto-provision users. Unknown emails are denied.
+    """
+    from rai_gateway.core.admin_oidc import AdminOidcVerifier
+    from rai_gateway.identity.federation import (
+        extract_department_claim,
+        extract_group_claims,
+    )
+
+    claims = AdminOidcVerifier().verify_id_token(id_token)
+    # Re-decode is unnecessary; extract groups from a second verify path via
+    # unverified claims would be unsafe — use jwt get_unverified only after
+    # signature success. Re-verify returns claims object without raw dict, so
+    # extract groups by decoding header/payload only after verify succeeded.
+    import jwt as pyjwt
+
+    raw_claims = pyjwt.decode(id_token, options={"verify_signature": False})
+    groups = extract_group_claims(
+        raw_claims, groups_claim=settings.admin_oidc_groups_claim
+    )
+    department_name = extract_department_claim(
+        raw_claims, department_claim=settings.admin_oidc_department_claim
+    )
+
+    user = (
+        db.query(UserAccount).filter(UserAccount.email == claims.email.lower()).first()
+    )
+    if user is None or user.status != "active":
+        raise RaiException(
+            error_code=ErrorCode.UNAUTHENTICATED,
+            message="OIDC user is not provisioned for this instance",
+        )
+
+    mapping = _apply_oidc_claim_mapping(
+        db,
+        user=user,
+        groups=groups,
+        department_name=department_name,
+    )
+
+    assurance = claims.authentication_assurance or "oidc"
+    tokens = create_session(
+        db,
+        user=user,
+        authentication_assurance=assurance,
+        acr=claims.acr,
+        amr=claims.amr or ("oidc",),
+        ip_address=ip_address,
+        user_agent=user_agent,
+    )
+    log_siem_event(
+        trace_id=generate_trace_id(),
+        event_type="auth.oidc_login",
+        decision="allow",
+        metadata={
+            "user_id": user.user_id,
+            "email": user.email,
+            "idp_issuer": claims.issuer,
+            "mapped_roles": mapping.get("mapped_roles") or [],
+        },
+    )
+    body = _session_response(db, user, tokens)
+    body["federation"] = {
+        "idp_subject": claims.subject,
+        "idp_issuer": claims.issuer,
+        "groups": groups,
+        "claim_mapping": mapping,
+    }
+    return body
+
+
 def login_with_password(
     db: Session,
     *,
