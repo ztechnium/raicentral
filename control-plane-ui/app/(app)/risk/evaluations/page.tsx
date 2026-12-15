@@ -108,6 +108,12 @@ export default function EvaluationsPage() {
         actions={
           <div className="flex flex-wrap gap-2">
             <Link
+              href="/risk/gates"
+              className="rai-btn inline-flex h-9 items-center rounded-md border border-base-200 bg-surface px-4 text-sm text-ink-700 shadow-sm hover:bg-surface-hover"
+            >
+              Deployment gates
+            </Link>
+            <Link
               href="/risk/evaluations/runs"
               className="rai-btn inline-flex h-9 items-center rounded-md border border-base-200 bg-surface px-4 text-sm text-ink-700 shadow-sm hover:bg-surface-hover"
             >

@@ -295,6 +295,37 @@ def _notify_wp7_material_change(
                 created_by="system",
             )
         )
+        # RAI-WP32: invalidate any premature assurance on this version (digest drift)
+        try:
+            from datetime import datetime, timezone
+
+            from rai_gateway.evaluations.domain import AssuranceStatus
+            from rai_gateway.models.evaluations import AssuranceRecord
+
+            now = datetime.now(timezone.utc)
+            rows = (
+                db.query(AssuranceRecord)
+                .filter(
+                    AssuranceRecord.agent_version_id == to_version.id,
+                    AssuranceRecord.status.in_(
+                        [
+                            AssuranceStatus.VALID.value,
+                            AssuranceStatus.CONDITIONAL.value,
+                        ]
+                    ),
+                    AssuranceRecord.superseded_at.is_(None),
+                )
+                .all()
+            )
+            for row in rows:
+                row.status = AssuranceStatus.INVALIDATED.value
+                row.superseded_at = now
+                row.reason = (
+                    "Material change detected; prior gate evidence is not transferable"
+                )
+        except Exception:
+            # Assurance tables may be absent mid-migration; reassessment trigger remains
+            pass
     except Exception:
         # Do not break WP1 material-change path if WP7 tables are absent mid-migration
         pass

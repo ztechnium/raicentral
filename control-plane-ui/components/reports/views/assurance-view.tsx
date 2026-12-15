@@ -65,9 +65,11 @@ export function AssuranceView({ ctx }: { ctx: ViewContext }) {
                 {formatCount(data.total_systems)} registered system
                 {data.total_systems === 1 ? "" : "s"} have no assurance record and no deployment
                 gate evaluation, so no assurance figure is shown. Assurance records are created when
-                a deployment gate is evaluated through the gateway API; this edition has no console
-                page for managing gates, waivers or exceptions (see{" "}
-                <code className="text-xs">docs/releases/SYSTEM_STATUS.md</code>).
+                a deployment gate is evaluated. Manage gates and waivers under{" "}
+                <Link href="/risk/gates" className="font-semibold text-accent-700">
+                  Risk → Deployment Gates
+                </Link>
+                .
               </NotConfigured>
             );
           }

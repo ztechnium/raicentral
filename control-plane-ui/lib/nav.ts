@@ -203,6 +203,12 @@ export const navSections: NavSection[] = [
         icon: "flask-conical",
         roles: ["General Admin", "RAI Officer", "Auditor", "Business Approver"],
       },
+      {
+        label: "Deployment Gates",
+        href: "/risk/gates",
+        icon: "shield-check",
+        roles: ["General Admin", "RAI Officer", "Auditor", "Business Approver"],
+      },
     ],
   },
   {

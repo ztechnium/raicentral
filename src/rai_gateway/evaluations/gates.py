@@ -486,6 +486,60 @@ def _eval_one(
             waivable=False,
         )
 
+    if ctype == GateConditionType.DIMENSION_MINIMUM_SCORE.value:
+        dimension = str(cond.get("dimension") or "").upper()
+        minimum = float(cond.get("minimum_score", 1.0))
+        if not dimension:
+            return ConditionEvaluation(
+                condition_type=ctype,
+                name=name,
+                required_value=minimum,
+                actual_value=None,
+                result=ConditionResult.FAIL,
+                reason=f"{name}: dimension not specified",
+                waivable=waivable,
+                evaluation_requirement_id=UUID(str(req_id)) if req_id else None,
+                evaluation_run_id=run.id if run else None,
+            )
+        if run is None:
+            return _missing_run(ctype, name, minimum, waivable, req_id)
+        evidence = run.evidence if isinstance(run.evidence, dict) else {}
+        card = evidence.get("dimension_scores") or {}
+        dims = card.get("dimensions") if isinstance(card, dict) else None
+        actual = None
+        if isinstance(dims, list):
+            for row in dims:
+                if (
+                    isinstance(row, dict)
+                    and str(row.get("dimension", "")).upper() == dimension
+                ):
+                    try:
+                        actual = float(row.get("score"))
+                    except (TypeError, ValueError):
+                        actual = None
+                    break
+        ok = actual is not None and actual >= minimum
+        return ConditionEvaluation(
+            condition_type=ctype,
+            name=name,
+            required_value={"dimension": dimension, "minimum_score": minimum},
+            actual_value=actual,
+            result=ConditionResult.PASS if ok else ConditionResult.FAIL,
+            reason=(
+                f"{name}: {dimension} score {actual:.2%} >= {minimum:.2%}"
+                if ok and actual is not None
+                else (
+                    f"{name}: dimension {dimension} missing from run scorecard"
+                    if actual is None
+                    else f"{name}: {dimension} score {actual:.2%} < {minimum:.2%}"
+                )
+            ),
+            waivable=waivable,
+            evaluation_requirement_id=UUID(str(req_id)) if req_id else None,
+            evaluation_run_id=run.id,
+            evidence_refs=[str(run.id)],
+        )
+
     # CUSTOM — pass when expected equals actual in condition payload
     expected = cond.get("required_value")
     actual = cond.get("actual_value")

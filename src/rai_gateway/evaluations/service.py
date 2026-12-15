@@ -11,6 +11,7 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 from rai_gateway.core.observability import log_siem_event, logger
+from rai_gateway.evaluations.comparison import compare_gate_evidence
 from rai_gateway.evaluations.dimensions import (
     build_dimension_scorecard,
     list_dimensions,
@@ -35,6 +36,12 @@ from rai_gateway.evaluations.errors import (
     EvaluationNotFoundError,
     SuiteImmutableError,
     WaiverDeniedError,
+)
+from rai_gateway.evaluations.evidence import (
+    build_gate_evidence_package,
+    extract_run_ids,
+    normalize_evidence_refs,
+    run_snapshot_from_orm,
 )
 from rai_gateway.evaluations.gates import (
     default_conditions_from_requirements,
@@ -960,6 +967,37 @@ class EvaluationService:
             waivers=waivers,
         )
 
+        condition_results = [
+            {
+                "condition_type": c.condition_type,
+                "name": c.name,
+                "required_value": c.required_value,
+                "actual_value": c.actual_value,
+                "result": c.result.value,
+                "reason": c.reason,
+                "waivable": c.waivable,
+                "evidence_refs": c.evidence_refs,
+                "evaluation_requirement_id": str(c.evaluation_requirement_id)
+                if c.evaluation_requirement_id
+                else None,
+                "evaluation_run_id": str(c.evaluation_run_id)
+                if c.evaluation_run_id
+                else None,
+                "waiver_id": str(c.waiver_id) if c.waiver_id else None,
+            }
+            for c in result.conditions
+        ]
+        evidence_package = build_gate_evidence_package(
+            agent_version_id=agent_version_id,
+            config_digest=version.configuration_digest,
+            environment=environment,
+            decision=result.decision.value,
+            runs=[run_snapshot_from_orm(r) for r in runs],
+            condition_results=condition_results,
+            gate_id=gate.id if gate else None,
+            material_change_status=getattr(version, "material_change_status", None),
+        )
+
         evaluation = DeploymentGateEvaluation(
             gate_id=gate.id if gate else None,
             ai_system_id=agent.ai_system_id,
@@ -967,28 +1005,9 @@ class EvaluationService:
             evaluation_plan_id=plan.id if plan else None,
             environment=environment,
             decision=result.decision.value,
-            condition_results=[
-                {
-                    "condition_type": c.condition_type,
-                    "name": c.name,
-                    "required_value": c.required_value,
-                    "actual_value": c.actual_value,
-                    "result": c.result.value,
-                    "reason": c.reason,
-                    "waivable": c.waivable,
-                    "evidence_refs": c.evidence_refs,
-                    "evaluation_requirement_id": str(c.evaluation_requirement_id)
-                    if c.evaluation_requirement_id
-                    else None,
-                    "evaluation_run_id": str(c.evaluation_run_id)
-                    if c.evaluation_run_id
-                    else None,
-                    "waiver_id": str(c.waiver_id) if c.waiver_id else None,
-                }
-                for c in result.conditions
-            ],
+            condition_results=condition_results,
             reason=result.reason,
-            evidence_refs=[str(r.id) for r in runs],
+            evidence_refs=evidence_package,
             evaluated_by=evaluated_by,
             evaluated_at=_utcnow(),
         )
@@ -1025,6 +1044,7 @@ class EvaluationService:
                 "decision": evaluation.decision,
                 "agent_version_id": str(agent_version_id),
                 "environment": environment,
+                "config_digest": version.configuration_digest,
             },
         )
 
@@ -1032,6 +1052,7 @@ class EvaluationService:
             **self._serialize_gate_evaluation(evaluation),
             "assurance": self._serialize_assurance(assurance) if assurance else None,
             "score_summary": result.score_summary,
+            "version_bound_evidence": evidence_package,
         }
 
     def _upsert_assurance_from_gate(
@@ -1622,6 +1643,315 @@ class EvaluationService:
         return impacted
 
     # ------------------------------------------------------------------
+    # WP32: version-bound evidence, comparison, re-evaluation
+    # ------------------------------------------------------------------
+
+    def get_gate_evidence(
+        self,
+        agent_version_id: UUID,
+        *,
+        environment: str = EvaluationEnvironment.PRODUCTION.value,
+        evaluation_id: UUID | None = None,
+    ) -> dict[str, Any]:
+        """Return the latest (or specific) version-bound gate evidence package."""
+        self._validate_agent_version_ownership(agent_version_id)
+        evaluation = self._latest_gate_evaluation(
+            agent_version_id,
+            environment=environment,
+            evaluation_id=evaluation_id,
+        )
+        if evaluation is None:
+            raise EvaluationNotFoundError(
+                "No deployment gate evaluation found for this version/environment"
+            )
+        package = normalize_evidence_refs(evaluation.evidence_refs)
+        if package is None:
+            # Legacy list → synthesize minimal package
+            version = self._validate_agent_version_ownership(agent_version_id)
+            package = build_gate_evidence_package(
+                agent_version_id=agent_version_id,
+                config_digest=version.configuration_digest,
+                environment=environment,
+                decision=evaluation.decision,
+                runs=[{"id": rid} for rid in extract_run_ids(evaluation.evidence_refs)],
+                condition_results=list(evaluation.condition_results or []),
+                gate_id=evaluation.gate_id,
+                material_change_status=getattr(version, "material_change_status", None),
+            )
+        return {
+            "agent_version_id": str(agent_version_id),
+            "environment": environment,
+            "gate_evaluation_id": str(evaluation.id),
+            "decision": evaluation.decision,
+            "version_bound_evidence": package,
+        }
+
+    def list_gate_evaluations(
+        self,
+        agent_version_id: UUID,
+        *,
+        environment: str | None = None,
+        limit: int = 50,
+    ) -> list[dict[str, Any]]:
+        self._validate_agent_version_ownership(agent_version_id)
+        q = self._db.query(DeploymentGateEvaluation).filter(
+            DeploymentGateEvaluation.agent_version_id == agent_version_id
+        )
+        if environment:
+            q = q.filter(DeploymentGateEvaluation.environment == environment)
+        rows = (
+            q.order_by(DeploymentGateEvaluation.evaluated_at.desc())
+            .limit(max(1, min(limit, 200)))
+            .all()
+        )
+        return [self._serialize_gate_evaluation(r) for r in rows]
+
+    def compare_gate_versions(
+        self,
+        *,
+        candidate_version_id: UUID,
+        baseline_version_id: UUID,
+        environment: str = EvaluationEnvironment.PRODUCTION.value,
+        score_tolerance: float = 0.0,
+    ) -> dict[str, Any]:
+        """Compare gate evidence between baseline and candidate agent versions."""
+        candidate = self._validate_agent_version_ownership(candidate_version_id)
+        baseline = self._validate_agent_version_ownership(baseline_version_id)
+        if candidate.agent_id != baseline.agent_id:
+            raise EvaluationConflictError(
+                "Baseline and candidate versions must belong to the same agent"
+            )
+        if candidate_version_id == baseline_version_id:
+            raise EvaluationConflictError(
+                "Baseline and candidate version ids must differ"
+            )
+
+        baseline_eval = self._latest_gate_evaluation(
+            baseline_version_id, environment=environment
+        )
+        candidate_eval = self._latest_gate_evaluation(
+            candidate_version_id, environment=environment
+        )
+        baseline_pkg = (
+            normalize_evidence_refs(baseline_eval.evidence_refs)
+            if baseline_eval
+            else None
+        )
+        candidate_pkg = (
+            normalize_evidence_refs(candidate_eval.evidence_refs)
+            if candidate_eval
+            else None
+        )
+        if baseline_eval and baseline_pkg is None:
+            baseline_pkg = build_gate_evidence_package(
+                agent_version_id=baseline_version_id,
+                config_digest=baseline.configuration_digest,
+                environment=environment,
+                decision=baseline_eval.decision,
+                runs=[
+                    {"id": rid} for rid in extract_run_ids(baseline_eval.evidence_refs)
+                ],
+                condition_results=list(baseline_eval.condition_results or []),
+                gate_id=baseline_eval.gate_id,
+            )
+        if candidate_eval and candidate_pkg is None:
+            candidate_pkg = build_gate_evidence_package(
+                agent_version_id=candidate_version_id,
+                config_digest=candidate.configuration_digest,
+                environment=environment,
+                decision=candidate_eval.decision,
+                runs=[
+                    {"id": rid} for rid in extract_run_ids(candidate_eval.evidence_refs)
+                ],
+                condition_results=list(candidate_eval.condition_results or []),
+                gate_id=candidate_eval.gate_id,
+            )
+
+        comparison = compare_gate_evidence(
+            baseline=baseline_pkg,
+            candidate=candidate_pkg,
+            score_tolerance=score_tolerance,
+        )
+        return {
+            "environment": environment,
+            "baseline_version_id": str(baseline_version_id),
+            "candidate_version_id": str(candidate_version_id),
+            "baseline_gate_evaluation_id": str(baseline_eval.id)
+            if baseline_eval
+            else None,
+            "candidate_gate_evaluation_id": str(candidate_eval.id)
+            if candidate_eval
+            else None,
+            "baseline_evidence": baseline_pkg,
+            "candidate_evidence": candidate_pkg,
+            "comparison": comparison,
+        }
+
+    def reevaluate_after_material_change(
+        self,
+        agent_version_id: UUID,
+        *,
+        evaluated_by: str,
+        environment: str = EvaluationEnvironment.PRODUCTION.value,
+        gate_id: UUID | None = None,
+        plan_id: UUID | None = None,
+        require_reassessment: bool = True,
+    ) -> dict[str, Any]:
+        """Re-run deployment gate after material change; complete triggers on pass.
+
+        Negative path: without an open reassessment (and without MATERIAL status)
+        this raises when ``require_reassessment`` is True.
+        """
+        version = self._validate_agent_version_ownership(agent_version_id)
+        open_required = self._has_open_reassessment(agent_version_id)
+        is_material = (version.material_change_status or "") == "MATERIAL"
+        if require_reassessment and not open_required and not is_material:
+            raise EvaluationConflictError(
+                "Re-evaluation requires an open reassessment trigger or "
+                "material_change_status=MATERIAL"
+            )
+
+        # Mark open triggers in-progress
+        open_triggers = (
+            self._db.query(ReassessmentTrigger)
+            .filter(
+                ReassessmentTrigger.agent_version_id == agent_version_id,
+                ReassessmentTrigger.status == ReassessmentStatus.REQUIRED.value,
+            )
+            .all()
+        )
+        for trigger in open_triggers:
+            trigger.status = ReassessmentStatus.IN_PROGRESS.value
+        if open_triggers:
+            self._db.commit()
+
+        gate_result = self.evaluate_deployment_gate(
+            agent_version_id=agent_version_id,
+            environment=environment,
+            evaluated_by=evaluated_by,
+            gate_id=gate_id,
+            plan_id=plan_id,
+        )
+
+        passed = gate_result.get("decision") in {
+            GateDecision.PASS.value,
+            GateDecision.PASS_WITH_CONDITIONS.value,
+        }
+        completed: list[dict[str, Any]] = []
+        if passed:
+            completed = self._complete_open_reassessments(
+                agent_version_id,
+                reason=f"Gate re-evaluation {gate_result.get('decision')}",
+            )
+        else:
+            # Return triggers to REQUIRED so eligibility stays blocked
+            in_progress = (
+                self._db.query(ReassessmentTrigger)
+                .filter(
+                    ReassessmentTrigger.agent_version_id == agent_version_id,
+                    ReassessmentTrigger.status == ReassessmentStatus.IN_PROGRESS.value,
+                )
+                .all()
+            )
+            for trigger in in_progress:
+                trigger.status = ReassessmentStatus.REQUIRED.value
+                trigger.reason = (
+                    f"Gate re-evaluation {gate_result.get('decision')}: "
+                    f"{gate_result.get('reason')}"
+                )
+            if in_progress:
+                self._db.commit()
+
+        return {
+            "agent_version_id": str(agent_version_id),
+            "environment": environment,
+            "reassessment_was_required": open_required or is_material,
+            "gate_evaluation": gate_result,
+            "reassessment_completed": passed,
+            "completed_triggers": completed,
+            "open_triggers": self.list_reassessment_triggers(agent_version_id),
+        }
+
+    def invalidate_assurance_for_material_change(
+        self,
+        agent_version_id: UUID,
+        *,
+        reason: str,
+        change_category: str | None = None,
+        created_by: str = "system",
+    ) -> list[dict[str, Any]]:
+        """Invalidate any premature assurance on a version after material change."""
+        return self.invalidate_assurance(
+            agent_version_id,
+            reason=reason,
+            trigger_type=ReassessmentTriggerType.MANUAL.value
+            if not change_category
+            else ReassessmentTriggerType.SYSTEM_PROMPT_CHANGED.value,
+            change_category=change_category,
+            created_by=created_by,
+        )
+
+    def _complete_open_reassessments(
+        self, agent_version_id: UUID, *, reason: str
+    ) -> list[dict[str, Any]]:
+        now = _utcnow()
+        rows = (
+            self._db.query(ReassessmentTrigger)
+            .filter(
+                ReassessmentTrigger.agent_version_id == agent_version_id,
+                ReassessmentTrigger.status.in_(
+                    [
+                        ReassessmentStatus.REQUIRED.value,
+                        ReassessmentStatus.IN_PROGRESS.value,
+                    ]
+                ),
+            )
+            .all()
+        )
+        out = []
+        for row in rows:
+            row.status = ReassessmentStatus.COMPLETED.value
+            row.completed_at = now
+            row.reason = reason
+            out.append(self._serialize_trigger(row))
+            log_siem_event(
+                trace_id=str(row.id),
+                event_type="reassessment.completed",
+                decision="allow",
+                metadata={"agent_version_id": str(agent_version_id)},
+            )
+        if rows:
+            self._db.commit()
+        return out
+
+    def _latest_gate_evaluation(
+        self,
+        agent_version_id: UUID,
+        *,
+        environment: str,
+        evaluation_id: UUID | None = None,
+    ) -> DeploymentGateEvaluation | None:
+        if evaluation_id:
+            row = (
+                self._db.query(DeploymentGateEvaluation)
+                .filter(
+                    DeploymentGateEvaluation.id == evaluation_id,
+                    DeploymentGateEvaluation.agent_version_id == agent_version_id,
+                )
+                .first()
+            )
+            return row
+        return (
+            self._db.query(DeploymentGateEvaluation)
+            .filter(
+                DeploymentGateEvaluation.agent_version_id == agent_version_id,
+                DeploymentGateEvaluation.environment == environment,
+            )
+            .order_by(DeploymentGateEvaluation.evaluated_at.desc())
+            .first()
+        )
+
+    # ------------------------------------------------------------------
     # Internals
     # ------------------------------------------------------------------
 
@@ -1630,7 +1960,12 @@ class EvaluationService:
             self._db.query(ReassessmentTrigger)
             .filter(
                 ReassessmentTrigger.agent_version_id == agent_version_id,
-                ReassessmentTrigger.status == ReassessmentStatus.REQUIRED.value,
+                ReassessmentTrigger.status.in_(
+                    [
+                        ReassessmentStatus.REQUIRED.value,
+                        ReassessmentStatus.IN_PROGRESS.value,
+                    ]
+                ),
             )
             .count()
             > 0
@@ -1832,6 +2167,7 @@ class EvaluationService:
     def _serialize_gate_evaluation(
         self, evaluation: DeploymentGateEvaluation
     ) -> dict[str, Any]:
+        package = normalize_evidence_refs(evaluation.evidence_refs)
         return {
             "id": str(evaluation.id),
             "gate_id": str(evaluation.gate_id) if evaluation.gate_id else None,
@@ -1844,7 +2180,11 @@ class EvaluationService:
             "decision": evaluation.decision,
             "condition_results": evaluation.condition_results,
             "reason": evaluation.reason,
-            "evidence_refs": evaluation.evidence_refs,
+            # Backward compatible: expose run ids; full package under version_bound_evidence
+            "evidence_refs": extract_run_ids(evaluation.evidence_refs)
+            if package is not None
+            else evaluation.evidence_refs,
+            "version_bound_evidence": package,
             "evaluated_by": evaluation.evaluated_by,
             "evaluated_at": _ser_dt(evaluation.evaluated_at),
         }

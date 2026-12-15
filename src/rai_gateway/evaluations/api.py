@@ -111,6 +111,15 @@ class GateEvaluateRequest(BaseModel):
     plan_id: UUID | None = None
 
 
+class GateReevaluateRequest(BaseModel):
+    """Re-run deployment gate after material change (RAI-WP32)."""
+
+    environment: str = "PRODUCTION"
+    gate_id: UUID | None = None
+    plan_id: UUID | None = None
+    require_reassessment: bool = True
+
+
 class WaiverCreate(BaseModel):
     agent_version_id: UUID
     justification: str = Field(..., min_length=1)
@@ -410,6 +419,83 @@ def evaluate_gate(
         )
     except EvaluationError as exc:
         raise _handle(exc) from exc
+
+
+@router.get("/agent-versions/{version_id}/deployment-gates/evidence")
+def get_gate_evidence(
+    version_id: UUID,
+    environment: str = "PRODUCTION",
+    evaluation_id: UUID | None = None,
+    tenant: TenantContext = Depends(require_permission("deployment_gate:read")),
+    svc: EvaluationService = Depends(_svc),
+):
+    try:
+        return svc.get_gate_evidence(
+            version_id,
+            environment=environment,
+            evaluation_id=evaluation_id,
+        )
+    except EvaluationError as exc:
+        raise _handle(exc) from exc
+
+
+@router.get("/agent-versions/{version_id}/deployment-gates/compare")
+def compare_gate_versions(
+    version_id: UUID,
+    baseline_version_id: UUID,
+    environment: str = "PRODUCTION",
+    score_tolerance: float = 0.0,
+    tenant: TenantContext = Depends(require_permission("deployment_gate:read")),
+    svc: EvaluationService = Depends(_svc),
+):
+    """Compare candidate ``version_id`` against ``baseline_version_id`` (RAI-WP32)."""
+    try:
+        return svc.compare_gate_versions(
+            candidate_version_id=version_id,
+            baseline_version_id=baseline_version_id,
+            environment=environment,
+            score_tolerance=score_tolerance,
+        )
+    except EvaluationError as exc:
+        raise _handle(exc) from exc
+
+
+@router.post("/agent-versions/{version_id}/deployment-gates/reevaluate")
+def reevaluate_gate(
+    version_id: UUID,
+    payload: GateReevaluateRequest,
+    tenant: TenantContext = Depends(require_permission("deployment_gate:manage")),
+    svc: EvaluationService = Depends(_svc),
+):
+    """Re-evaluate gate after material change; complete reassessment on pass."""
+    try:
+        return svc.reevaluate_after_material_change(
+            version_id,
+            evaluated_by=_actor(tenant.principal),
+            environment=payload.environment,
+            gate_id=payload.gate_id,
+            plan_id=payload.plan_id,
+            require_reassessment=payload.require_reassessment,
+        )
+    except EvaluationError as exc:
+        raise _handle(exc) from exc
+
+
+@router.get("/agent-versions/{version_id}/deployment-gate-evaluations")
+def list_gate_evaluations(
+    version_id: UUID,
+    environment: str | None = None,
+    limit: int = 50,
+    tenant: TenantContext = Depends(require_permission("deployment_gate:read")),
+    svc: EvaluationService = Depends(_svc),
+):
+    return {
+        "items": svc.list_gate_evaluations(
+            version_id,
+            environment=environment,
+            limit=limit,
+        )
+    }
 
 
 @router.get("/agent-versions/{version_id}/assurance")
