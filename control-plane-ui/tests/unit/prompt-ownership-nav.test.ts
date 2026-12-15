@@ -75,6 +75,14 @@ describe("prompt ownership navigation", () => {
     expect(risk!.items.map((i) => i.href)).toContain("/risk/discovery");
   });
 
+  it("exposes Runtime Sandbox under Risk (RAI-WP64)", () => {
+    const risk = navSections.find((s) => s.label === "Risk");
+    expect(risk).toBeTruthy();
+    const labels = risk!.items.map((i) => i.label);
+    expect(labels).toContain("Runtime Sandbox");
+    expect(risk!.items.map((i) => i.href)).toContain("/risk/runtime-sandbox");
+  });
+
   it("keeps a single Integrations entry, under Organization", () => {
     const entries = navSections.flatMap((s) =>
       s.items
