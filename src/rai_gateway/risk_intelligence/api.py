@@ -68,6 +68,15 @@ class ContentTestRequest(BaseModel):
     content_type: str = "OUTPUT"
 
 
+class AnomalyEvaluateRequest(BaseModel):
+    """Evaluate rule-based behavior anomalies (RAI-WP35)."""
+
+    ai_system_id: UUID
+    rule_ids: list[str] | None = None
+    emit_recommendations: bool = True
+    dry_run: bool = False
+
+
 class MonitorRuleCreate(BaseModel):
     ai_system_id: UUID
     name: str = Field(..., min_length=1)
@@ -528,6 +537,35 @@ def list_anomalies(
         offset=offset,
     )
     return {"items": items, "limit": limit, "offset": offset}
+
+
+@router.get("/risk/anomaly-rules")
+def anomaly_rules_catalog(
+    tenant: TenantContext = Depends(require_permission("risk:read")),
+    svc: RiskIntelligenceService = Depends(_svc),
+):
+    """Catalog of deterministic threshold/frequency anomaly rules (RAI-WP35)."""
+    return svc.list_anomaly_rules()
+
+
+@router.post("/risk/anomaly-rules/evaluate")
+def evaluate_anomaly_rules(
+    payload: AnomalyEvaluateRequest,
+    tenant: TenantContext = Depends(require_permission("risk:manage")),
+    svc: RiskIntelligenceService = Depends(_svc),
+):
+    """Evaluate behavior-channel threshold rules; recommendations stay draft-only."""
+    try:
+        return svc.evaluate_anomaly_rules(
+            ai_system_id=payload.ai_system_id,
+            rule_ids=payload.rule_ids,
+            emit_recommendations=payload.emit_recommendations,
+            dry_run=payload.dry_run,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @router.post("/risk/emergency/ai-systems/{system_id}/stop")

@@ -2460,6 +2460,50 @@ export function getRiskAnomalies(params?: {
   );
 }
 
+export function getAnomalyRules() {
+  return apiGet<{
+    schema: string;
+    count: number;
+    items: Array<{
+      rule_id: string;
+      title: string;
+      description: string;
+      channel: string;
+      metric: string;
+      window_seconds: number;
+      threshold: number;
+      severity: string;
+      anomaly_type: string;
+      auto_policy_change: boolean;
+    }>;
+    notes: string[];
+  }>(`/v1/risk/anomaly-rules`);
+}
+
+export function evaluateAnomalyRules(payload: {
+  ai_system_id: string;
+  rule_ids?: string[];
+  emit_recommendations?: boolean;
+  dry_run?: boolean;
+}) {
+  return apiPost<{
+    schema: string;
+    ai_system_id: string;
+    dry_run: boolean;
+    evaluations: Array<{
+      rule_id: string;
+      triggered: boolean;
+      observed_value: number | null;
+      threshold: number;
+      explanation: Record<string, unknown>;
+    }>;
+    findings: Array<Record<string, unknown>>;
+    recommendations: Array<Record<string, unknown>>;
+    triggered_count: number;
+    auto_policy_change: boolean;
+  }>(`/v1/risk/anomaly-rules/evaluate`, payload);
+}
+
 export function emergencySuspendRuntimeIdentity(
   identityId: string,
   reason: string,
