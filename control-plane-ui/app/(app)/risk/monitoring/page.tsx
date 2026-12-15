@@ -1,11 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { SectionHeader } from "@/components/section-header";
 import { Panel } from "@/components/registry/panel";
 import { StatusBadge } from "@/components/registry/status-badge";
 import { Table } from "@/components/ui/table";
-import { getRiskMonitors } from "@/lib/api";
+import {
+  getBehaviorChannels,
+  getBehaviorObservations,
+  getRiskBehaviorTrends,
+  getRiskMonitors,
+} from "@/lib/api";
 import type { RiskMonitor } from "@/lib/types";
 
 function humanWindow(seconds?: number | null) {
@@ -34,19 +40,67 @@ function triggerLimit(m: RiskMonitor): string {
   return "No fixed threshold (set by the policy or budget; see Reason)";
 }
 
+type BehaviorChannel = {
+  channel: string;
+  label: string;
+  description: string;
+  event_types: string[];
+};
+
+type BehaviorObservation = {
+  id: string;
+  channel: string;
+  event_type: string;
+  occurred_at?: string | null;
+  trajectory_id: string;
+  decision?: string | null;
+  tool_name?: string | null;
+  findings: Array<{ id: string; finding_type: string; severity: string; status: string }>;
+};
+
+type RiskTrends = {
+  totals: {
+    inputs: number;
+    outputs: number;
+    actions: number;
+    findings: number;
+    findings_high_critical: number;
+    signals: number;
+    denies: number;
+  };
+  series: Array<{
+    bucket_start: string;
+    inputs: number;
+    outputs: number;
+    actions: number;
+    findings: number;
+  }>;
+};
+
 export default function RiskMonitoringPage() {
   const [items, setItems] = useState<RiskMonitor[]>([]);
+  const [channels, setChannels] = useState<BehaviorChannel[]>([]);
+  const [observations, setObservations] = useState<BehaviorObservation[]>([]);
+  const [trends, setTrends] = useState<RiskTrends | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await getRiskMonitors({ status: "ACTIVE", limit: 100 });
-      setItems(res.data.items ?? []);
+      const [monitorsRes, channelsRes, obsRes, trendsRes] = await Promise.all([
+        getRiskMonitors({ status: "ACTIVE", limit: 100 }),
+        getBehaviorChannels(),
+        getBehaviorObservations({ limit: 25 }),
+        getRiskBehaviorTrends({ window: "24h", bucket: "1h" }),
+      ]);
+      setItems(monitorsRes.data.items ?? []);
+      setChannels(channelsRes.data.items ?? []);
+      setObservations(obsRes.data.items ?? []);
+      setTrends(trendsRes.data);
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load monitors");
+      setError(err instanceof Error ? err.message : "Failed to load monitoring");
     } finally {
       setLoading(false);
     }
@@ -80,18 +134,95 @@ export default function RiskMonitoringPage() {
     [items],
   );
 
+  const observationRows = useMemo(
+    () =>
+      observations.map((o) => [
+        <StatusBadge key={`${o.id}-ch`} status={o.channel} />,
+        o.event_type,
+        o.tool_name || o.decision || "—",
+        o.occurred_at ? new Date(o.occurred_at).toLocaleString() : "—",
+        <Link
+          key={`${o.id}-traj`}
+          href={`/runtime/trajectories?id=${o.trajectory_id}`}
+          className="font-mono text-xs text-accent-700 hover:underline"
+        >
+          {o.trajectory_id.slice(0, 8)}…
+        </Link>,
+        o.findings.length ? `${o.findings.length}` : "0",
+      ]),
+    [observations],
+  );
+
+  const totals = trends?.totals;
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" data-testid="risk-monitoring-page">
       <SectionHeader
         title="Monitoring"
-        subtitle="Active MARK_AND_MONITOR and threshold-driven monitoring scopes."
+        subtitle="Inputs, outputs, and actions with findings and risk trends (RAI-WP34)."
       />
+
+      {error ? <p className="text-sm text-red-600">{error}</p> : null}
+      {loading ? <p className="text-sm text-muted-foreground">Loading…</p> : null}
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" data-testid="behavior-trend-totals">
+        <Panel>
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">Inputs (24h)</p>
+          <p className="mt-2 text-3xl font-semibold">{totals?.inputs ?? "—"}</p>
+        </Panel>
+        <Panel>
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">Outputs (24h)</p>
+          <p className="mt-2 text-3xl font-semibold">{totals?.outputs ?? "—"}</p>
+        </Panel>
+        <Panel>
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">Actions (24h)</p>
+          <p className="mt-2 text-3xl font-semibold">{totals?.actions ?? "—"}</p>
+        </Panel>
+        <Panel>
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">
+            Findings / high-critical
+          </p>
+          <p className="mt-2 text-3xl font-semibold">
+            {totals ? `${totals.findings} / ${totals.findings_high_critical}` : "—"}
+          </p>
+        </Panel>
+      </div>
+
+      <Panel title="Behavior channels">
+        {channels.length === 0 ? (
+          <p className="text-sm text-muted-foreground" data-testid="channels-empty">
+            No behavior channels loaded.
+          </p>
+        ) : (
+          <div className="grid gap-3 md:grid-cols-3" data-testid="behavior-channels">
+            {channels.map((c) => (
+              <div key={c.channel} className="rounded-md border border-base-200 p-3 text-sm">
+                <p className="font-semibold text-ink-900">{c.label}</p>
+                <p className="mt-1 text-ink-600">{c.description}</p>
+                <p className="mt-2 text-xs text-muted-foreground">
+                  {c.event_types.length} event types
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
+      </Panel>
+
+      <Panel title="Recent observations">
+        {observations.length === 0 ? (
+          <p className="text-sm text-muted-foreground" data-testid="observations-empty">
+            No recent input/output/action observations.
+          </p>
+        ) : (
+          <Table
+            columns={["Channel", "Event", "Tool / decision", "When", "Trajectory", "Findings"]}
+            rows={observationRows}
+          />
+        )}
+      </Panel>
+
       <Panel title="Active Monitors">
-        {loading ? (
-          <p className="text-sm text-muted-foreground">Loading…</p>
-        ) : error ? (
-          <p className="text-sm text-red-600">{error}</p>
-        ) : items.length === 0 ? (
+        {items.length === 0 ? (
           <p className="text-sm text-muted-foreground">No active monitors.</p>
         ) : (
           <Table
@@ -99,7 +230,7 @@ export default function RiskMonitoringPage() {
               "Scope",
               "Reason",
               "Observed",
-              "Trigger limit",
+              "Trigger",
               "Started",
               "Expires",
               "Status",

@@ -10,6 +10,11 @@ from sqlalchemy.orm import Session
 
 from rai_gateway.models.registry import AISystem
 from rai_gateway.risk_intelligence.anomaly import AnomalyDetector
+from rai_gateway.risk_intelligence.behavior_monitoring import (
+    compute_risk_trends,
+    list_behavior_channels,
+    list_behavior_observations,
+)
 from rai_gateway.risk_intelligence.budgets import BudgetService
 from rai_gateway.risk_intelligence.content_evaluation import ContentEvaluationService
 from rai_gateway.risk_intelligence.domain import (
@@ -281,7 +286,51 @@ class RiskIntelligenceService:
             "top_attribution": self.top_risk_attribution(
                 ai_system_id=ai_system_id, limit=8
             ),
+            "behavior_channels": list_behavior_channels()["items"],
         }
+
+    # --- Behavior monitoring (RAI-WP34) -----------------------------------
+
+    def list_behavior_channels(self) -> dict[str, Any]:
+        return list_behavior_channels()
+
+    def list_behavior_observations(
+        self,
+        *,
+        ai_system_id: UUID | None = None,
+        channel: str | None = None,
+        since: Any | None = None,
+        until: Any | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> dict[str, Any]:
+        if ai_system_id is not None:
+            self._ensure_ai_system_owned(ai_system_id)
+        return list_behavior_observations(
+            self._db,
+            ai_system_id=ai_system_id,
+            channel=channel,
+            since=since,
+            until=until,
+            limit=limit,
+            offset=offset,
+        )
+
+    def risk_trends(
+        self,
+        *,
+        ai_system_id: UUID | None = None,
+        window: str | int = "24h",
+        bucket: str | int = "1h",
+    ) -> dict[str, Any]:
+        if ai_system_id is not None:
+            self._ensure_ai_system_owned(ai_system_id)
+        return compute_risk_trends(
+            self._db,
+            ai_system_id=ai_system_id,
+            window=window,
+            bucket=bucket,
+        )
 
     def list_findings(self, **kwargs: Any) -> list[dict[str, Any]]:
         include_evidence = bool(kwargs.pop("include_evidence", False))

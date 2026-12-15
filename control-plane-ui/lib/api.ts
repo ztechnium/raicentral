@@ -1890,6 +1890,79 @@ export function getRiskMonitors(params?: {
   );
 }
 
+export function getBehaviorChannels() {
+  return apiGet<{
+    schema: string;
+    items: Array<{
+      channel: string;
+      label: string;
+      event_types: string[];
+      description: string;
+    }>;
+    count: number;
+  }>(`/v1/risk/behavior/channels`);
+}
+
+export function getBehaviorObservations(params?: {
+  ai_system_id?: string;
+  channel?: string;
+  limit?: number;
+}) {
+  const query = new URLSearchParams();
+  if (params?.ai_system_id) query.set("ai_system_id", params.ai_system_id);
+  if (params?.channel) query.set("channel", params.channel);
+  if (params?.limit != null) query.set("limit", String(params.limit));
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  return apiGet<{
+    schema: string;
+    count: number;
+    items: Array<{
+      id: string;
+      channel: string;
+      event_type: string;
+      occurred_at?: string | null;
+      trajectory_id: string;
+      decision?: string | null;
+      tool_name?: string | null;
+      findings: Array<{ id: string; finding_type: string; severity: string; status: string }>;
+    }>;
+  }>(`/v1/risk/behavior/observations${suffix}`);
+}
+
+export function getRiskBehaviorTrends(params?: {
+  ai_system_id?: string;
+  window?: string;
+  bucket?: string;
+}) {
+  const query = new URLSearchParams();
+  if (params?.ai_system_id) query.set("ai_system_id", params.ai_system_id);
+  if (params?.window) query.set("window", params.window);
+  if (params?.bucket) query.set("bucket", params.bucket);
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  return apiGet<{
+    schema: string;
+    totals: {
+      inputs: number;
+      outputs: number;
+      actions: number;
+      findings: number;
+      findings_high_critical: number;
+      signals: number;
+      denies: number;
+    };
+    series: Array<{
+      bucket_start: string;
+      inputs: number;
+      outputs: number;
+      actions: number;
+      findings: number;
+      findings_high_critical: number;
+      signals: number;
+      denies: number;
+    }>;
+  }>(`/v1/risk/behavior/trends${suffix}`);
+}
+
 export function getRiskInterventions(params?: {
   ai_system_id?: string;
   trajectory_id?: string;
