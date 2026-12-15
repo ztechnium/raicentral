@@ -2868,6 +2868,69 @@ export function exportComplianceReport(payload?: {
   }>(`/v1/compliance/export`, payload ?? {});
 }
 
+/** RAI-WP38 discovery / shadow AI */
+export function listDiscoveryInventory(params?: {
+  source?: string;
+  status?: string;
+  limit?: number;
+  offset?: number;
+}) {
+  const query = new URLSearchParams();
+  if (params?.source) query.set("source", params.source);
+  if (params?.status) query.set("status", params.status);
+  if (params?.limit != null) query.set("limit", String(params.limit));
+  if (params?.offset != null) query.set("offset", String(params.offset));
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  return apiGet<{ items: Array<Record<string, unknown>> }>(
+    `/v1/discovery/inventory${suffix}`,
+  );
+}
+
+export function upsertDiscoveryInventory(payload: {
+  asset_key: string;
+  name: string;
+  source: string;
+  provider?: string;
+  destination_hostname?: string;
+  runtime_identity_id?: string;
+  ai_system_id?: string;
+  metadata?: Record<string, unknown>;
+}) {
+  return apiPost<Record<string, unknown>>(`/v1/discovery/inventory`, payload);
+}
+
+export function listDiscoveryFindings(params?: {
+  inventory_item_id?: string;
+  status?: string;
+  limit?: number;
+  offset?: number;
+}) {
+  const query = new URLSearchParams();
+  if (params?.inventory_item_id) query.set("inventory_item_id", params.inventory_item_id);
+  if (params?.status) query.set("status", params.status);
+  if (params?.limit != null) query.set("limit", String(params.limit));
+  if (params?.offset != null) query.set("offset", String(params.offset));
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  return apiGet<{ items: Array<Record<string, unknown>> }>(
+    `/v1/discovery/findings${suffix}`,
+  );
+}
+
+export function runDiscoveryBypassScan(payload?: {
+  max_inventory?: number;
+  max_findings?: number;
+}) {
+  return apiPost<{
+    scanned_events: number;
+    inventory_created: number;
+    findings_created: number;
+    max_inventory: number;
+    max_findings: number;
+    truncated: boolean;
+    scanned_at: string;
+  }>(`/v1/discovery/bypass-scan`, payload ?? {});
+}
+
 export function listControlAssessments(
   aiSystemId: string,
   params?: { organization_id?: string; agent_version_id?: string; limit?: number; offset?: number },

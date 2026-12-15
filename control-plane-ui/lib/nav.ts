@@ -239,6 +239,12 @@ export const navSections: NavSection[] = [
         icon: "package",
         roles: ["General Admin", "RAI Officer", "Auditor"],
       },
+      {
+        label: "Discovery",
+        href: "/risk/discovery",
+        icon: "search",
+        roles: ["General Admin", "RAI Officer", "Auditor"],
+      },
     ],
   },
   {

@@ -20,6 +20,7 @@ import rai_gateway.models.auth  # noqa: F401 — SaaS auth sessions
 import rai_gateway.models.client_hooks  # noqa: F401
 import rai_gateway.models.data_access  # noqa: F401 — Phase 2 data access
 import rai_gateway.models.delegation_interception  # noqa: F401 — RAI-WP10
+import rai_gateway.models.discovery  # noqa: F401 — RAI-WP38
 import rai_gateway.models.evaluations  # noqa: F401 — WP7
 import rai_gateway.models.events  # noqa: F401 — event outbox tenant_id
 import rai_gateway.models.evidence  # noqa: F401

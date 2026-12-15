@@ -39,6 +39,7 @@ from rai_gateway.core.observability import (
 from rai_gateway.core.public_url import PublicDocsPrefixMiddleware
 from rai_gateway.core.security_api import router as security_router
 from rai_gateway.data_access.api import router as data_access_router
+from rai_gateway.discovery.api import router as discovery_router
 from rai_gateway.evaluations.api import router as evaluations_router
 from rai_gateway.evidence.api import router as evidence_router
 from rai_gateway.extensions.api import router as extensions_router
@@ -92,6 +93,7 @@ app.include_router(policy_router)
 app.include_router(runtime_enforcement_router)
 app.include_router(provider_gateway_router)
 app.include_router(network_enforcement_router)
+app.include_router(discovery_router)
 app.include_router(client_hooks_router)
 app.include_router(evidence_router)
 app.include_router(trajectory_observability_router)

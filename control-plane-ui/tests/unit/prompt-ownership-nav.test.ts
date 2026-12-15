@@ -67,6 +67,14 @@ describe("prompt ownership navigation", () => {
     expect(items).toContain("/risk/evidence-packages");
   });
 
+  it("exposes Discovery under Risk (RAI-WP38)", () => {
+    const risk = navSections.find((s) => s.label === "Risk");
+    expect(risk).toBeTruthy();
+    const labels = risk!.items.map((i) => i.label);
+    expect(labels).toContain("Discovery");
+    expect(risk!.items.map((i) => i.href)).toContain("/risk/discovery");
+  });
+
   it("keeps a single Integrations entry, under Organization", () => {
     const entries = navSections.flatMap((s) =>
       s.items

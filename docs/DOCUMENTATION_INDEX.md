@@ -76,6 +76,7 @@ Start with the [README](../README.md). [Current status](releases/SYSTEM_STATUS.m
 - [Rule-based anomalies and recommendations (RAI-WP35)](developer/RULE_BASED_ANOMALIES.md)
 - [Basic incidents (RAI-WP36)](developer/BASIC_INCIDENTS.md)
 - [Basic evidence and compliance reports (RAI-WP37)](developer/COMPLIANCE_REPORTS.md)
+- [Basic discovery and shadow AI (RAI-WP38)](developer/DISCOVERY_AND_SHADOW_AI.md)
 - [Policy lifecycle and policy-as-code (RAI-WP54)](developer/POLICY_LIFECYCLE.md)
 - [Kubernetes Helm deployment (RAI-WP27)](deployment/kubernetes.md)
 - [Terraform Helm module (RAI-WP27)](deployment/terraform.md)
