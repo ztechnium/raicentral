@@ -2901,8 +2901,26 @@ export function getIncident(incidentId: string) {
   return apiGet<AIIncident>(`/v1/incidents/${incidentId}`);
 }
 
+export function getIncidentHistory(incidentId: string) {
+  return apiGet<{
+    schema: string;
+    incident_id: string;
+    status: string;
+    count: number;
+    events: Array<{
+      id: string;
+      from_status: string | null;
+      to_status: string;
+      actor: string;
+      reason: string | null;
+      metadata: Record<string, unknown> | null;
+      created_at: string | null;
+    }>;
+  }>(`/v1/incidents/${incidentId}/history`);
+}
+
 export function createIncident(payload: {
-  organization_id: string;
+  organization_id?: string;
   ai_system_id: string;
   title: string;
   severity?: string;
@@ -2912,6 +2930,38 @@ export function createIncident(payload: {
   agent_version_id?: string;
 }) {
   return apiPost<AIIncident>(`/v1/incidents`, payload);
+}
+
+export function assignIncident(
+  incidentId: string,
+  payload: { incident_manager: string; reason?: string },
+) {
+  return apiPost<AIIncident>(`/v1/incidents/${incidentId}/assign`, payload);
+}
+
+export function triageIncident(
+  incidentId: string,
+  payload: { reason?: string; incident_manager?: string },
+) {
+  return apiPost<AIIncident>(`/v1/incidents/${incidentId}/triage`, payload);
+}
+
+export function remediateIncident(
+  incidentId: string,
+  payload: {
+    reason?: string;
+    corrective_action?: string;
+    corrective_owner?: string;
+  },
+) {
+  return apiPost<AIIncident>(`/v1/incidents/${incidentId}/remediate`, payload);
+}
+
+export function resolveIncident(
+  incidentId: string,
+  payload: { reason?: string; root_cause?: string },
+) {
+  return apiPost<AIIncident>(`/v1/incidents/${incidentId}/resolve`, payload);
 }
 
 export function transitionIncident(

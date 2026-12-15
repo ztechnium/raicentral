@@ -16,6 +16,9 @@ and a vulnerability report as release assets. See the
 
 ### Added
 
+- RAI-WP36 basic incidents: first-class triage/assign/remediate/resolve APIs,
+  append-only audit history endpoint, and Risk → Incidents console
+  (`governance/service.py`, `docs/developer/BASIC_INCIDENTS.md`).
 - RAI-WP35 rule-based anomalies and recommendations: threshold/frequency
   detectors on WP34 behavior channels, explainable
   `rai.behavior_anomaly.v1` findings, draft-only recommendations that never

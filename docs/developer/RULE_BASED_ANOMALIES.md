@@ -54,4 +54,5 @@ recommendations (explicitly labeled as never auto-enabling).
 ## Related
 
 - Behavior monitoring: [RUNTIME_BEHAVIOR_MONITORING.md](RUNTIME_BEHAVIOR_MONITORING.md)
+- Basic incidents: [BASIC_INCIDENTS.md](BASIC_INCIDENTS.md)
 - Backend: `src/rai_gateway/risk_intelligence/behavior_anomalies.py`

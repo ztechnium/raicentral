@@ -1643,6 +1643,165 @@ class GovernanceService:
         )
         return self._serialize_incident(incident)
 
+    def assign_incident(
+        self,
+        incident_id: UUID,
+        *,
+        actor: str,
+        incident_manager: str,
+        reason: str | None = None,
+    ) -> dict[str, Any]:
+        """Assign an incident manager (RAI-WP36). Records audit history."""
+        if not incident_manager or not str(incident_manager).strip():
+            raise GovernanceConflictError("incident_manager is required")
+        incident = self._get_incident(incident_id)
+        if incident.status == IncidentStatus.CLOSED.value:
+            raise GovernanceConflictError("Cannot assign a CLOSED incident")
+        previous = incident.incident_manager
+        incident.incident_manager = str(incident_manager).strip()
+        self._db.add(
+            IncidentTransition(
+                incident_id=incident.id,
+                from_status=incident.status,
+                to_status=incident.status,
+                actor=actor,
+                reason=reason or f"Assigned to {incident.incident_manager}",
+                metadata_={
+                    "action": "assign",
+                    "previous_manager": previous,
+                    "incident_manager": incident.incident_manager,
+                },
+            )
+        )
+        self._db.commit()
+        self._db.refresh(incident)
+        log_siem_event(
+            trace_id=str(incident.id),
+            event_type="incident.assigned",
+            decision="allow",
+            metadata={
+                "incident_manager": incident.incident_manager,
+                "actor": actor,
+            },
+        )
+        return self._serialize_incident(incident)
+
+    def triage_incident(
+        self,
+        incident_id: UUID,
+        *,
+        actor: str,
+        reason: str | None = None,
+        incident_manager: str | None = None,
+    ) -> dict[str, Any]:
+        """Triage an OPEN incident (optionally assign) — RAI-WP36."""
+        self._get_incident(incident_id)  # 404 if missing
+        if incident_manager:
+            self.assign_incident(
+                incident_id,
+                actor=actor,
+                incident_manager=incident_manager,
+                reason=reason or "Assigned during triage",
+            )
+        return self.transition_incident(
+            incident_id,
+            to_status=IncidentStatus.TRIAGED.value,
+            actor=actor,
+            reason=reason or "Triage complete",
+            metadata={"action": "triage"},
+        )
+
+    def remediate_incident(
+        self,
+        incident_id: UUID,
+        *,
+        actor: str,
+        reason: str | None = None,
+        corrective_action: str | None = None,
+        corrective_owner: str | None = None,
+    ) -> dict[str, Any]:
+        """Move incident into REMEDIATING and optionally add a corrective action."""
+        incident = self._get_incident(incident_id)
+        # Allow remediate from TRIAGED / CONTAINED / INVESTIGATING
+        if incident.status == IncidentStatus.OPEN.value:
+            self.transition_incident(
+                incident_id,
+                to_status=IncidentStatus.TRIAGED.value,
+                actor=actor,
+                reason="Auto-triage before remediation",
+                metadata={"action": "auto_triage"},
+            )
+        if corrective_action:
+            owner = (corrective_owner or incident.incident_manager or actor).strip()
+            self.add_corrective_action(
+                incident_id,
+                description=corrective_action,
+                owner=owner,
+            )
+        return self.transition_incident(
+            incident_id,
+            to_status=IncidentStatus.REMEDIATING.value,
+            actor=actor,
+            reason=reason or "Remediation started",
+            metadata={"action": "remediate"},
+        )
+
+    def resolve_incident(
+        self,
+        incident_id: UUID,
+        *,
+        actor: str,
+        reason: str | None = None,
+        root_cause: str | None = None,
+    ) -> dict[str, Any]:
+        """Resolve after remediation (RAI-WP36)."""
+        incident = self._get_incident(incident_id)
+        if incident.status not in {
+            IncidentStatus.REMEDIATING.value,
+            IncidentStatus.CONTAINED.value,
+            IncidentStatus.INVESTIGATING.value,
+        }:
+            raise GovernanceConflictError(
+                f"Cannot resolve incident in status {incident.status}; "
+                "remediate (or contain/investigate) first"
+            )
+        if root_cause:
+            incident.root_cause = root_cause
+            self._db.flush()
+        return self.transition_incident(
+            incident_id,
+            to_status=IncidentStatus.RESOLVED.value,
+            actor=actor,
+            reason=reason or "Incident resolved",
+            metadata={"action": "resolve", "root_cause": root_cause},
+        )
+
+    def list_incident_history(self, incident_id: UUID) -> dict[str, Any]:
+        """Append-only audit history for an incident (RAI-WP36)."""
+        incident = self._get_incident(incident_id)
+        events = [
+            {
+                "id": str(t.id),
+                "from_status": t.from_status,
+                "to_status": t.to_status,
+                "actor": t.actor,
+                "reason": t.reason,
+                "metadata": t.metadata_,
+                "created_at": _ser_dt(t.created_at),
+            }
+            for t in sorted(
+                incident.transitions,
+                key=lambda row: row.created_at or _utcnow(),
+            )
+        ]
+        return {
+            "schema": "rai.incident_history.v1",
+            "incident_id": str(incident.id),
+            "status": incident.status,
+            "count": len(events),
+            "events": events,
+        }
+
     def add_corrective_action(
         self,
         incident_id: UUID,
