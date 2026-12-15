@@ -156,3 +156,133 @@ def test_slack_delivery_includes_finding_and_trajectory_links(monkeypatch):
     assert "https://rai.example.com/runtime/trajectories/t1" in text
     assert "https://rai.example.com/risk/findings?finding_id=f1&ai_system_id=s1" in text
     json.loads(text)
+
+
+_APPROVAL_PAYLOAD = {
+    "approval_request_id": "11111111-1111-1111-1111-111111111111",
+    "status": "PENDING",
+    "human_summary": "Refund Agent wants to Request refund of SAR 750 for order-1",
+}
+_APPROVAL_URL = (
+    "https://console.example.com/governance/approvals/"
+    "11111111-1111-1111-1111-111111111111"
+)
+
+
+@pytest.fixture
+def public_console(monkeypatch):
+    monkeypatch.setattr(settings, "app_public_url", "https://console.example.com")
+
+
+def test_slack_approval_uses_url_buttons(public_console) -> None:
+    _, _, body = build_delivery(
+        "slack",
+        event_type="approval.requested",
+        payload=_APPROVAL_PAYLOAD,
+        config={"webhook_url": "https://hooks.example.test/slack"},
+    )
+    data = json.loads(body)
+    assert "SAR 750" in data["text"]
+    actions = [b for b in data["blocks"] if b["type"] == "actions"]
+    assert len(actions) == 1
+    button = actions[0]["elements"][0]
+    assert button["url"] == _APPROVAL_URL
+    assert button["text"]["text"] == "Review & decide"
+
+
+def test_approval_followup_events_say_view_request(public_console) -> None:
+    _, _, body = build_delivery(
+        "slack",
+        event_type="approval.approved",
+        payload={**_APPROVAL_PAYLOAD, "status": "APPROVED"},
+        config={"webhook_url": "https://hooks.example.test/slack"},
+    )
+    button = next(b for b in json.loads(body)["blocks"] if b["type"] == "actions")[
+        "elements"
+    ][0]
+    assert button["text"]["text"] == "View request"
+    assert "style" not in button
+
+
+def test_telegram_approval_button_only_for_public_console(
+    public_console, monkeypatch
+) -> None:
+    cfg = {"bot_token": "t", "chat_id": "42"}
+    _, _, body = build_delivery(
+        "telegram",
+        event_type="approval.requested",
+        payload=_APPROVAL_PAYLOAD,
+        config=cfg,
+    )
+    data = json.loads(body)
+    assert data["reply_markup"]["inline_keyboard"][0][0]["url"] == _APPROVAL_URL
+
+    # Telegram rejects localhost buttons: fall back to a plain text link.
+    monkeypatch.setattr(settings, "app_public_url", "http://localhost:3000")
+    _, _, body = build_delivery(
+        "telegram",
+        event_type="approval.requested",
+        payload=_APPROVAL_PAYLOAD,
+        config=cfg,
+    )
+    data = json.loads(body)
+    assert "reply_markup" not in data
+    assert "http://localhost:3000/governance/approvals/" in data["text"]
+
+
+def test_teams_whatsapp_discord_and_generic_carry_the_link(public_console) -> None:
+    teams = json.loads(
+        build_delivery(
+            "microsoft_teams",
+            event_type="approval.requested",
+            payload=_APPROVAL_PAYLOAD,
+            config={"webhook_url": "https://hooks.example.test/t"},
+        )[2]
+    )
+    assert teams["potentialAction"][0]["targets"][0]["uri"] == _APPROVAL_URL
+
+    wa = json.loads(
+        build_delivery(
+            "whatsapp",
+            event_type="approval.requested",
+            payload=_APPROVAL_PAYLOAD,
+            config={
+                "access_token": "x",
+                "phone_number_id": "1",
+                "recipient_phone": "+15551234567",
+            },
+        )[2]
+    )
+    assert _APPROVAL_URL in wa["text"]["body"]
+
+    discord = json.loads(
+        build_delivery(
+            "discord",
+            event_type="approval.requested",
+            payload=_APPROVAL_PAYLOAD,
+            config={"webhook_url": "https://hooks.example.test/d"},
+        )[2]
+    )
+    assert _APPROVAL_URL in discord["content"]
+
+    generic = json.loads(
+        build_delivery(
+            "jira",
+            event_type="approval.requested",
+            payload=_APPROVAL_PAYLOAD,
+            config={"webhook_url": "https://hooks.example.test/j"},
+        )[2]
+    )
+    assert generic["links"] == [{"label": "Review & decide", "url": _APPROVAL_URL}]
+
+
+def test_non_approval_slack_events_keep_link_section(public_console) -> None:
+    _, _, body = build_delivery(
+        "slack",
+        event_type="enforcement.deny",
+        payload={"trajectory_id": "t-1", "enforcement_decision": "DENY"},
+        config={"webhook_url": "https://hooks.example.test/slack"},
+    )
+    blocks = json.loads(body)["blocks"]
+    assert not any(b["type"] == "actions" for b in blocks)
+    assert any("Trajectory" in b.get("text", {}).get("text", "") for b in blocks)
