@@ -16,6 +16,9 @@ and a vulnerability report as release assets. See the
 
 ### Added
 
+- RAI-WP38 basic discovery and shadow AI: SDK/manual discovery inventory,
+  bypass scan into findings with coverage limits, Risk → Discovery console,
+  Alembic `z4a5b6c7d8e9` (`discovery/`, `docs/developer/DISCOVERY_AND_SHADOW_AI.md`).
 - RAI-WP37 basic evidence and compliance reports: framework registry with
   illustrative NIST AI RMF / ISO 42001 / EU AI Act mappings, control
   effectiveness report, manual JSON export with digest, and Risk consoles for
