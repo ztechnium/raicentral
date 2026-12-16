@@ -67,6 +67,7 @@ from rai_gateway.runtime_sandbox.api import router as runtime_sandbox_router
 from rai_gateway.sdk.api import admin_router as productization_admin_router
 from rai_gateway.sdk.api import router as sdk_router
 from rai_gateway.services.admin_console import router as admin_router
+from rai_gateway.tenancy.saas_api import router as saas_tenancy_router
 from rai_gateway.services.llm_providers import get_llm_provider
 from rai_gateway.services.prompt_catalog import PromptCatalogService
 from rai_gateway.services.provider_settings_store import (
@@ -85,6 +86,7 @@ app = FastAPI(
 
 # Release 1 Option A: built-in admin console (token-gated)
 app.include_router(admin_router)
+app.include_router(saas_tenancy_router)
 app.include_router(extensions_router)
 app.include_router(auth_router)
 app.include_router(registry_router)
