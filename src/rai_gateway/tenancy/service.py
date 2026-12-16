@@ -197,3 +197,171 @@ def resolve_tenant_for_memberships(
 def tenant_is_active(tenant: Tenant, *, now: datetime | None = None) -> bool:
     _ = now or datetime.now(timezone.utc)
     return tenant.status == TenantStatus.ACTIVE.value
+
+
+_ALLOWED_STATUS_TRANSITIONS: dict[str, frozenset[str]] = {
+    TenantStatus.ACTIVE.value: frozenset(
+        {TenantStatus.SUSPENDED.value, TenantStatus.OFFBOARDING.value}
+    ),
+    TenantStatus.SUSPENDED.value: frozenset(
+        {TenantStatus.ACTIVE.value, TenantStatus.OFFBOARDING.value}
+    ),
+    TenantStatus.OFFBOARDING.value: frozenset(),
+}
+
+
+def set_tenant_status(db: Session, tenant_id: UUID, status: str) -> Tenant:
+    """Apply an allowed Core tenant status transition (SaaS lifecycle / WP50)."""
+    tenant = get_tenant(db, tenant_id)
+    if tenant is None:
+        raise RaiException(
+            error_code=ErrorCode.INVALID_REQUEST,
+            message="Tenant not found",
+            details={"tenant_id": str(tenant_id)},
+        )
+    target = (status or "").strip().upper()
+    if target not in {s.value for s in TenantStatus}:
+        raise RaiException(
+            error_code=ErrorCode.INVALID_REQUEST,
+            message="Invalid tenant status",
+            details={"status": status},
+        )
+    current = tenant.status
+    if current == target:
+        raise RaiException(
+            error_code=ErrorCode.INVALID_REQUEST,
+            message=f"Tenant already {current}",
+            details={"status": current},
+        )
+    allowed = _ALLOWED_STATUS_TRANSITIONS.get(current, frozenset())
+    if target not in allowed:
+        raise RaiException(
+            error_code=ErrorCode.NOT_ALLOWED,
+            message=f"Cannot transition {current} → {target}",
+            details={"current": current, "target": target},
+        )
+    tenant.status = target
+    db.add(tenant)
+    db.flush()
+    return tenant
+
+
+def seed_tenant_owner(
+    db: Session,
+    tenant_id: UUID,
+    *,
+    user_id: str,
+    created_by: str = "saas-provisioning",
+) -> OrganizationMembership:
+    """Seed ORGANIZATION_ADMIN membership for a SaaS tenant owner (WP50)."""
+    from rai_gateway.governance.domain import GovernanceRole, MembershipStatus
+
+    tenant = get_tenant(db, tenant_id)
+    if tenant is None:
+        raise RaiException(
+            error_code=ErrorCode.INVALID_REQUEST,
+            message="Tenant not found",
+            details={"tenant_id": str(tenant_id)},
+        )
+    cleaned_user = (user_id or "").strip()
+    if not cleaned_user:
+        raise RaiException(
+            error_code=ErrorCode.INVALID_REQUEST,
+            message="user_id is required",
+        )
+    role = GovernanceRole.ORGANIZATION_ADMIN.value
+    existing = (
+        db.query(OrganizationMembership)
+        .filter(
+            OrganizationMembership.user_id == cleaned_user,
+            OrganizationMembership.role == role,
+            OrganizationMembership.tenant_id == tenant_id,
+        )
+        .first()
+    )
+    if existing is not None:
+        existing.status = MembershipStatus.ACTIVE.value
+        db.add(existing)
+        db.flush()
+        return existing
+    membership = OrganizationMembership(
+        user_id=cleaned_user,
+        tenant_id=tenant_id,
+        role=role,
+        status=MembershipStatus.ACTIVE.value,
+        created_by=created_by,
+    )
+    db.add(membership)
+    db.flush()
+    return membership
+
+
+def serialize_tenant(tenant: Tenant) -> dict:
+    return {
+        "id": str(tenant.id),
+        "slug": tenant.slug,
+        "name": tenant.name,
+        "status": tenant.status,
+        "notes": tenant.notes,
+        "created_at": tenant.created_at.isoformat() if tenant.created_at else None,
+        "updated_at": tenant.updated_at.isoformat() if tenant.updated_at else None,
+    }
+
+
+def export_tenant_summary(db: Session, tenant_id: UUID) -> dict:
+    """Non-secret export summary for SaaS backup/offboard packages."""
+    tenant = get_tenant(db, tenant_id)
+    if tenant is None:
+        raise RaiException(
+            error_code=ErrorCode.INVALID_REQUEST,
+            message="Tenant not found",
+            details={"tenant_id": str(tenant_id)},
+        )
+    memberships = (
+        db.query(OrganizationMembership)
+        .filter(OrganizationMembership.tenant_id == tenant_id)
+        .all()
+    )
+    return {
+        "tenant": serialize_tenant(tenant),
+        "membership_count": len(memberships),
+        "memberships": [
+            {
+                "user_id": m.user_id,
+                "role": m.role,
+                "status": m.status,
+            }
+            for m in memberships
+        ],
+        "resource_counts": {
+            "ai_systems": 0,
+            "runtime_identities": 0,
+            "policies": 0,
+        },
+        "exported_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+def purge_tenant_record(db: Session, tenant_id: UUID) -> None:
+    """Delete an OFFBOARDING tenant after SaaS retention (WP50).
+
+    Memberships for the tenant are removed first. Callers must enforce retention.
+    """
+    tenant = get_tenant(db, tenant_id)
+    if tenant is None:
+        raise RaiException(
+            error_code=ErrorCode.INVALID_REQUEST,
+            message="Tenant not found",
+            details={"tenant_id": str(tenant_id)},
+        )
+    if tenant.status != TenantStatus.OFFBOARDING.value:
+        raise RaiException(
+            error_code=ErrorCode.NOT_ALLOWED,
+            message="Purge requires OFFBOARDING status",
+            details={"status": tenant.status},
+        )
+    db.query(OrganizationMembership).filter(
+        OrganizationMembership.tenant_id == tenant_id
+    ).delete(synchronize_session=False)
+    db.delete(tenant)
+    db.flush()

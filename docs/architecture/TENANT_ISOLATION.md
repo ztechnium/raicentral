@@ -41,4 +41,18 @@ Alembic revision `k7l8m9n0o1p2`:
 - Job envelopes without `tenant_id` → rejected by `parse_job_envelope`.
 - No `parent_tenant_id` (or equivalent) on the tenant model.
 
-Adversarial expansion continues in **RAI-WP49** — see `docs/security/TENANT_ISOLATION_VERIFICATION.md` for the defensive verification matrix (synthetic tenants, mocked integrations). Tenant lifecycle provisioning is **RAI-WP50**.
+Adversarial expansion continues in **RAI-WP49** — see `docs/security/TENANT_ISOLATION_VERIFICATION.md` for the defensive verification matrix (synthetic tenants, mocked integrations).
+
+## SaaS lifecycle hooks (RAI-WP50 companion)
+
+Core exposes thin operator primitives under `/admin/api/saas/tenants*` for the
+private `raicentral-cloud` control plane:
+
+- create tenant
+- set status (`ACTIVE` ↔ `SUSPENDED` → `OFFBOARDING`)
+- seed owner membership
+- export summary (no secrets)
+- purge after offboarding
+
+Quotas, retention holds, owner invite tokens, and operator orchestration live
+in **`ztechnium/raicentral-cloud`**, not in Community Edition.
