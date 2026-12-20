@@ -817,12 +817,13 @@ def aggregate_spans(spans: list[RuntimeMeteringSpan]) -> dict[str, Any]:
     total_tokens = 0
     model_calls = 0
     tool_calls = 0
-    currency = "USD"
+    currencies: set[str] = set()
     sources: set[str] = set()
     duration_ms = 0
     has_duration = False
     for span in spans:
-        currency = span.currency or currency
+        if span.currency:
+            currencies.add(span.currency)
         sources.add(span.metering_source or MeteringSource.UNKNOWN.value)
         input_tokens += span.input_tokens or 0
         output_tokens += span.output_tokens or 0
@@ -884,7 +885,14 @@ def aggregate_spans(spans: list[RuntimeMeteringSpan]) -> dict[str, Any]:
         if (has_billed or has_metered)
         else None,
         "estimated_cost": round(estimated, 8) if has_estimated else None,
-        "currency": currency,
+        # Never invent a currency: None when no span reports one, "MIXED" when
+        # spans disagree (amounts are then not additive and must not be shown
+        # as a single-currency figure).
+        "currency": (
+            next(iter(currencies))
+            if len(currencies) == 1
+            else ("MIXED" if currencies else None)
+        ),
         "cost_state": state,
         "metering_source": next(iter(sources)) if len(sources) == 1 else "MIXED",
         "input_tokens": input_tokens,
