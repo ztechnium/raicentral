@@ -55,6 +55,7 @@ import {
 import { navSections, type NavIcon } from "@/lib/nav";
 import { useAuth, useOrganization, usePermissions } from "@/lib/hooks/use-auth";
 import { tenantHasNavRole } from "@/lib/platform-roles";
+import { useRolePreview } from "@/lib/hooks/use-role-preview";
 import { useOnboardingVisibility } from "@/providers/onboarding-visibility-provider";
 import { cn } from "@/lib/utils";
 
@@ -109,17 +110,20 @@ const NAV_ICONS: Record<NavIcon, IconComponent> = {
 export function Sidebar() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
-  const { isPlatformAdmin, organizations } = useAuth();
+  const { organizations } = useAuth();
   const { activeOrganization } = useOrganization();
   const { tenant } = usePermissions();
+  const { isPreviewing, effectiveRoles, effectiveIsPlatformAdmin: isPlatformAdmin } =
+    useRolePreview();
   const onboardingVisibility = useOnboardingVisibility();
 
   const userRoles = useMemo(() => {
+    if (isPreviewing) return effectiveRoles;
     if (tenant?.roles?.length) return tenant.roles;
     if (activeOrganization?.roles?.length) return activeOrganization.roles;
     const fromMemberships = organizations.flatMap((org) => org.roles || []);
     return Array.from(new Set(fromMemberships));
-  }, [tenant?.roles, activeOrganization?.roles, organizations]);
+  }, [isPreviewing, effectiveRoles, tenant?.roles, activeOrganization?.roles, organizations]);
 
   const hasRole = (requiredRole: string): boolean => {
     if (isPlatformAdmin) return true;

@@ -684,6 +684,7 @@ class GovernanceService:
         rai_officer_membership_id: UUID | None = None,
         risk_owner_membership_id: UUID | None = None,
         incident_owner_membership_id: UUID | None = None,
+        ai_system_owner_membership_id: UUID | None = None,
         enforce_sod: bool = True,
     ) -> dict[str, Any]:
         self._require_ai_system(ai_system_id)
@@ -693,6 +694,7 @@ class GovernanceService:
             "rai_officer_membership_id": rai_officer_membership_id,
             "risk_owner_membership_id": risk_owner_membership_id,
             "incident_owner_membership_id": incident_owner_membership_id,
+            "ai_system_owner_membership_id": ai_system_owner_membership_id,
         }
         for field, mid in membership_ids.items():
             if mid is not None:
@@ -2252,6 +2254,7 @@ class GovernanceService:
         self,
         *,
         ai_system_id: UUID | None = None,
+        ai_system_ids: set[UUID] | None = None,
         status: str | None = None,
         severity: str | None = None,
         limit: int = 50,
@@ -2260,6 +2263,8 @@ class GovernanceService:
         q = self._db.query(AIIncident)
         if ai_system_id:
             q = q.filter(AIIncident.ai_system_id == ai_system_id)
+        if ai_system_ids is not None:
+            q = q.filter(AIIncident.ai_system_id.in_(ai_system_ids))
         if status:
             q = q.filter(AIIncident.status == status)
         if severity:
@@ -2808,6 +2813,9 @@ class GovernanceService:
             else None,
             "incident_owner_membership_id": str(row.incident_owner_membership_id)
             if row.incident_owner_membership_id
+            else None,
+            "ai_system_owner_membership_id": str(row.ai_system_owner_membership_id)
+            if row.ai_system_owner_membership_id
             else None,
             "effective_from": _ser_dt(row.effective_from),
             "effective_until": _ser_dt(row.effective_until),

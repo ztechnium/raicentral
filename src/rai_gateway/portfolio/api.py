@@ -58,6 +58,29 @@ def _validate_org_membership(
     return membership
 
 
+def _owner_scope(db: Session, principal: Principal) -> set[UUID] | None:
+    from rai_gateway.registry import ownership
+
+    return ownership.scope_for_principal(db, principal)
+
+
+def _deny_owner_scoped(db: Session, principal: Principal) -> None:
+    """Portfolio views aggregate the whole organization.
+
+    AI system owners get their own systems from ``/ai-systems`` and per-system
+    reports from ``/v1/reports``; the aggregates are not available to them.
+    """
+    if _owner_scope(db, principal) is not None:
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "error": "NOT_ALLOWED",
+                "message": "Organization-wide portfolio views are not available "
+                "to AI system owners",
+            },
+        )
+
+
 def _handle(exc: PortfolioError) -> HTTPException:
     return HTTPException(
         status_code=exc.status_code,
@@ -111,6 +134,7 @@ def portfolio_summary(
     is_platform = any(principal.has_platform_role(role) for role in PLATFORM_ROLES)
     if not is_platform:
         _validate_org_membership(db, principal.user_id)
+    _deny_owner_scoped(db, principal)
     try:
         return svc.get_summary()
     except PortfolioError as exc:
@@ -127,6 +151,7 @@ def portfolio_dashboard(
     is_platform = any(principal.has_platform_role(role) for role in PLATFORM_ROLES)
     if not is_platform:
         _validate_org_membership(db, principal.user_id)
+    _deny_owner_scoped(db, principal)
     try:
         return svc.get_dashboard()
     except PortfolioError as exc:
@@ -150,8 +175,9 @@ def portfolio_ai_systems(
     is_platform = any(principal.has_platform_role(role) for role in PLATFORM_ROLES)
     if not is_platform:
         _validate_org_membership(db, principal.user_id)
+    owned = _owner_scope(db, principal)
     try:
-        return svc.get_inventory(
+        result = svc.get_inventory(
             business_unit=business_unit,
             owner=owner,
             lifecycle=lifecycle,
@@ -161,6 +187,12 @@ def portfolio_ai_systems(
             incident_state=incident_state,
             pilot_state=pilot_state,
         )
+        if owned is not None:
+            result["items"] = [
+                i for i in result["items"] if UUID(i["ai_system_id"]) in owned
+            ]
+            result["count"] = len(result["items"])
+        return result
     except PortfolioError as exc:
         raise _handle(exc) from exc
 
@@ -174,6 +206,7 @@ def portfolio_risk(
     is_platform = any(principal.has_platform_role(role) for role in PLATFORM_ROLES)
     if not is_platform:
         _validate_org_membership(db, principal.user_id)
+    _deny_owner_scoped(db, principal)
     try:
         return svc.get_risk()
     except PortfolioError as exc:
@@ -189,6 +222,7 @@ def portfolio_assurance(
     is_platform = any(principal.has_platform_role(role) for role in PLATFORM_ROLES)
     if not is_platform:
         _validate_org_membership(db, principal.user_id)
+    _deny_owner_scoped(db, principal)
     try:
         return svc.get_assurance()
     except PortfolioError as exc:
@@ -204,6 +238,7 @@ def portfolio_controls(
     is_platform = any(principal.has_platform_role(role) for role in PLATFORM_ROLES)
     if not is_platform:
         _validate_org_membership(db, principal.user_id)
+    _deny_owner_scoped(db, principal)
     try:
         return svc.get_controls()
     except PortfolioError as exc:
@@ -219,6 +254,7 @@ def portfolio_incidents(
     is_platform = any(principal.has_platform_role(role) for role in PLATFORM_ROLES)
     if not is_platform:
         _validate_org_membership(db, principal.user_id)
+    _deny_owner_scoped(db, principal)
     try:
         return svc.get_incidents()
     except PortfolioError as exc:
@@ -235,6 +271,7 @@ def portfolio_runtime_activity(
     is_platform = any(principal.has_platform_role(role) for role in PLATFORM_ROLES)
     if not is_platform:
         _validate_org_membership(db, principal.user_id)
+    _deny_owner_scoped(db, principal)
     try:
         return svc.get_runtime_activity(period_days=period_days)
     except PortfolioError as exc:
@@ -250,6 +287,7 @@ def portfolio_evidence(
     is_platform = any(principal.has_platform_role(role) for role in PLATFORM_ROLES)
     if not is_platform:
         _validate_org_membership(db, principal.user_id)
+    _deny_owner_scoped(db, principal)
     try:
         return svc.get_evidence()
     except PortfolioError as exc:
@@ -265,6 +303,7 @@ def portfolio_ownership(
     is_platform = any(principal.has_platform_role(role) for role in PLATFORM_ROLES)
     if not is_platform:
         _validate_org_membership(db, principal.user_id)
+    _deny_owner_scoped(db, principal)
     try:
         return svc.get_ownership()
     except PortfolioError as exc:
@@ -281,6 +320,7 @@ def portfolio_attention(
     is_platform = any(principal.has_platform_role(role) for role in PLATFORM_ROLES)
     if not is_platform:
         _validate_org_membership(db, principal.user_id)
+    _deny_owner_scoped(db, principal)
     try:
         return svc.get_attention(limit=limit)
     except PortfolioError as exc:
@@ -297,6 +337,7 @@ def portfolio_trends(
     is_platform = any(principal.has_platform_role(role) for role in PLATFORM_ROLES)
     if not is_platform:
         _validate_org_membership(db, principal.user_id)
+    _deny_owner_scoped(db, principal)
     try:
         return svc.get_trends(period_days=period_days)
     except PortfolioError as exc:
@@ -314,6 +355,7 @@ def portfolio_changes(
     is_platform = any(principal.has_platform_role(role) for role in PLATFORM_ROLES)
     if not is_platform:
         _validate_org_membership(db, principal.user_id)
+    _deny_owner_scoped(db, principal)
     try:
         return svc.get_changes(period_days=period_days, limit=limit)
     except PortfolioError as exc:
@@ -329,6 +371,7 @@ def portfolio_export(
     is_platform = any(principal.has_platform_role(role) for role in PLATFORM_ROLES)
     if not is_platform:
         _validate_org_membership(db, principal.user_id)
+    _deny_owner_scoped(db, principal)
     try:
         return svc.export_portfolio(exported_by=_actor(principal))
     except PortfolioError as exc:
@@ -349,6 +392,7 @@ def list_portfolio_reports(
     is_platform = any(principal.has_platform_role(role) for role in PLATFORM_ROLES)
     if not is_platform:
         _validate_org_membership(db, principal.user_id)
+    _deny_owner_scoped(db, principal)
     try:
         return svc.list_reports(limit=limit, offset=offset)
     except PortfolioError as exc:
@@ -367,6 +411,7 @@ def create_portfolio_report(
     )
     if not is_platform:
         _validate_org_membership(db, principal.user_id)
+    _deny_owner_scoped(db, principal)
     try:
         return svc.generate_report(
             generated_by=_actor(principal),
@@ -392,6 +437,7 @@ def get_portfolio_report(
     is_platform = any(principal.has_platform_role(role) for role in PLATFORM_ROLES)
     if not is_platform:
         _validate_org_membership(db, principal.user_id)
+    _deny_owner_scoped(db, principal)
     try:
         return svc.get_report(
             report_id,
@@ -410,6 +456,7 @@ def list_report_schedules(
     is_platform = any(principal.has_platform_role(role) for role in PLATFORM_ROLES)
     if not is_platform:
         _validate_org_membership(db, principal.user_id)
+    _deny_owner_scoped(db, principal)
     try:
         return svc.list_report_schedules()
     except PortfolioError as exc:
@@ -428,6 +475,7 @@ def create_report_schedule(
     )
     if not is_platform:
         _validate_org_membership(db, principal.user_id)
+    _deny_owner_scoped(db, principal)
     try:
         return svc.create_report_schedule(
             cadence=payload.cadence,
@@ -454,6 +502,7 @@ def patch_report_schedule(
     )
     if not is_platform:
         _validate_org_membership(db, principal.user_id)
+    _deny_owner_scoped(db, principal)
     try:
         return svc.update_report_schedule(
             schedule_id,
@@ -479,6 +528,7 @@ def list_decisions(
     is_platform = any(principal.has_platform_role(role) for role in PLATFORM_ROLES)
     if not is_platform:
         _validate_org_membership(db, principal.user_id)
+    _deny_owner_scoped(db, principal)
     try:
         return svc.list_decisions(limit=limit, offset=offset)
     except PortfolioError as exc:
@@ -497,6 +547,7 @@ def create_decision(
     )
     if not is_platform:
         _validate_org_membership(db, principal.user_id)
+    _deny_owner_scoped(db, principal)
     try:
         return svc.create_decision(
             scope_type=payload.scope_type,
@@ -523,6 +574,7 @@ def refresh_projection(
     )
     if not is_platform:
         _validate_org_membership(db, principal.user_id)
+    _deny_owner_scoped(db, principal)
     try:
         result = svc.refresh_projection(projection_key=projection_key)
         db.commit()

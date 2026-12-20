@@ -89,6 +89,52 @@ def _require_active_membership(db: Session, user_id: str) -> OrganizationMembers
     return rows[0]
 
 
+def _owner_scope(db: Session, principal: Principal) -> set[UUID] | None:
+    """Systems an AI_SYSTEM_OWNER-only caller may touch; ``None`` when unscoped."""
+    from rai_gateway.registry import ownership
+
+    return ownership.scope_for_principal(db, principal)
+
+
+def _owner_denied() -> HTTPException:
+    return HTTPException(
+        status_code=403,
+        detail={
+            "error": "NOT_ALLOWED",
+            "message": "AI system owners can view and report incidents on their systems only",
+        },
+    )
+
+
+def _system_not_found() -> HTTPException:
+    return HTTPException(
+        status_code=404,
+        detail={"error": "NOT_FOUND", "message": "Not found"},
+    )
+
+
+def _guard_incident(
+    db: Session,
+    principal: Principal,
+    svc: "GovernanceService",
+    incident_id: UUID,
+    *,
+    write: bool,
+) -> None:
+    """Owner-scoped callers: read incidents of owned systems, never change them."""
+    allowed = _owner_scope(db, principal)
+    if allowed is None:
+        return
+    if write:
+        raise _owner_denied()
+    try:
+        system_id = UUID(str(svc.get_incident(incident_id)["ai_system_id"]))
+    except GovernanceError as exc:
+        raise _handle(exc) from exc
+    if system_id not in allowed:
+        raise _system_not_found()
+
+
 class GovernanceProfilePatch(BaseModel):
     name: str | None = None
     description: str | None = None
@@ -165,6 +211,7 @@ class AccountabilityUpsert(BaseModel):
     rai_officer_membership_id: UUID | None = None
     risk_owner_membership_id: UUID | None = None
     incident_owner_membership_id: UUID | None = None
+    ai_system_owner_membership_id: UUID | None = None
     enforce_sod: bool = True
 
 
@@ -1276,8 +1323,12 @@ def list_incidents(
     is_platform = any(principal.has_platform_role(role) for role in PLATFORM_ROLES)
     if not is_platform:
         _require_active_membership(db, principal.user_id)
+    allowed = _owner_scope(db, principal)
+    if allowed is not None and ai_system_id is not None and ai_system_id not in allowed:
+        return {"items": [], "limit": limit, "offset": offset}
     items = svc.list_incidents(
         ai_system_id=ai_system_id,
+        ai_system_ids=allowed,
         status=status,
         severity=severity,
         limit=limit,
@@ -1302,6 +1353,9 @@ def create_incident(
     )
     if not is_platform:
         _require_active_membership(db, principal.user_id)
+    allowed = _owner_scope(db, principal)
+    if allowed is not None and ai_system_id not in allowed:
+        raise _system_not_found()
     try:
         return svc.create_incident(ai_system_id, reported_by=_actor(principal), **data)
     except GovernanceError as exc:
@@ -1319,6 +1373,7 @@ def get_incident(
     is_platform = any(principal.has_platform_role(role) for role in PLATFORM_ROLES)
     if not is_platform:
         _require_active_membership(db, principal.user_id)
+    _guard_incident(db, principal, svc, incident_id, write=False)
     try:
         return svc.get_incident(incident_id)
     except GovernanceError as exc:
@@ -1339,6 +1394,7 @@ def transition_incident(
     )
     if not is_platform:
         _require_active_membership(db, principal.user_id)
+    _guard_incident(db, principal, svc, incident_id, write=True)
     try:
         return svc.transition_incident(
             incident_id,
@@ -1365,6 +1421,7 @@ def contain_incident(
     )
     if not is_platform:
         _require_active_membership(db, principal.user_id)
+    _guard_incident(db, principal, svc, incident_id, write=True)
     try:
         return svc.contain_incident(
             incident_id,
@@ -1391,6 +1448,7 @@ def assign_incident(
     )
     if not is_platform:
         _require_active_membership(db, principal.user_id)
+    _guard_incident(db, principal, svc, incident_id, write=True)
     try:
         return svc.assign_incident(
             incident_id,
@@ -1416,6 +1474,7 @@ def triage_incident(
     )
     if not is_platform:
         _require_active_membership(db, principal.user_id)
+    _guard_incident(db, principal, svc, incident_id, write=True)
     try:
         return svc.triage_incident(
             incident_id,
@@ -1441,6 +1500,7 @@ def remediate_incident(
     )
     if not is_platform:
         _require_active_membership(db, principal.user_id)
+    _guard_incident(db, principal, svc, incident_id, write=True)
     try:
         return svc.remediate_incident(
             incident_id,
@@ -1467,6 +1527,7 @@ def resolve_incident(
     )
     if not is_platform:
         _require_active_membership(db, principal.user_id)
+    _guard_incident(db, principal, svc, incident_id, write=True)
     try:
         return svc.resolve_incident(
             incident_id,
@@ -1489,6 +1550,7 @@ def incident_history(
     is_platform = any(principal.has_platform_role(role) for role in PLATFORM_ROLES)
     if not is_platform:
         _require_active_membership(db, principal.user_id)
+    _guard_incident(db, principal, svc, incident_id, write=False)
     try:
         return svc.list_incident_history(incident_id)
     except GovernanceError as exc:
@@ -1509,6 +1571,7 @@ def add_corrective_action(
     )
     if not is_platform:
         _require_active_membership(db, principal.user_id)
+    _guard_incident(db, principal, svc, incident_id, write=True)
     try:
         return svc.add_corrective_action(
             incident_id,
@@ -1524,10 +1587,13 @@ def add_corrective_action(
 def update_corrective_action(
     action_id: UUID,
     payload: CorrectiveActionPatch,
+    db: Session = Depends(get_db),
     principal: Principal = Depends(require_user),
     svc: GovernanceService = Depends(_svc),
 ):
     """Update corrective action. Validates ownership via service layer."""
+    if _owner_scope(db, principal) is not None:
+        raise _owner_denied()
     try:
         return svc.update_corrective_action(
             action_id, **payload.model_dump(exclude_unset=True)

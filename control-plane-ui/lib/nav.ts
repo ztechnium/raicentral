@@ -77,6 +77,7 @@ const ALL_ROLES: NavRole[] = [
   "RAG Approver",
   "General Admin",
   "Auditor",
+  "AI System Owner",
 ];
 
 const REGISTRY_ROLES: NavRole[] = ["RAI Officer", "General Admin"];
@@ -108,7 +109,12 @@ export const navSections: NavSection[] = [
   {
     label: "Build & Govern",
     items: [
-      { label: "AI Systems", href: "/governance/registry", icon: "network", roles: REGISTRY_ROLES },
+      {
+        label: "AI Systems",
+        href: "/governance/registry",
+        icon: "network",
+        roles: [...REGISTRY_ROLES, "AI System Owner"],
+      },
       {
         label: "Resource Catalog",
         href: "/governance/registry/catalog",
@@ -136,7 +142,7 @@ export const navSections: NavSection[] = [
         label: "Runtime Identities",
         href: "/governance/runtime-identities",
         icon: "fingerprint",
-        roles: REGISTRY_ROLES,
+        roles: [...REGISTRY_ROLES, "AI System Owner"],
       },
       {
         label: "Trajectories",

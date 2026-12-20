@@ -33,9 +33,10 @@ export function hasPlatformOperatorAccess(roles: readonly string[] | null | unde
 export const NAV_ROLE_TO_TENANT_ROLES: Record<string, readonly string[]> = {
   "RAI Officer": ["ORGANIZATION_ADMIN", "RAI_OFFICER"],
   "General Admin": ["ORGANIZATION_ADMIN"],
-  "Risk Officer": ["RISK_MANAGER", "RISK_OFFICER"],
+  "Risk Officer": ["RISK_COMPLIANCE_REVIEWER", "RISK_MANAGER", "RISK_OFFICER"],
   Auditor: ["AUDITOR"],
   "Incident Manager": ["INCIDENT_MANAGER"],
+  "AI System Owner": ["AI_SYSTEM_OWNER"],
   "Business Approver": ["BUSINESS_APPROVER", "APPROVER"],
 };
 

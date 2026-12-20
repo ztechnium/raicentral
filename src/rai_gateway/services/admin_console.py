@@ -192,6 +192,7 @@ DEFAULT_RBAC_ROLES: Dict[str, Dict[str, Any]] = {
             "incident:read",
             "incident:create",
             "portfolio:read",
+            "reports:read",
             "sdk:read",
         ],
     },

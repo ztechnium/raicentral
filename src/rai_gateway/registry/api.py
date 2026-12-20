@@ -23,6 +23,7 @@ from rai_gateway.core.tenant_context import TenantContext
 from rai_gateway.registry.catalog_query import ResourceCatalogQueryService
 from rai_gateway.registry.eligibility import EligibilityService
 from rai_gateway.registry.errors import RegistryError
+from rai_gateway.registry import ownership
 from rai_gateway.registry.mcp_discovery import MCPDiscoveryService
 from rai_gateway.registry.seed_mcp_catalog import MCPSeedCatalogService
 from rai_gateway.registry.service import RegistryService
@@ -43,6 +44,25 @@ def _svc(db: Session = Depends(get_db)) -> RegistryService:
 
 def _catalog_query(db: Session = Depends(get_db)) -> ResourceCatalogQueryService:
     return ResourceCatalogQueryService(db)
+
+
+def _guard_system(svc: RegistryService, tenant: TenantContext, system_id: UUID) -> None:
+    """Owner-scoped callers (AI_SYSTEM_OWNER only) may touch only their systems."""
+    ownership.assert_system_access(svc._db, tenant, system_id)
+
+
+def _guard_agent(svc: RegistryService, tenant: TenantContext, agent_id: UUID) -> None:
+    agent = svc.get_agent(agent_id)
+    ownership.assert_system_access(svc._db, tenant, agent.ai_system_id)
+
+
+def _guard_version(
+    svc: RegistryService, tenant: TenantContext, version_id: UUID
+) -> None:
+    version = svc.get_agent_version(version_id)
+    agent = svc.get_agent(version.agent_id)
+    ownership.assert_system_access(svc._db, tenant, agent.ai_system_id)
+
 
 
 # --- Pydantic schemas ---
@@ -337,6 +357,7 @@ def create_ai_system(
         )
     except RegistryError as exc:
         raise _handle_registry_error(exc) from exc
+    ownership.claim_system(svc._db, tenant, system.id)
     trace_id = generate_trace_id()
     log_admin_audit(
         trace_id=trace_id,
@@ -359,6 +380,9 @@ def list_ai_systems(
     tenant: TenantContext = Depends(require_permission("registry:read")),
 ):
     systems = svc.list_ai_systems(status=status, search=search)
+    allowed = ownership.scoped_system_ids(svc._db, tenant)
+    if allowed is not None:
+        systems = [s for s in systems if s.id in allowed]
     return [_serialize_system(svc, s) for s in systems]
 
 
@@ -369,6 +393,7 @@ def get_ai_system(
     tenant: TenantContext = Depends(require_permission("registry:read")),
 ):
     try:
+        _guard_system(svc, tenant, system_id)
         system = svc.get_ai_system(system_id)
     except RegistryError as exc:
         raise _handle_registry_error(exc) from exc
@@ -382,6 +407,7 @@ def get_ai_system_hierarchy(
     tenant: TenantContext = Depends(require_permission("registry:read")),
 ):
     try:
+        _guard_system(svc, tenant, system_id)
         svc.get_ai_system(system_id)
         return svc.get_system_hierarchy(system_id)
     except RegistryError as exc:
@@ -396,6 +422,7 @@ def update_ai_system(
     tenant: TenantContext = Depends(require_permission("registry:write")),
 ):
     try:
+        _guard_system(svc, tenant, system_id)
         svc.get_ai_system(system_id)
         system = svc.update_ai_system(
             system_id,
@@ -415,6 +442,7 @@ def transition_ai_system(
     tenant: TenantContext = Depends(require_permission("registry:write")),
 ):
     try:
+        _guard_system(svc, tenant, system_id)
         svc.get_ai_system(system_id)
         system = svc.transition_ai_system(
             system_id, body.status, updated_by=tenant.user_id
@@ -444,6 +472,7 @@ def create_agent(
     tenant: TenantContext = Depends(require_permission("registry:write")),
 ):
     try:
+        _guard_system(svc, tenant, system_id)
         agent = svc.create_agent(
             system_id,
             created_by=tenant.user_id,
@@ -472,6 +501,7 @@ def list_agents(
     tenant: TenantContext = Depends(require_permission("registry:read")),
 ):
     try:
+        _guard_system(svc, tenant, system_id)
         agents = svc.list_agents(system_id)
     except RegistryError as exc:
         raise _handle_registry_error(exc) from exc
@@ -485,6 +515,7 @@ def get_agent(
     tenant: TenantContext = Depends(require_permission("registry:read")),
 ):
     try:
+        _guard_agent(svc, tenant, agent_id)
         agent = svc.get_agent(agent_id)
     except RegistryError as exc:
         raise _handle_registry_error(exc) from exc
@@ -499,6 +530,7 @@ def update_agent(
     tenant: TenantContext = Depends(require_permission("registry:write")),
 ):
     try:
+        _guard_agent(svc, tenant, agent_id)
         agent = svc.update_agent(
             agent_id,
             updated_by=tenant.user_id,
@@ -517,6 +549,7 @@ def transition_agent(
     tenant: TenantContext = Depends(require_permission("registry:write")),
 ):
     try:
+        _guard_agent(svc, tenant, agent_id)
         agent = svc.transition_agent(
             agent_id,
             body.status,
@@ -547,6 +580,7 @@ def create_agent_version(
     tenant: TenantContext = Depends(require_permission("registry:write")),
 ):
     try:
+        _guard_agent(svc, tenant, agent_id)
         version = svc.create_agent_version(
             agent_id,
             created_by=tenant.user_id,
@@ -575,6 +609,7 @@ def list_agent_versions(
     tenant: TenantContext = Depends(require_permission("registry:read")),
 ):
     try:
+        _guard_agent(svc, tenant, agent_id)
         versions = svc.list_agent_versions(agent_id)
     except RegistryError as exc:
         raise _handle_registry_error(exc) from exc
@@ -588,6 +623,7 @@ def get_agent_version(
     tenant: TenantContext = Depends(require_permission("registry:read")),
 ):
     try:
+        _guard_version(svc, tenant, version_id)
         version = svc.get_agent_version(version_id)
     except RegistryError as exc:
         raise _handle_registry_error(exc) from exc
@@ -602,6 +638,7 @@ def update_agent_version(
     tenant: TenantContext = Depends(require_permission("registry:write")),
 ):
     try:
+        _guard_version(svc, tenant, version_id)
         version = svc.update_draft_version(
             version_id,
             **body.model_dump(exclude_unset=True),
@@ -635,6 +672,7 @@ def set_agent_version_content_capture(
     tenant: TenantContext = Depends(require_permission("registry:write")),
 ):
     try:
+        _guard_version(svc, tenant, version_id)
         version = svc.set_content_capture(
             version_id, body.model_dump(exclude_none=True)
         )
@@ -659,6 +697,7 @@ def set_agent_version_content_rule_mode(
     tenant: TenantContext = Depends(require_permission("registry:write")),
 ):
     try:
+        _guard_version(svc, tenant, version_id)
         version = svc.set_content_rule_mode(version_id, body.mode)
     except RegistryError as exc:
         raise _handle_registry_error(exc) from exc
@@ -673,6 +712,7 @@ def transition_agent_version(
     tenant: TenantContext = Depends(require_permission("registry:write")),
 ):
     try:
+        _guard_version(svc, tenant, version_id)
         version = svc.transition_agent_version(
             version_id,
             body.status,
@@ -701,6 +741,7 @@ def list_version_dependencies(
     tenant: TenantContext = Depends(require_permission("registry:read")),
 ):
     try:
+        _guard_version(svc, tenant, version_id)
         deps = svc.list_version_dependencies(version_id)
     except RegistryError as exc:
         raise _handle_registry_error(exc) from exc
@@ -727,6 +768,7 @@ def add_version_dependency(
     tenant: TenantContext = Depends(require_permission("registry:write")),
 ):
     try:
+        _guard_version(svc, tenant, version_id)
         dep = svc.add_version_dependency(
             version_id,
             **body.model_dump(),
@@ -748,6 +790,7 @@ def remove_version_dependency(
     tenant: TenantContext = Depends(require_permission("registry:write")),
 ):
     try:
+        _guard_version(svc, tenant, version_id)
         svc.remove_version_dependency(
             version_id,
             dependency_id,
@@ -764,6 +807,7 @@ def get_material_changes(
     tenant: TenantContext = Depends(require_permission("registry:read")),
 ):
     try:
+        _guard_version(svc, tenant, version_id)
         changes = svc.get_material_changes(version_id)
     except RegistryError as exc:
         raise _handle_registry_error(exc) from exc
@@ -1367,6 +1411,7 @@ def list_version_assessments(
     tenant: TenantContext = Depends(require_permission("registry:read")),
 ):
     try:
+        _guard_version(svc, tenant, version_id)
         assessments = svc.list_assessments_for_version(version_id)
     except RegistryError as exc:
         raise _handle_registry_error(exc) from exc

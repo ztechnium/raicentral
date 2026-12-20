@@ -36,6 +36,7 @@ from rai_gateway.identity.version_resources import (
     load_version_resource_catalog,
 )
 from rai_gateway.models.governance import OrganizationMembership
+from rai_gateway.registry import ownership
 from rai_gateway.models.registry import MCPServer, ToolResource
 
 router = APIRouter(
@@ -356,9 +357,23 @@ def _serialize_detail(
     return data
 
 
+def _assert_owned_system(db: Session, tenant: TenantContext, system_id: UUID) -> None:
+    """AI_SYSTEM_OWNER-only callers may act on their own AI systems only."""
+    allowed = ownership.scoped_system_ids(db, tenant)
+    if allowed is not None and system_id not in allowed:
+        raise HTTPException(
+            status_code=404,
+            detail={"error": "NOT_FOUND", "message": "AI system not found"},
+        )
+
+
 def _viewer_can_see_request(request, db: Session, viewer: TenantContext) -> bool:
     """Only the team roles an approval is routed to (plus its initiator and org
-    admins, who oversee the queue) may see it."""
+    admins, who oversee the queue) may see it. An AI system owner sees every
+    approval on the systems they own, and nothing else."""
+    owned = ownership.scoped_system_ids(db, viewer)
+    if owned is not None:
+        return request.ai_system_id in owned
     from rai_gateway.core.authorization import PLATFORM_ROLES
     from rai_gateway.governance.domain import GovernanceRole
 
@@ -399,6 +414,7 @@ def create_approval_request(
             payload.runtime_identity_id,
             payload.delegation_id,
         )
+        _assert_owned_system(db, tenant, authority.ai_system.id)
         request = svc.create_request(
             authority,
             integration_type=payload.integration_type,
@@ -566,6 +582,7 @@ def cancel_request(
     tenant: TenantContext = Depends(require_permission("approvals:write")),
 ) -> dict[str, Any]:
     try:
+        _assert_owned_system(db, tenant, svc.get_request(request_id).ai_system_id)
         request = svc.cancel(
             request_id,
             actor=tenant.user_id,
@@ -581,6 +598,7 @@ def cancel_request(
 @router.post("/approval-requests/consume")
 def consume_approval(
     payload: ConsumeActionRequest,
+    db: Session = Depends(get_db),
     consumption: ApprovalConsumptionService = Depends(_consumption_svc),
     tenant: TenantContext = Depends(require_permission("approvals:write")),
 ) -> dict[str, Any]:
@@ -592,6 +610,7 @@ def consume_approval(
         )
     except IdentityError as exc:
         raise _handle_identity_error(exc) from exc
+    _assert_owned_system(db, tenant, authority.ai_system.id)
 
     action = ProposedAction(
         ai_system_id=authority.ai_system.id,

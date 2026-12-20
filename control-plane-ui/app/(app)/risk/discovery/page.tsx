@@ -45,8 +45,8 @@ export default function RiskDiscoveryPage() {
         listDiscoveryInventory({ limit: 50 }),
         listDiscoveryFindings({ limit: 50 }),
       ]);
-      setItems(inv.data.items ?? []);
-      setFindings(finds.data.items ?? []);
+      setItems((inv.data.items ?? []) as InventoryItem[]);
+      setFindings((finds.data.items ?? []) as Finding[]);
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load discovery data");

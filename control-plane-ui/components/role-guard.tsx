@@ -1,6 +1,7 @@
 "use client";
 
 import { usePermissions } from "@/lib/hooks/use-auth";
+import { useRolePreview } from "@/lib/hooks/use-role-preview";
 
 /**
  * RoleGuard - UI-level permission guard
@@ -17,7 +18,10 @@ export function RoleGuard({
   requirePlatform?: boolean;
   children: React.ReactNode;
 }) {
-  const { tenant, platform } = usePermissions();
+  const { tenant } = usePermissions();
+  const { effectiveRoles, effectiveIsPlatformAdmin } = useRolePreview();
+  const platform = { isPlatformAdmin: effectiveIsPlatformAdmin };
+  const tenantRoles = effectiveRoles.length ? effectiveRoles : (tenant?.roles ?? []);
 
   // Platform admin check
   if (requirePlatform && !platform.isPlatformAdmin) {
@@ -31,7 +35,7 @@ export function RoleGuard({
   // Tenant role check
   if (roles && roles.length > 0) {
     const hasRequiredRole = roles.some((requiredRole) =>
-      tenant?.roles.some(
+      tenantRoles.some(
         (userRole) =>
           userRole.toLowerCase().includes(requiredRole.toLowerCase()) ||
           requiredRole.toLowerCase().includes(userRole.toLowerCase()),

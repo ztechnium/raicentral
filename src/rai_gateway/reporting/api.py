@@ -29,6 +29,7 @@ import rai_gateway.models.reporting  # noqa: F401 — register snapshot models
 from rai_gateway.core.authorization import require_permission
 from rai_gateway.core.database import get_db
 from rai_gateway.core.tenant_context import TenantContext
+from rai_gateway.registry import ownership
 from rai_gateway.reporting.schemas import (
     AISystemReport,
     AssuranceReport,
@@ -101,6 +102,34 @@ def strict_params(*allowed: str) -> Callable[[Request], None]:
     return _check
 
 
+def _scope_reports(db: Session, tenant: TenantContext, ai_system_id: UUID | None) -> None:
+    """Owner-scoped callers (AI_SYSTEM_OWNER only) see reports for their own systems.
+
+    They must name an owned ``ai_system_id``; organization-wide aggregates are
+    not available to them. Systems they do not own read as not found.
+    """
+    allowed = ownership.scoped_system_ids(db, tenant)
+    if allowed is None:
+        return
+    if ai_system_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Select one of your AI systems: organization-wide reports are not available to AI system owners.",
+        )
+    if ai_system_id not in allowed:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="AI system not found"
+        )
+
+
+def _deny_owner_scoped(db: Session, tenant: TenantContext) -> None:
+    if ownership.is_owner_scoped(tenant):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Not available to AI system owners.",
+        )
+
+
 def _filters(**values) -> ReportFilters:
     try:
         return ReportFilters(**values)
@@ -120,6 +149,7 @@ def get_summary_report(
     period_end: datetime | None = Query(None),
 ) -> ReportSummary:
     """Executive summary: governed activity, open exposure, assurance, attention."""
+    _scope_reports(db, tenant, ai_system_id)
     filters = _filters(
         ai_system_id=ai_system_id,
         period_start=period_start,
@@ -141,6 +171,7 @@ def get_risk_report(
     finding_status: list[str] | None = Query(None),
 ) -> RiskReport:
     """Risk analysis: open findings (current state) and period events."""
+    _scope_reports(db, tenant, ai_system_id)
     filters = _filters(
         ai_system_id=ai_system_id,
         period_start=period_start,
@@ -163,6 +194,7 @@ def get_policy_report(
     effect: str | None = Query(None),
 ) -> PolicyReport:
     """Policy enforcement: effects, decisions, execution outcomes, trends."""
+    _scope_reports(db, tenant, ai_system_id)
     filters = _filters(
         ai_system_id=ai_system_id,
         period_start=period_start,
@@ -183,6 +215,7 @@ def get_budget_report(
     budget_metric: str | None = Query(None),
 ) -> BudgetReport:
     """Budget pressure and known-cost totals (see ``cost_basis``)."""
+    _scope_reports(db, tenant, ai_system_id)
     filters = _filters(
         ai_system_id=ai_system_id,
         period_start=period_start,
@@ -202,6 +235,7 @@ def get_runtime_report(
     period_end: datetime | None = Query(None),
 ) -> RuntimeReport:
     """Runtime governance activity and governance funnel."""
+    _scope_reports(db, tenant, ai_system_id)
     filters = _filters(
         ai_system_id=ai_system_id,
         period_start=period_start,
@@ -220,6 +254,7 @@ def get_assurance_report(
     period_end: datetime | None = Query(None),
 ) -> AssuranceReport:
     """Assurance and control coverage (control assurance, not certification)."""
+    _scope_reports(db, tenant, ai_system_id)
     filters = _filters(
         ai_system_id=ai_system_id,
         period_start=period_start,
@@ -238,6 +273,7 @@ def get_ai_system_report(
     period_end: datetime | None = Query(None),
 ) -> AISystemReport:
     """Detailed metrics for a specific AI system."""
+    _scope_reports(db, tenant, ai_system_id)
     filters = _filters(
         ai_system_id=ai_system_id,
         period_start=period_start,
@@ -259,6 +295,7 @@ def get_conversation_report(
     _strict: None = Depends(strict_params()),
 ) -> ConversationReport:
     """Metrics and events for a specific conversation."""
+    _deny_owner_scoped(db, tenant)
     filters = ReportFilters(conversation_id=conversation_id)
     try:
         return ReportingService(db).get_conversation_report(conversation_id, filters)
@@ -341,6 +378,7 @@ def list_report_snapshots(
     offset: int = Query(0, ge=0),
 ) -> list[ReportSnapshot]:
     """List historical report snapshots, newest first."""
+    _deny_owner_scoped(db, tenant)
     return list_snapshots(
         db,
         {
@@ -359,6 +397,7 @@ def get_report_snapshot(
     tenant: TenantContext = Depends(require_permission("reports:read")),
 ) -> ReportSnapshot:
     """Read a snapshot and verify its content digest."""
+    _deny_owner_scoped(db, tenant)
     snapshot = get_snapshot(db, snapshot_id)
 
     if not snapshot:

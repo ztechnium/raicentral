@@ -1,14 +1,18 @@
 "use client";
 
 import { ApprovalBell } from "@/components/approval-bell";
+import { RolePreviewSwitcher } from "@/components/role-preview-switcher";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Badge } from "@/components/ui/badge";
 import { useAuth, usePermissions } from "@/lib/hooks/use-auth";
+import { PREVIEWABLE_ROLES, useRolePreview } from "@/lib/hooks/use-role-preview";
 
 export function Topbar() {
-  const { user, logout, isPlatformAdmin } = useAuth();
+  const { user, logout } = useAuth();
   const { tenant } = usePermissions();
-  const displayRole = tenant?.roles[0] || "Member";
+  const { isPreviewing, previewRole, effectiveIsPlatformAdmin: isPlatformAdmin } = useRolePreview();
+  const previewLabel = PREVIEWABLE_ROLES.find((r) => r.id === previewRole)?.label ?? previewRole;
+  const displayRole = isPreviewing ? `Previewing: ${previewLabel}` : tenant?.roles[0] || "Member";
   const displayName = user?.name || user?.email || "Signed in";
 
   return (
@@ -16,11 +20,12 @@ export function Topbar() {
       <div className="mr-auto pl-10 text-xs text-ink-400 lg:pl-0">
         <span className="font-medium text-ink-700">Observe.</span> Evaluate. Enforce.
       </div>
+      <RolePreviewSwitcher />
       <ThemeToggle />
       {user && <ApprovalBell />}
       {user && (
         <div className="flex items-center gap-2">
-          <Badge variant="neutral">{displayRole}</Badge>
+          <Badge variant={isPreviewing ? "warn" : "neutral"}>{displayRole}</Badge>
           {isPlatformAdmin && <Badge variant="neutral">Platform Admin</Badge>}
         </div>
       )}

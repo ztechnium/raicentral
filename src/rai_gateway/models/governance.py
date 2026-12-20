@@ -137,6 +137,9 @@ class AISystemAccountability(Base):
     incident_owner_membership_id = Column(
         UUID(as_uuid=True), ForeignKey("organization_memberships.id"), nullable=True
     )
+    ai_system_owner_membership_id = Column(
+        UUID(as_uuid=True), ForeignKey("organization_memberships.id"), nullable=True
+    )
     effective_from = Column(DateTime(timezone=True), server_default=func.now())
     effective_until = Column(DateTime(timezone=True), nullable=True)
     created_by = Column(String, nullable=False)

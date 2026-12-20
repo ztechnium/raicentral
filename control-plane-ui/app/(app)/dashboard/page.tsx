@@ -34,6 +34,8 @@ import {
 import { useWidget } from "@/lib/dashboard/use-widget";
 import { formatMoney } from "@/lib/finops-format";
 import { useOrganization } from "@/lib/hooks/use-auth";
+import { useRolePreview } from "@/lib/hooks/use-role-preview";
+import { OwnerDashboard } from "@/components/dashboard/owner-dashboard";
 import { cn } from "@/lib/utils";
 
 function severityVariant(severity: string | null): "danger" | "warn" | "neutral" {
@@ -529,9 +531,12 @@ function DashboardContent() {
 }
 
 export default function DashboardPage() {
+  // AI system owners are limited to their own systems, so the organization-wide
+  // overview would only return access errors for them.
+  const { isOwnerScoped } = useRolePreview();
   return (
     <Suspense fallback={<p className="text-sm text-ink-500">Loading overview…</p>}>
-      <DashboardContent />
+      {isOwnerScoped ? <OwnerDashboard /> : <DashboardContent />}
     </Suspense>
   );
 }
