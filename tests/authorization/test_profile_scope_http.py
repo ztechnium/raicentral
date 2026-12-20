@@ -499,7 +499,25 @@ def test_security_officer_gets_sanitized_projection(http, world, gov):
     # The schema is shared across tests: compare with a baseline taken before seeding.
     assert inc["data"]["open_total"] == base["open_total"] + 1  # FINANCIAL excluded
     assert inc["data"]["open_critical_high"] == base["open_critical_high"] + 1
-    assert body["widgets"]["findings"]["state"] == "unavailable"
+    # New triage fields stay sanitized: identifiers and classification only.
+    row = next(
+        r
+        for r in inc["data"]["needs_investigation"]
+        if r["ai_system_id"] == str(world["a1"].id)
+    )
+    assert set(row) == {
+        "incident_id",
+        "severity",
+        "category",
+        "status",
+        "ai_system_id",
+        "ai_system_name",
+        "created_at",
+    }
+    assert sum(
+        n for d in inc["data"]["trend"] for n in d["by_severity"].values()
+    ) >= 1
+    assert body["widgets"]["findings"]["state"] in ("ready", "no_data")
     # Other roles cannot read the projection.
     for who in ("bo1", "fin", "comp"):
         assert (
@@ -514,6 +532,94 @@ def test_security_officer_gets_sanitized_projection(http, world, gov):
         .status_code
         == 200
     )
+
+
+def test_security_findings_and_control_gaps_use_configured_categories(
+    http, world, db_session
+):
+    from rai_gateway.models.governance import (
+        ControlAssessment,
+        ControlFramework,
+        ControlObjective,
+        ControlRequirement,
+    )
+    from rai_gateway.models.risk_intelligence import RuntimeRiskFinding
+
+    def read():
+        r = http(world["sec"]["user_id"]).get("/v1/dashboard/security/summary")
+        assert r.status_code == 200, r.text
+        assert "SECRET" not in r.text
+        return r.json()["widgets"]
+
+    before = read()
+    f0 = before["findings"].get("data", {"open_total": 0, "open_critical_high": 0})
+    c0 = before["control_gaps"].get("data", {"applicable": 0, "gaps": 0})
+    sid = world["a1"].id
+    for category, status in (
+        ("PROMPT_INJECTION", "OPEN"),  # counted
+        ("prompt_injection", "RESOLVED"),  # resolved: not counted
+        ("ANOMALY", "OPEN"),  # not configured as security
+        (None, "OPEN"),
+    ):
+        db_session.add(
+            RuntimeRiskFinding(
+                ai_system_id=sid,
+                finding_type="T",
+                title="SECRET-FINDING",
+                description="SECRET-DESC",
+                severity="CRITICAL",
+                status=status,
+                category=category,
+            )
+        )
+    fw = ControlFramework(
+        framework_key=f"sec-{uuid.uuid4().hex[:6]}", name="F", created_by="t"
+    )
+    db_session.add(fw)
+    db_session.flush()
+    sec = ControlObjective(framework_id=fw.id, code="S", title="S", category="Security")
+    gov_obj = ControlObjective(
+        framework_id=fw.id, code="G", title="G", category="Governance"
+    )
+    db_session.add_all([sec, gov_obj])
+    db_session.flush()
+    for obj, status, key in (
+        (sec, "SATISFIED", "S1"),
+        (sec, "NOT_SATISFIED", "S2"),
+        (gov_obj, "NOT_SATISFIED", "G1"),  # not a security control
+    ):
+        req = ControlRequirement(
+            objective_id=obj.id, requirement_key=key, statement="SECRET-STATEMENT"
+        )
+        db_session.add(req)
+        db_session.flush()
+        db_session.add(
+            ControlAssessment(
+                ai_system_id=sid,
+                control_requirement_id=req.id,
+                applicability="REQUIRED",
+                status=status,
+                notes="SECRET-NOTES",
+            )
+        )
+    db_session.commit()
+
+    after = read()
+    assert after["findings"]["state"] == "ready"
+    assert after["findings"]["data"]["open_total"] == f0["open_total"] + 1
+    assert after["findings"]["data"]["open_critical_high"] == f0["open_critical_high"] + 1
+    assert after["control_gaps"]["state"] == "ready"
+    cg = after["control_gaps"]["data"]
+    assert cg["applicable"] == c0["applicable"] + 2
+    assert cg["gaps"] == c0["gaps"] + 1
+    assert any(g["requirement_key"] == "S2" for g in cg["gap_records"])
+    assert not any(g["requirement_key"] == "G1" for g in cg["gap_records"])
+    assert set(cg["gap_records"][0]) == {
+        "ai_system_id",
+        "ai_system_name",
+        "requirement_key",
+        "state",
+    }
 
 
 def test_cross_tenant_membership_does_not_leak_scope(http, world, gov, db_session):
@@ -809,6 +915,27 @@ def test_compliance_summary_denominators(http, world, db_session):
     assert delta("conditional_unresolved") == 1  # excluded from the denominator
     assert delta("excluded_not_applicable") == 1
     assert delta("excluded_optional") == 1
+    # New per-system and per-record views: identifiers and states only.
+    assert controls["by_system"] and set(controls["by_system"][0]) == {
+        "ai_system_id",
+        "name",
+        "applicable",
+        "satisfied",
+        "gaps",
+    }
+    for rec in controls["gap_records"]:
+        assert set(rec) == {
+            "ai_system_id",
+            "ai_system_name",
+            "requirement_key",
+            "state",
+        }
+        assert rec["state"] in {
+            "not_satisfied",
+            "partially_satisfied",
+            "expired",
+            "unassessed",
+        }
     # R0 is mapped to two frameworks: reported in each, counted once overall.
     assert {"NIST AI RMF", "ISO/IEC 42001"} <= set(controls["by_framework"])
     assert (
@@ -817,6 +944,12 @@ def test_compliance_summary_denominators(http, world, db_session):
         == 6
     )
     work = r.json()["widgets"]["governance_work"]["data"]
+    assert any(d["kind"] == "exception_expiry" for d in work["upcoming"])
+    for d in work["upcoming"]:
+        assert set(d) == {"kind", "due_at", "overdue", "ai_system_id", "ai_system_name"}
+    asr = r.json()["widgets"]["assurance"]
+    if asr["state"] == "ready":
+        assert {"ai_system_id", "name", "status"} == set(asr["data"]["by_system"][0])
     assert (
         work["exceptions"]["approved_expiring_within_horizon"]
         - before_work["exceptions"]["approved_expiring_within_horizon"]

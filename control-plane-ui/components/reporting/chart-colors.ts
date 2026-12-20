@@ -10,7 +10,20 @@ export const CHART = {
   high: "var(--warn-600)",
   medium: "var(--accent-500)",
   low: "var(--ink-400)",
+  navy: "var(--chart-navy)",
+  navySoft: "var(--chart-navy-soft)",
+  teal: "var(--chart-teal)",
+  tealSoft: "var(--chart-teal-soft)",
 } as const;
+
+/** Navy/teal categorical sequence; red/amber/green are reserved for status. */
+export const SERIES_COLORS = [
+  "var(--chart-teal)",
+  "var(--chart-navy)",
+  "var(--chart-teal-soft)",
+  "var(--chart-navy-soft)",
+  "var(--ink-400)",
+] as const;
 
 export const chartTooltipStyle = {
   background: "var(--base-50)",

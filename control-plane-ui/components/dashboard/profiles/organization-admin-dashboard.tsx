@@ -1,523 +1,505 @@
 "use client";
 
-import { Suspense, useMemo } from "react";
+import { useMemo } from "react";
+import { Activity, Coins, Layers, Network, ShieldCheck, TriangleAlert } from "lucide-react";
 import { DashLink as Link } from "@/components/dashboard/dash-link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { KpiCard } from "@/components/kpi-card";
-import { SectionHeader } from "@/components/section-header";
-import { Badge } from "@/components/ui/badge";
-import { Table } from "@/components/ui/table";
-import { Panel } from "@/components/registry/panel";
-import { TrendLineChart } from "@/components/reporting/trend-line-chart";
+import { usePeriod } from "@/components/dashboard/dashboard-shell";
 import { SetupEntry } from "@/components/dashboard/setup-entry";
 import { WidgetBody } from "@/components/dashboard/widget-body";
 import {
+  AttentionPanel,
+  DashboardHeader,
+  DashboardEmptyState,
+  DistributionChart,
+  MetricCard,
+  RankedBreakdown,
+  TimeSeriesChart,
+  type DistributionItem,
+  type RankedRow,
+} from "@/components/dashboard/v2";
+import {
   getFinOpsBreakdown,
   getFinOpsDashboard,
-  getFinOpsTimeseries,
   getGatewayTrafficShare,
+  getPortfolioAiSystems,
   getPortfolioDashboard,
   getReportSummary,
   getRiskReport,
 } from "@/lib/api";
+import { normalizeSeverity, type AttentionItem } from "@/lib/dashboard/attention";
+import { currencyOf } from "@/lib/dashboard/metrics";
 import {
   PERIODS,
   buildAttentionQueue,
   budgetAttention,
-  buildSystemReviewRows,
-  parsePeriod,
-  periodRange,
   severityRank,
-  spendKpi,
-  type PeriodKey,
 } from "@/lib/dashboard/overview";
 import { useWidget } from "@/lib/dashboard/use-widget";
-import { formatAmount } from "@/lib/finops-format";
-import { currencyOf } from "@/lib/dashboard/metrics";
+import { formatAmount, formatCount } from "@/lib/finops-format";
 import { useOrganization } from "@/lib/hooks/use-auth";
-import { cn } from "@/lib/utils";
 
-function severityVariant(severity: string | null): "danger" | "warn" | "neutral" {
-  if (severity === "CRITICAL") return "danger";
-  if (severity === "HIGH" || severity === "MEDIUM") return "warn";
-  return "neutral";
+const LIFECYCLE_LABEL: Record<string, string> = {
+  PRODUCTION: "Production",
+  PILOT: "Pilot",
+  DEVELOPMENT: "Development",
+  DRAFT: "Draft",
+  SUSPENDED: "Suspended",
+  RETIRED: "Retired",
+};
+
+const SEVERITY_COLOR: Record<string, string> = {
+  critical: "var(--danger-600)",
+  high: "var(--warn-600)",
+  medium: "var(--chart-navy)",
+  low: "var(--chart-navy-soft)",
+  info: "var(--ink-300)",
+};
+
+function titleCase(value: string) {
+  const text = value.replace(/_/g, " ").toLowerCase();
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-function formatWhen(value?: string | null) {
-  if (!value) return null;
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? null : parsed.toLocaleString();
-}
-
-function KpiLink({ href, children }: { href: string; children: React.ReactNode }) {
-  return (
-    <Link
-      href={href}
-      className="block rounded-lg border border-base-200 bg-base-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-600 hover:border-accent-500"
-    >
-      {children}
-    </Link>
-  );
-}
-
-function KpiSkeleton() {
-  return (
-    <div
-      role="status"
-      aria-label="Loading metric"
-      className="h-20 animate-pulse rounded-lg bg-base-100"
-    />
-  );
+function count<T>(items: readonly T[], key: (item: T) => string) {
+  const out = new Map<string, number>();
+  for (const item of items) out.set(key(item), (out.get(key(item)) ?? 0) + 1);
+  return out;
 }
 
 export function OrganizationAdminDashboard() {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
+  const { period, range, setPeriod } = usePeriod();
   const { activeOrganization } = useOrganization();
-  const period = parsePeriod(searchParams.get("period"));
   const orgId = activeOrganization?.id ?? "";
-
-  // One window shared by every period-based widget (re-evaluated only when the period changes).
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const range = useMemo(() => periodRange(period), [period]);
   const key = `${orgId}|${period}`;
 
   const [summary, retrySummary] = useWidget(`summary|${key}`, () => getReportSummary(range));
   const [risk, retryRisk] = useWidget(`risk|${key}`, () => getRiskReport(range));
   const [finops, retryFinops] = useWidget(`finops|${key}`, () => getFinOpsDashboard(range));
-  const [series, retrySeries] = useWidget(`series|${key}`, () => getFinOpsTimeseries(range));
-  const [spendBySystem, retrySpend] = useWidget(`spend|${key}`, () =>
-    getFinOpsBreakdown({ ...range, dimension: "ai_system", limit: 50 }),
-  );
   const [traffic] = useWidget(`traffic|${key}`, () => getGatewayTrafficShare(range));
   const [portfolio, retryPortfolio] = useWidget(`portfolio|${key}`, () =>
     orgId ? getPortfolioDashboard(orgId) : Promise.reject(new Error("No organization")),
   );
-
-  const setPeriod = (next: PeriodKey) => {
-    const params = new URLSearchParams(searchParams.toString());
-    params.set("period", next);
-    router.replace(`${pathname}?${params.toString()}`);
-  };
-
-  const attention = useMemo(
-    () =>
-      buildAttentionQueue(
-        summary.status === "ready" ? summary.data.attention : null,
-        risk.status === "ready" ? risk.data.attention : null,
-        portfolio.status === "ready" ? portfolio.data.attention.items : null,
-        // Budget entries share the same shape; they have no source_type/id so key directly.
-      ).concat(finops.status === "ready" ? budgetAttention(finops.data) : []),
-    [summary, risk, portfolio, finops],
-  );
-  const sortedAttention = useMemo(
-    () => [...attention].sort((a, b) => severityRank(a.severity) - severityRank(b.severity)),
-    [attention],
-  );
-  const attentionLoading = [summary, risk, portfolio, finops].some((s) => s.status === "loading");
-  const attentionFailed = [summary, risk, portfolio, finops].filter(
-    (s) => s.status === "error" || s.status === "forbidden",
-  ).length;
-
-  const spendMap = useMemo(() => {
-    if (spendBySystem.status !== "ready") return null;
-    const map = new Map<string, number>();
-    // Unpriced systems stay absent (unknown), never recorded as 0.
-    for (const item of spendBySystem.data.items)
-      if (item.key && item.cost !== null) map.set(item.key, item.cost);
-    return map;
-  }, [spendBySystem]);
-  const reviewRows = useMemo(
-    () =>
-      buildSystemReviewRows(risk.status === "ready" ? risk.data.risk_by_ai_system : null, spendMap),
-    [risk, spendMap],
+  const [inventory, retryInventory] = useWidget(`inventory|${key}`, () =>
+    orgId ? getPortfolioAiSystems(orgId) : Promise.reject(new Error("No organization")),
   );
 
-  const spend = spendKpi(finops.status === "ready" ? finops.data : null);
-  // Never default to USD: unknown or mixed currencies are labelled as such.
-  const currency = finops.status === "ready" ? currencyOf(finops.data.totals) : null;
-  const currencyLabel = currency ?? "currency unknown or mixed";
-  const freshness = summary.status === "ready" ? summary.data.freshness : null;
-  const governedActions = summary.status === "ready" ? summary.data.governed_actions.value : null;
+  // Spend by system is shown for ONE currency: with several, the most-observed one, labelled.
+  const totals = finops.status === "ready" ? finops.data.totals : null;
+  const mixed = totals?.currency === "MIXED";
+  const spendCurrency = mixed
+    ? ([...(totals?.by_currency ?? [])].sort((a, b) => b.spans - a.spans)[0]?.currency ?? null)
+    : null;
+  const gate = finops.status === "ready" ? (spendCurrency ?? "single") : "wait";
+  const [spendBySystem, retrySpend] = useWidget(`spend|${key}|${gate}`, () =>
+    gate === "wait"
+      ? new Promise<never>(() => {})
+      : getFinOpsBreakdown({
+          ...range,
+          dimension: "ai_system",
+          limit: 10,
+          ...(spendCurrency ? { currency: spendCurrency } : {}),
+        }),
+  );
 
-  // Setup checklist: only from real portfolio state, hidden once milestones are met.
+  const attention = useMemo<AttentionItem[]>(() => {
+    const merged = buildAttentionQueue(
+      summary.status === "ready" ? summary.data.attention : null,
+      risk.status === "ready" ? risk.data.attention : null,
+      portfolio.status === "ready" ? portfolio.data.attention.items : null,
+    ).concat(finops.status === "ready" ? budgetAttention(finops.data) : []);
+    return [...merged]
+      .sort((a, b) => severityRank(a.severity) - severityRank(b.severity))
+      .map((item) => ({
+        sourceKey: item.key,
+        kind: "in_scope" as const,
+        title: item.title,
+        severity: normalizeSeverity(item.severity),
+        dueAt: item.dueAt,
+        href: item.href,
+      }));
+  }, [summary, risk, portfolio, finops]);
+  const failed = (
+    [
+      ["reports", summary],
+      ["risk", risk],
+      ["portfolio", portfolio],
+      ["spend", finops],
+    ] as const
+  )
+    .filter(([, s]) => s.status === "error" || s.status === "forbidden")
+    .map(([name]) => name);
+
+  const metrics = portfolio.status === "ready" ? portfolio.data.summary.metrics : null;
+  const runtime = portfolio.status === "ready" ? portfolio.data.runtime_activity : null;
+  const governed =
+    summary.status === "ready" ? summary.data.governed_actions.value : (runtime?.governed_actions ?? null);
+  const currency = currencyOf(totals);
+
+  const systems = inventory.status === "ready" ? inventory.data.items : null;
+  const now = Date.now();
+  const overdue =
+    systems?.filter((s) => s.next_review_at && Date.parse(s.next_review_at) < now) ?? [];
+  const gaps = systems?.filter((s) => s.missing_accountability) ?? [];
+
+  const lifecycle: DistributionItem[] = systems
+    ? [...count(systems, (s) => s.lifecycle).entries()].map(([k, v]) => ({
+        key: k,
+        label: LIFECYCLE_LABEL[k] ?? titleCase(k),
+        value: v,
+      }))
+    : [];
+
+  const assurance: DistributionItem[] = portfolio.status === "ready"
+    ? Object.entries(portfolio.data.assurance_posture.by_status).map(([k, v]) => ({
+        key: k,
+        label: titleCase(k),
+        value: v,
+        color:
+          k === "VALID" ? "var(--chart-teal)" : k === "FAILED" || k === "EXPIRED" ? "var(--danger-600)" : undefined,
+      }))
+    : [];
+  const validPct =
+    metrics && metrics.total_ai_systems > 0
+      ? Math.round((100 * metrics.valid_assurance) / metrics.total_ai_systems)
+      : null;
+
+  const runtimeItems: DistributionItem[] = runtime
+    ? [
+        { key: "ALLOW", label: "Allowed", value: runtime.ALLOW ?? 0 },
+        { key: "REQUIRE_APPROVAL", label: "Needed approval", value: runtime.REQUIRE_APPROVAL ?? 0 },
+        { key: "DENY", label: "Denied", value: runtime.DENY ?? 0, color: "var(--danger-600)" },
+      ]
+    : [];
+
+  const severity: DistributionItem[] =
+    risk.status === "ready"
+      ? (Object.entries(risk.data.severity_distribution) as [string, number][]).map(([k, v]) => ({
+          key: k,
+          label: titleCase(k),
+          value: v,
+          color: SEVERITY_COLOR[k],
+        }))
+      : [];
+
+  const riskRows: RankedRow[] =
+    risk.status === "ready"
+      ? risk.data.risk_by_ai_system.slice(0, 8).map((r) => ({
+          id: r.id,
+          label: r.name,
+          href: r.link || `/governance/registry/${r.id}`,
+          metrics: { open: r.value },
+          cells: { open: String(r.value), sev: r.severity ? titleCase(r.severity) : "—" },
+        }))
+      : [];
+
+  const spendRows: RankedRow[] =
+    spendBySystem.status === "ready"
+      ? spendBySystem.data.items.map((i, n) => ({
+          id: `${i.key ?? "none"}-${n}`,
+          label: i.label ?? "Unattributed",
+          href: i.key ? `/governance/registry/${i.key}` : undefined,
+          metrics: { cost: i.cost },
+          cells: { cost: formatAmount(i.cost, i.currency ?? spendCurrency ?? currency) },
+        }))
+      : [];
+
+  const spendValue = !totals
+    ? "…"
+    : totals.currency === "MIXED"
+      ? (totals.by_currency ?? [])
+          .map((c) => formatAmount(
+              c.billed_cost === null && c.metered_cost === null
+                ? null
+                : (c.billed_cost ?? 0) + (c.metered_cost ?? 0),
+              c.currency,
+            ))
+          .join(" · ")
+      : totals.actual_cost === null && totals.estimated_cost === null
+        ? "Unavailable"
+        : formatAmount(totals.actual_cost ?? 0, totals.currency);
+
   const setup = useMemo(() => {
     if (portfolio.status !== "ready") return null;
-    const systems = portfolio.data.summary.metrics.total_ai_systems;
-    const actions = portfolio.data.runtime_activity.governed_actions;
     const items = [
-      { label: "Register an AI system", done: systems > 0, href: "/governance/registry" },
+      {
+        label: "Register an AI system",
+        done: portfolio.data.summary.metrics.total_ai_systems > 0,
+        href: "/governance/registry",
+      },
       {
         label: "Run your first governed action",
-        done: (actions ?? 0) > 0,
+        done: (portfolio.data.runtime_activity.governed_actions ?? 0) > 0,
         href: "/app/onboarding",
       },
     ];
-    return items.every((item) => item.done) ? null : items;
+    return items.every((i) => i.done) ? null : items;
   }, [portfolio]);
 
+  const gwShare = traffic.status === "ready" ? traffic.data.share_pct : null;
+  const loadingMetrics = portfolio.status === "loading";
+
   return (
-    <div className="space-y-6">
-      <SectionHeader
-        eyebrow="Overview"
+    <div className="space-y-3">
+      <DashboardHeader
         title="AI Governance Overview"
-        subtitle="Understand AI risk, controls, spending, and required decisions across your organization."
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant={activeOrganization ? "accent" : "neutral"}>
-              {activeOrganization?.name ?? "No organization selected"}
-            </Badge>
-            <div
-              role="group"
-              aria-label="Reporting period"
-              className="flex overflow-hidden rounded-md border border-base-200"
-            >
-              {(Object.keys(PERIODS) as PeriodKey[]).map((option) => (
-                <button
-                  key={option}
-                  type="button"
-                  aria-pressed={period === option}
-                  onClick={() => setPeriod(option)}
-                  className={cn(
-                    "px-3 py-1.5 text-xs font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-600",
-                    period === option
-                      ? "bg-accent-600 text-white"
-                      : "bg-base-50 text-ink-600 hover:bg-base-100",
-                  )}
-                >
-                  {PERIODS[option].label}
-                </button>
-              ))}
-            </div>
-          </div>
-        }
+        scope={`${activeOrganization?.name ?? "No organization selected"}, all AI systems`}
+        period={period}
+        onPeriodChange={setPeriod}
       />
-      <p className="text-xs text-ink-500">
-        Period: {new Date(range.period_start).toLocaleString()} →{" "}
-        {new Date(range.period_end).toLocaleString()}
-        {freshness
-          ? ` · ${freshness.mode === "SNAPSHOT" ? "Snapshot" : "Data"} refreshed ${formatWhen(freshness.last_refreshed_at) ?? "at an unknown time"}`
-          : ""}
-      </p>
 
       <SetupEntry />
-
       {setup ? (
         <section
           aria-label="Setup checklist"
-          className="rounded-lg border border-accent-200 bg-accent-50 p-4"
+          className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-accent-200 bg-accent-50 px-3 py-2 text-sm"
         >
-          <h2 className="text-sm font-semibold text-ink-900">
-            Finish setting up your organization
-          </h2>
-          <ul className="mt-2 space-y-1 text-sm">
-            {setup.map((item) => (
-              <li key={item.label} className="flex items-center gap-2">
-                <span aria-hidden>{item.done ? "✓" : "○"}</span>
-                {item.done ? (
-                  <span className="text-ink-500 line-through">{item.label}</span>
-                ) : (
-                  <Link
-                    href={item.href}
-                    className="font-semibold text-accent-700 hover:text-accent-500"
-                  >
-                    {item.label} →
-                  </Link>
-                )}
-                <span className="sr-only">{item.done ? "(done)" : "(to do)"}</span>
-              </li>
-            ))}
-          </ul>
+          <span className="font-semibold text-ink-900">Finish setting up</span>
+          {setup.map((item) =>
+            item.done ? (
+              <span key={item.label} className="text-ink-500 line-through">
+                ✓ {item.label}
+              </span>
+            ) : (
+              <Link key={item.label} href={item.href} className="font-semibold text-accent-700">
+                ○ {item.label} →
+              </Link>
+            ),
+          )}
         </section>
       ) : null}
 
-      <section aria-label="Key metrics" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {portfolio.status === "loading" && summary.status === "loading" ? (
-          <KpiSkeleton />
-        ) : (
-          <KpiLink href="/governance/registry">
-            {portfolio.status === "ready" ? (
-              <KpiCard
-                title="AI Systems"
-                value={String(portfolio.data.summary.metrics.total_ai_systems)}
-                trend={`${portfolio.data.summary.metrics.active_ai_systems} active`}
-              />
-            ) : summary.status === "ready" ? (
-              <KpiCard
-                title="AI Systems"
-                value={String(summary.data.ai_systems_governed.value)}
-                trend="Governed systems (registry total unavailable)"
-              />
-            ) : (
-              <KpiCard title="AI Systems" value="Unavailable" trend="Could not be loaded" />
-            )}
-          </KpiLink>
-        )}
-        {risk.status === "loading" ? (
-          <KpiSkeleton />
-        ) : (
-          <KpiLink href="/risk/findings?status=OPEN">
-            {risk.status === "ready" ? (
-              <KpiCard
-                title="Critical & High Risks"
-                value={String(risk.data.critical_findings + risk.data.high_findings)}
-                tone={
-                  risk.data.critical_findings > 0
-                    ? "danger"
-                    : risk.data.high_findings > 0
-                      ? "warn"
-                      : "neutral"
-                }
-                trend={`${risk.data.critical_findings} critical · ${risk.data.high_findings} high · open findings`}
-              />
-            ) : (
-              <KpiCard
-                title="Critical & High Risks"
-                value="Unavailable"
-                trend="Could not be loaded"
-              />
-            )}
-          </KpiLink>
-        )}
-        {finops.status === "loading" ? (
-          <KpiSkeleton />
-        ) : (
-          <KpiLink href="/finops">
-            <KpiCard
-              title={`AI Spend · ${PERIODS[period].label}`}
-              value={spend.value}
-              tone={
-                finops.status === "ready" && finops.data.budget_pressure.exceeded > 0
-                  ? "danger"
-                  : "neutral"
-              }
-              trend={
-                finops.status === "ready"
-                  ? `${spend.detail}${
-                      finops.data.comparison.total_cost_change_pct != null
-                        ? ` · ${finops.data.comparison.total_cost_change_pct >= 0 ? "▲" : "▼"} ${Math.abs(finops.data.comparison.total_cost_change_pct)}% vs previous`
-                        : ""
-                    }`
-                  : spend.detail
-              }
-            />
-          </KpiLink>
-        )}
-        {traffic.status === "loading" || summary.status === "loading" ? (
-          <KpiSkeleton />
-        ) : (
-          <KpiLink href="/reports">
-            {traffic.status === "ready" && traffic.data.share_pct !== null ? (
-              <KpiCard
-                title="Gateway Traffic Share"
-                value={`${traffic.data.share_pct}%`}
-                tone={traffic.data.direct > 0 ? "warn" : "neutral"}
-                trend={`${traffic.data.via_gateway.toLocaleString()} of ${traffic.data.observed_ai_connections.toLocaleString()} observed AI connections via gateway${
-                  traffic.data.unclassified_ai_destinations > 0
-                    ? ` · ${traffic.data.unclassified_ai_destinations} unclassified excluded`
-                    : ""
-                }`}
-              />
-            ) : (
-              <KpiCard
-                title="Gateway Traffic Share"
-                value="Unavailable"
-                trend={
-                  traffic.status === "ready"
-                    ? "No network telemetry observed in this period. Connect a collector to measure coverage."
-                    : traffic.status === "forbidden"
-                      ? "Your role cannot view network telemetry."
-                      : governedActions !== null
-                        ? `Telemetry failed to load · Governed actions: ${governedActions.toLocaleString()} (activity, not coverage)`
-                        : "Telemetry failed to load"
-                }
-              />
-            )}
-          </KpiLink>
-        )}
+      <section aria-label="Key metrics" className="grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-6">
+        <MetricCard
+          title="AI systems"
+          icon={Layers}
+          value={
+            metrics
+              ? String(metrics.total_ai_systems)
+              : summary.status === "ready"
+                ? String(summary.data.ai_systems_governed.value)
+                : loadingMetrics
+                  ? "…"
+                  : "Unavailable"
+          }
+          support={metrics ? `${metrics.active_ai_systems} active registered` : undefined}
+          href="/governance/registry"
+        />
+        <MetricCard
+          title="Governed actions"
+          icon={Activity}
+          value={governed === null ? (summary.status === "loading" ? "…" : "Unavailable") : formatCount(governed)}
+          support={PERIODS[period].label}
+          href="/runtime/trajectories"
+        />
+        <MetricCard
+          title="Critical & high findings"
+          icon={TriangleAlert}
+          value={risk.status === "ready" ? String(risk.data.critical_findings + risk.data.high_findings) : risk.status === "loading" ? "…" : "Unavailable"}
+          support={risk.status === "ready" ? `${risk.data.critical_findings} critical · ${risk.data.high_findings} high · open` : undefined}
+          tone={risk.status === "ready" ? (risk.data.critical_findings > 0 ? "danger" : risk.data.high_findings > 0 ? "warn" : "neutral") : "neutral"}
+          href="/risk/findings?status=OPEN"
+        />
+        <MetricCard
+          title="Valid assurance coverage"
+          icon={ShieldCheck}
+          value={validPct === null ? (loadingMetrics ? "…" : "Unavailable") : `${validPct}%`}
+          support={metrics ? `${metrics.valid_assurance} of ${metrics.total_ai_systems} systems` : undefined}
+          progress={validPct}
+          href="/portfolio"
+        />
+        <MetricCard
+          title={`Expenditure · ${PERIODS[period].label}`}
+          icon={Coins}
+          value={spendValue}
+          support={mixed ? "Per currency, never combined" : "billed + metered"}
+          quality={totals ? (totals.cost_complete ? "measured" : "partial") : undefined}
+          tone={finops.status === "ready" && finops.data.budget_pressure.exceeded > 0 ? "danger" : "neutral"}
+          href="/finops"
+        />
+        <MetricCard
+          title="Gateway traffic share"
+          icon={Network}
+          value={gwShare === null ? (traffic.status === "loading" ? "…" : "Unavailable") : `${gwShare}%`}
+          support={
+            traffic.status === "ready" && gwShare !== null
+              ? `${traffic.data.via_gateway} of ${traffic.data.observed_ai_connections} observed connections`
+              : traffic.status === "ready"
+                ? "No network telemetry observed"
+                : traffic.status === "forbidden"
+                  ? "Not permitted for your role"
+                  : undefined
+          }
+          progress={gwShare}
+          href="/reports"
+        />
       </section>
 
-      <Panel
-        title="Requires your attention"
-        description="Prioritized by severity, then due date. Pending approvals assigned to you are not included yet."
-        actions={
-          <Link
-            href="/portfolio"
-            className="text-sm font-semibold text-accent-700 hover:text-accent-500"
-          >
-            View all
-          </Link>
-        }
-      >
-        {attentionLoading && sortedAttention.length === 0 ? (
-          <div
-            role="status"
-            aria-label="Loading attention queue"
-            className="h-24 animate-pulse rounded-md bg-base-100"
-          />
-        ) : (
-          <div className="space-y-3">
-            {attentionFailed > 0 ? (
-              <p role="alert" className="text-xs text-warn-700">
-                {attentionFailed} source{attentionFailed === 1 ? "" : "s"} could not be loaded or
-                are not permitted for your role, so this list may be incomplete.{" "}
-                <button
-                  type="button"
-                  className="underline"
-                  onClick={() => {
-                    retrySummary();
-                    retryRisk();
-                    retryFinops();
-                    retryPortfolio();
-                  }}
-                >
-                  Retry
-                </button>
-              </p>
-            ) : null}
-            {sortedAttention.length === 0 ? (
-              <p className="text-sm text-ink-500">
-                {attentionFailed > 0
-                  ? "No attention items from the sources that loaded."
-                  : "Nothing needs your attention right now."}
-              </p>
-            ) : (
-              <ul className="divide-y divide-base-200">
-                {sortedAttention.slice(0, 8).map((item) => (
-                  <li key={item.key} className="flex flex-wrap items-center gap-3 py-2.5">
-                    <Badge variant={severityVariant(item.severity)}>
-                      {item.severity || "INFO"}
-                    </Badge>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium text-ink-900">{item.title}</p>
-                      <p className="truncate text-xs text-ink-500">
-                        {item.reason}
-                        {item.dueAt && formatWhen(item.dueAt)
-                          ? ` · Due ${formatWhen(item.dueAt)}`
-                          : ""}
-                        {!item.dueAt && formatWhen(item.updatedAt)
-                          ? ` · Updated ${formatWhen(item.updatedAt)}`
-                          : ""}
-                      </p>
-                    </div>
-                    <Link
-                      href={item.href}
-                      className="text-sm font-semibold text-accent-700 hover:text-accent-500"
-                    >
-                      {item.action} →
-                    </Link>
-                  </li>
-                ))}
-              </ul>
+      <div className="grid grid-cols-1 gap-3 xl:grid-cols-12">
+        <div className="xl:col-span-8">
+          <WidgetBody state={risk} label="findings over time" onRetry={retryRisk}>
+            {(data) => (
+              <TimeSeriesChart
+                title="New findings over time"
+                points={data.finding_trends.map((p) => ({ date: p.timestamp, values: { findings: p.value } }))}
+                metrics={[
+                  {
+                    id: "findings",
+                    label: "Findings",
+                    format: (v) => String(Math.round(v)),
+                    series: [{ key: "findings", label: "New findings" }],
+                  },
+                ]}
+                height={220}
+                emptyTitle="No findings were raised in this period"
+              />
             )}
-          </div>
-        )}
-      </Panel>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Panel
-          title="AI spend over time"
-          description={`${PERIODS[period].label} · ${currencyLabel}. Cost per bucket as reported by FinOps; estimated and metered amounts are not split in this series.`}
-          actions={
-            <Link href="/finops" className="text-sm font-semibold text-accent-700">
-              View details
-            </Link>
-          }
-        >
-          <WidgetBody state={series} label="spend trend" onRetry={retrySeries}>
-            {(data) =>
-              data.points.length === 0 ? (
-                <p className="text-sm text-ink-500">No priced usage in this period.</p>
-              ) : (
-                <TrendLineChart
-                  title={`Cost (${currencyLabel})`}
-                  data={data.points.flatMap((point) =>
-                    point.timestamp ? [{ timestamp: point.timestamp, value: point.cost }] : [],
-                  )}
-                />
-              )
-            }
           </WidgetBody>
-        </Panel>
-        <Panel
-          title="New risk findings over time"
-          description={`${PERIODS[period].label} · findings raised per bucket.`}
-          actions={
-            <Link href="/risk/findings" className="text-sm font-semibold text-accent-700">
-              View details
-            </Link>
-          }
-        >
-          <WidgetBody state={risk} label="risk trend" onRetry={retryRisk}>
-            {(data) =>
-              data.finding_trends.length === 0 ? (
-                <p className="text-sm text-ink-500">No findings were raised in this period.</p>
-              ) : (
-                <TrendLineChart title="New findings" data={data.finding_trends} />
-              )
-            }
-          </WidgetBody>
-        </Panel>
+        </div>
+        <div className="xl:col-span-4">
+          <AttentionPanel
+            title="Executive attention"
+            items={attention}
+            failedSources={failed}
+            viewAllHref="/portfolio"
+          />
+          {failed.length > 0 ? (
+            <button
+              type="button"
+              className="mt-1 text-xs font-semibold text-accent-700 underline"
+              onClick={() => {
+                retrySummary();
+                retryRisk();
+                retryFinops();
+                retryPortfolio();
+              }}
+            >
+              Retry
+            </button>
+          ) : null}
+        </div>
       </div>
 
-      <Panel
-        title="AI systems requiring review"
-        description="Systems with open findings, ordered by highest severity then open findings. Spend is for the selected period."
-        actions={
-          <Link href="/governance/registry" className="text-sm font-semibold text-accent-700">
-            View all systems
-          </Link>
-        }
-      >
-        <WidgetBody state={risk} label="AI systems" onRetry={retryRisk}>
-          {() =>
-            reviewRows.length === 0 ? (
-              <p className="text-sm text-ink-500">No AI systems have open findings.</p>
-            ) : (
-              <Table
-                columns={["AI system", "Highest severity", "Open findings", "Spend", ""]}
-                rows={reviewRows.map((row) => [
-                  row.name,
-                  <Badge key={`${row.id}-sev`} variant={severityVariant(row.severity)}>
-                    {row.severity ?? "Unknown"}
-                  </Badge>,
-                  String(row.openFindings),
-                  row.spend === null
-                    ? spendBySystem.status === "error"
-                      ? "Unavailable"
-                      : "—"
-                    : formatAmount(row.spend, currency),
-                  <Link
-                    key={`${row.id}-go`}
-                    href={row.href}
-                    className="font-semibold text-accent-700"
-                  >
-                    Review system
-                  </Link>,
-                ])}
-              />
-            )
-          }
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+        <WidgetBody state={inventory} label="lifecycle" onRetry={retryInventory}>
+          {() => <DistributionChart title="Lifecycle" items={lifecycle} emptyTitle="No AI systems registered" />}
         </WidgetBody>
-        {spendBySystem.status === "error" ? (
-          <button
-            type="button"
-            onClick={retrySpend}
-            className="mt-2 text-xs text-accent-700 underline"
-          >
-            Retry loading spend
-          </button>
-        ) : null}
-      </Panel>
+        <DistributionChart
+          title="Findings by severity"
+          variant="bar"
+          items={severity}
+          emptyTitle="No open findings"
+        />
+        <DistributionChart
+          title="Assurance coverage"
+          variant="bar"
+          items={assurance}
+          emptyTitle="No assurance records"
+        />
+        <DistributionChart
+          title="Runtime decisions"
+          variant="bar"
+          totalLabel="actions"
+          items={runtimeItems}
+          emptyTitle="No governed actions"
+        />
+      </div>
 
-      <p className="text-xs text-ink-400">
-        Gateway health is intentionally not shown: no trusted gateway telemetry API is available
-        yet, and gateway availability would not prove policy enforcement.{" "}
-        <Link href="/runtime/trajectories" className="font-semibold text-accent-700">
-          View runtime activity
-        </Link>
-      </p>
+      <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+        <WidgetBody state={risk} label="AI systems by risk" onRetry={retryRisk}>
+          {() => (
+            <RankedBreakdown
+              title="Systems ranked by risk"
+              barMetric="open"
+              rows={riskRows}
+              columns={[
+                { id: "open", header: "Open findings", metric: "open" },
+                { id: "sev", header: "Highest severity" },
+              ]}
+              emptyTitle="No AI systems have open findings"
+            />
+          )}
+        </WidgetBody>
+        <WidgetBody state={spendBySystem} label="spend by system" onRetry={retrySpend}>
+          {() => (
+            <RankedBreakdown
+              title={`Spend by AI system${spendCurrency ? ` · ${spendCurrency}` : ""}`}
+              barMetric="cost"
+              rows={spendRows}
+              columns={[{ id: "cost", header: "Known cost", metric: "cost" }]}
+              emptyTitle="No attributed spend in this period"
+              footer={mixed ? "Several currencies are recorded; this view shows one and never combines them." : undefined}
+            />
+          )}
+        </WidgetBody>
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+        <section aria-label="Missing accountability" className="rounded-lg border border-base-200 bg-base-50 p-3">
+          <h2 className="mb-1 text-sm font-semibold text-ink-900">
+            Ownership gaps{systems ? <span className="ml-1.5 font-mono text-xs text-ink-500">{gaps.length}</span> : null}
+          </h2>
+          {!systems ? (
+            <p className="text-xs text-ink-500">{inventory.status === "loading" ? "Loading…" : "Unavailable"}</p>
+          ) : gaps.length === 0 ? (
+            <DashboardEmptyState title="Every system has an accountable owner" className="min-h-[64px]" />
+          ) : (
+            <ul className="divide-y divide-base-200 text-xs">
+              {gaps.slice(0, 5).map((s) => (
+                <li key={s.ai_system_id} className="py-1.5">
+                  <Link href={`/governance/registry/${s.ai_system_id}`} className="font-medium text-ink-900 hover:text-accent-700">
+                    {s.name}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+        <section aria-label="Overdue reviews" className="rounded-lg border border-base-200 bg-base-50 p-3">
+          <h2 className="mb-1 text-sm font-semibold text-ink-900">
+            Overdue reviews
+            <span className="ml-1.5 font-mono text-xs text-ink-500">
+              {metrics ? metrics.overdue_reviews : systems ? overdue.length : ""}
+            </span>
+          </h2>
+          {!systems ? (
+            <p className="text-xs text-ink-500">{inventory.status === "loading" ? "Loading…" : "Unavailable"}</p>
+          ) : overdue.length === 0 && metrics && metrics.overdue_reviews > 0 ? (
+            <p className="text-xs text-ink-700">
+              {metrics.overdue_reviews} governance review{metrics.overdue_reviews === 1 ? " is" : "s are"} overdue.{" "}
+              <Link href="/risk/reviews" className="font-semibold text-accent-700">
+                Open reviews →
+              </Link>
+            </p>
+          ) : overdue.length === 0 ? (
+            <DashboardEmptyState title="No reviews are overdue" className="min-h-[64px]" />
+          ) : (
+            <ul className="divide-y divide-base-200 text-xs">
+              {overdue.slice(0, 5).map((s) => (
+                <li key={s.ai_system_id} className="flex justify-between gap-2 py-1.5">
+                  <Link href={`/governance/registry/${s.ai_system_id}`} className="truncate font-medium text-ink-900 hover:text-accent-700">
+                    {s.name}
+                  </Link>
+                  <span className="shrink-0 text-ink-500">due {new Date(s.next_review_at as string).toLocaleDateString()}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+        <section aria-label="Critical incidents" className="rounded-lg border border-base-200 bg-base-50 p-3">
+          <h2 className="mb-1 text-sm font-semibold text-ink-900">Critical incidents</h2>
+          {!metrics ? (
+            <p className="text-xs text-ink-500">{loadingMetrics ? "Loading…" : "Unavailable"}</p>
+          ) : (
+            <>
+              <p className="font-mono text-2xl font-semibold text-ink-900">{metrics.critical_incidents}</p>
+              <p className="text-[11px] text-ink-500">of {metrics.open_incidents} open incidents</p>
+              <Link href="/risk/incidents" className="mt-1 inline-block text-xs font-semibold text-accent-700">
+                Open incidents →
+              </Link>
+            </>
+          )}
+        </section>
+      </div>
     </div>
   );
 }
