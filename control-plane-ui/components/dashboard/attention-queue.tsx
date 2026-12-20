@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { DashLink as Link } from "@/components/dashboard/dash-link";
 import { Panel } from "@/components/registry/panel";
 import { Badge } from "@/components/ui/badge";
 import { buildQueue, type AttentionItem } from "@/lib/dashboard/attention";

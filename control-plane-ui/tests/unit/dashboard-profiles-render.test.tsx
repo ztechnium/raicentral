@@ -9,6 +9,8 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/hooks/use-auth", () => ({
   useAuth: () => ({ user: { id: "u1" } }),
   useOrganization: () => ({ activeOrganization: { id: "o1" } }),
+  // Unknown permissions: links stay enabled, the server still decides.
+  usePermissions: () => ({ tenant: null, platform: { roles: [], isPlatformAdmin: false } }),
 }));
 vi.mock("@/lib/api", () => {
   class ApiError extends Error {

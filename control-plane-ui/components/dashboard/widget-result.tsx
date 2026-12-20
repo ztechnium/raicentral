@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { DashLink as Link } from "@/components/dashboard/dash-link";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import type { WidgetResult } from "@/lib/dashboard/projections";

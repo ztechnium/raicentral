@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useMemo } from "react";
-import Link from "next/link";
+import { DashLink as Link } from "@/components/dashboard/dash-link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { KpiCard } from "@/components/kpi-card";
 import { SectionHeader } from "@/components/section-header";

@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { DashLink as Link } from "@/components/dashboard/dash-link";
 import { Panel } from "@/components/registry/panel";
 import { Table } from "@/components/ui/table";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
