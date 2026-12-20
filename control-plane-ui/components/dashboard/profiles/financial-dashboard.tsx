@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { DashLink as Link } from "@/components/dashboard/dash-link";
 import { Panel } from "@/components/registry/panel";
 import { Table } from "@/components/ui/table";
@@ -24,16 +25,46 @@ import { formatAmount } from "@/lib/finops-format";
 export function FinancialDashboard() {
   const { period, range, setPeriod } = usePeriod();
   const key = `${useDashboardKey("financial")}|${period}`;
-  const [dash, retryDash] = useWidget(`fin-dash|${key}`, () => getFinOpsDashboard(range));
-  const [series, retrySeries] = useWidget(`fin-series|${key}`, () => getFinOpsTimeseries(range));
-  const [bySystem, retryBySystem] = useWidget(`fin-sys|${key}`, () =>
-    getFinOpsBreakdown({ ...range, dimension: "ai_system", limit: 10 }),
+  // Spend in several currencies is never combined. The unfiltered request is a probe of which
+  // currencies exist; when there are several, every figure is shown for ONE chosen currency.
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [probe, retryProbe] = useWidget(`fin-dash|${key}`, () => getFinOpsDashboard(range));
+  const probeTotals = probe.status === "ready" ? probe.data.totals : null;
+  const mixed = probeTotals?.currency === "MIXED";
+  // Most-observed currency first: it is the default view.
+  const options = mixed
+    ? [...(probeTotals?.by_currency ?? [])].sort((a, b) => b.spans - a.spans).map((c) => c.currency)
+    : [];
+  const effective = mixed
+    ? chosen && options.includes(chosen)
+      ? chosen
+      : (options[0] ?? null)
+    : null;
+  const gate = probe.status === "ready" ? (effective ?? "single") : "wait";
+  const scoped = effective ? { ...range, currency: effective } : range;
+  const pending = <T,>() => new Promise<{ data: T }>(() => {}); // resolves once the probe is known
+
+  const [selected, retrySelected] = useWidget(`fin-dash-sel|${key}|${gate}`, () =>
+    effective
+      ? getFinOpsDashboard(scoped)
+      : pending<Awaited<ReturnType<typeof getFinOpsDashboard>>["data"]>(),
+  );
+  const dash = mixed ? selected : probe;
+  const retryDash = mixed ? retrySelected : retryProbe;
+  const [series, retrySeries] = useWidget(`fin-series|${key}|${gate}`, () =>
+    gate === "wait"
+      ? pending<Awaited<ReturnType<typeof getFinOpsTimeseries>>["data"]>()
+      : getFinOpsTimeseries(scoped),
+  );
+  const [bySystem, retryBySystem] = useWidget(`fin-sys|${key}|${gate}`, () =>
+    gate === "wait"
+      ? pending<Awaited<ReturnType<typeof getFinOpsBreakdown>>["data"]>()
+      : getFinOpsBreakdown({ ...scoped, dimension: "ai_system", limit: 10 }),
   );
   const [budgets, retryBudgets] = useWidget(`fin-bud|${key}`, () => getFinOpsBudgets());
 
   const totals = dash.status === "ready" ? dash.data.totals : null;
   const currency = currencyOf(totals);
-  const mixed = totals?.currency === "MIXED";
   const measured = measuredSpend(totals);
   const coverage = dash.status === "ready" ? dash.data.coverage : null;
   const pressure = budgets.status === "ready" ? budgets.data.summary : null;
@@ -41,7 +72,7 @@ export function FinancialDashboard() {
   const attention: AttentionItem[] = [];
   const failed: string[] = [];
   if (budgets.status === "error") failed.push("budgets");
-  if (dash.status === "error") failed.push("spend");
+  if (dash.status === "error" || probe.status === "error") failed.push("spend");
   if (pressure && pressure.exceeded > 0) {
     attention.push({
       sourceKey: "budget:exceeded",
@@ -73,7 +104,7 @@ export function FinancialDashboard() {
     attention.push({
       sourceKey: "cost:mixed-currency",
       kind: "in_scope",
-      title: "Spend is recorded in several currencies; totals are not combined",
+      title: `Spend is recorded in ${options.join(" and ")}; shown one currency at a time`,
       severity: "LOW",
       href: "/finops",
     });
@@ -87,22 +118,38 @@ export function FinancialDashboard() {
       period={period}
       onPeriodChange={setPeriod}
     >
+      {options.length > 1 ? (
+        <label className="flex items-center gap-2 text-xs text-ink-500">
+          <span>Currency</span>
+          <select
+            aria-label="Currency"
+            value={effective ?? ""}
+            onChange={(e) => setChosen(e.target.value)}
+            className="rounded-md border border-base-200 bg-base-50 px-2 py-1 text-xs text-ink-700"
+          >
+            {options.map((code) => (
+              <option key={code} value={code}>
+                {code}
+              </option>
+            ))}
+          </select>
+          <span>Currencies are never combined.</span>
+        </label>
+      ) : null}
       <section aria-label="Key metrics" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi
           title="Known measured spend"
           value={
             dash.status !== "ready"
               ? "…"
-              : mixed
-                ? "Mixed currencies"
-                : measured === null
-                  ? "Unavailable"
-                  : formatAmount(measured, currency)
+              : measured === null
+                ? "Unavailable"
+                : formatAmount(measured, currency)
           }
           detail={
-            totals && totals.estimated_cost !== null && !mixed
-              ? `billed + metered · ≈ ${formatAmount(totals.estimated_cost, currency)} estimated, separate`
-              : "billed + metered"
+            totals && totals.estimated_cost !== null
+              ? `billed + metered${effective ? ` · ${effective} only` : ""} · ≈ ${formatAmount(totals.estimated_cost, currency)} estimated, separate`
+              : `billed + metered${effective ? ` · ${effective} only` : ""}`
           }
           href="/finops"
         />
@@ -122,11 +169,9 @@ export function FinancialDashboard() {
           value={
             !totals
               ? "…"
-              : mixed
-                ? "Mixed currencies"
-                : totals.avg_cost_per_trajectory === null
-                  ? "Unavailable"
-                  : formatAmount(totals.avg_cost_per_trajectory, currency)
+              : totals.avg_cost_per_trajectory === null
+                ? "Unavailable"
+                : formatAmount(totals.avg_cost_per_trajectory, currency)
           }
           detail={
             totals
@@ -150,14 +195,21 @@ export function FinancialDashboard() {
       </section>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Panel title="Known cost over time" description="Combined known cost per bucket.">
+        <Panel
+          title="Known cost over time"
+          description={
+            effective
+              ? `Known cost per bucket, ${effective} only.`
+              : "Combined known cost per bucket."
+          }
+        >
           <WidgetBody state={series} label="spend trend" onRetry={retrySeries}>
             {(data) =>
               data.points.length === 0 ? (
                 <p className="text-sm text-ink-500">No priced usage in this period.</p>
               ) : (
                 <TrendLineChart
-                  title={`Cost (${currency ?? "currency unknown or mixed"})`}
+                  title={`Cost (${currency ?? effective ?? "currency unknown"})`}
                   data={data.points.flatMap((p) =>
                     p.timestamp ? [{ timestamp: p.timestamp, value: p.cost }] : [],
                   )}
@@ -183,6 +235,7 @@ export function FinancialDashboard() {
               <p className="text-sm text-ink-500">No attributed spend in this period.</p>
             ) : (
               <Table
+                compact
                 columns={["AI system", "Known cost", "Estimated", "Unpriced calls"]}
                 rows={data.items.map((item) => [
                   item.label ?? "Unattributed",
@@ -197,11 +250,12 @@ export function FinancialDashboard() {
           }
         </WidgetBody>
       </Panel>
-      {dash.status === "error" || budgets.status === "error" ? (
+      {probe.status === "error" || dash.status === "error" || budgets.status === "error" ? (
         <button
           type="button"
           className="text-xs font-semibold text-accent-700"
           onClick={() => {
+            retryProbe();
             retryDash();
             retryBudgets();
           }}

@@ -49,19 +49,10 @@ function formatWhen(value?: string | null) {
   return Number.isNaN(parsed.getTime()) ? null : parsed.toLocaleString();
 }
 
-function KpiLink({
-  href,
-  label,
-  children,
-}: {
-  href: string;
-  label: string;
-  children: React.ReactNode;
-}) {
+function KpiLink({ href, children }: { href: string; children: React.ReactNode }) {
   return (
     <Link
       href={href}
-      aria-label={label}
       className="block rounded-lg border border-base-200 bg-base-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-600 hover:border-accent-500"
     >
       {children}
@@ -245,7 +236,7 @@ export function OrganizationAdminDashboard() {
         {portfolio.status === "loading" && summary.status === "loading" ? (
           <KpiSkeleton />
         ) : (
-          <KpiLink href="/governance/registry" label="AI Systems">
+          <KpiLink href="/governance/registry">
             {portfolio.status === "ready" ? (
               <KpiCard
                 title="AI Systems"
@@ -266,7 +257,7 @@ export function OrganizationAdminDashboard() {
         {risk.status === "loading" ? (
           <KpiSkeleton />
         ) : (
-          <KpiLink href="/risk/findings?status=OPEN" label="Critical and high risks">
+          <KpiLink href="/risk/findings?status=OPEN">
             {risk.status === "ready" ? (
               <KpiCard
                 title="Critical & High Risks"
@@ -292,7 +283,7 @@ export function OrganizationAdminDashboard() {
         {finops.status === "loading" ? (
           <KpiSkeleton />
         ) : (
-          <KpiLink href="/finops" label="AI spend">
+          <KpiLink href="/finops">
             <KpiCard
               title={`AI Spend · ${PERIODS[period].label}`}
               value={spend.value}
@@ -316,7 +307,7 @@ export function OrganizationAdminDashboard() {
         {traffic.status === "loading" || summary.status === "loading" ? (
           <KpiSkeleton />
         ) : (
-          <KpiLink href="/reports" label="Gateway traffic share">
+          <KpiLink href="/reports">
             {traffic.status === "ready" && traffic.data.share_pct !== null ? (
               <KpiCard
                 title="Gateway Traffic Share"

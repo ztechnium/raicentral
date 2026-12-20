@@ -11,7 +11,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -19,6 +19,7 @@ from rai_gateway.core.authorization import require_permission
 from rai_gateway.core.database import get_db
 from rai_gateway.core.tenant_context import TenantContext
 from rai_gateway.dashboard import envelope
+from rai_gateway.dashboard.assigned import PERIODS
 from rai_gateway.models.governance import AIIncident
 from rai_gateway.models.registry import AISystem
 
@@ -113,8 +114,33 @@ def identity_posture(db: Session) -> dict[str, Any]:
     }
 
 
+def gateway_traffic(db: Session, period: str) -> dict[str, Any] | None:
+    """Gateway share of observed AI egress: aggregate counts only.
+
+    ``None`` when nothing was observed (no collector data is not 0% coverage).
+    """
+    from rai_gateway.network_enforcement.service import BypassDetectionService
+
+    end = datetime.now(timezone.utc)
+    data = BypassDetectionService(db).traffic_share(
+        period_start=end - PERIODS[period], period_end=end
+    )
+    if data["share_pct"] is None:
+        return None
+    # Counts and timestamps only: no provider, destination or connection rows.
+    return {
+        "share_pct": data["share_pct"],
+        "observed_ai_connections": data["observed_ai_connections"],
+        "via_gateway": data["via_gateway"],
+        "direct": data["direct"],
+        "unclassified_ai_destinations": data["unclassified_ai_destinations"],
+        "last_observed_at": data["last_observed_at"],
+    }
+
+
 @router.get("/summary")
 def security_summary(
+    period: str = Query("30d", pattern="^(24h|7d|30d)$"),
     db: Session = Depends(get_db),
     tenant: TenantContext = Depends(require_permission("security:read")),
 ) -> dict[str, Any]:
@@ -134,7 +160,18 @@ def security_summary(
         )
     except Exception:
         widgets["identity"] = envelope.unavailable("Identity source failed to load")
-    widgets["gateway_traffic"] = envelope.unavailable(
-        "Gateway observation requires a collector projection that is not yet available to this role"
-    )
+    try:
+        traffic = gateway_traffic(db, period)
+        widgets["gateway_traffic"] = (
+            envelope.ready(traffic, source="network_enforcement.observed_connections")
+            if traffic is not None
+            else envelope.no_data(
+                "No network telemetry was observed in this period. Connect a collector "
+                "to measure coverage."
+            )
+        )
+    except Exception:
+        widgets["gateway_traffic"] = envelope.unavailable(
+            "Network telemetry source failed to load"
+        )
     return {"profile": "information_security", "widgets": widgets}

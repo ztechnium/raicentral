@@ -37,6 +37,7 @@ def _remove_rows_this_test_created(db_session):
     Other suites assert org-wide totals (spend, incidents, controls), so every
     row these tests add to those tables is removed afterwards.
     """
+    from rai_gateway.models.evaluations import AssuranceRecord
     from rai_gateway.models.governance import (
         AIIncident,
         ControlAssessment,
@@ -50,9 +51,12 @@ def _remove_rows_this_test_created(db_session):
         IncidentTransition,
     )
     from rai_gateway.models.metering import RuntimeMeteringSpan
+    from rai_gateway.models.network_bypass import ObservedConnectionEvent
 
     # Children first.
     order = [
+        ObservedConnectionEvent,
+        AssuranceRecord,
         RuntimeMeteringSpan,
         IncidentCorrectiveAction,
         IncidentTransition,
@@ -818,7 +822,11 @@ def test_compliance_summary_denominators(http, world, db_session):
         - before_work["exceptions"]["approved_expiring_within_horizon"]
         == 1
     )
-    assert r.json()["widgets"]["evidence"]["state"] == "unavailable"
+    evidence = r.json()["widgets"]["evidence"]
+    assert evidence["state"] == "ready"
+    refs = evidence["data"]
+    assert refs["basis"] == "assessment.evidence_refs recorded"
+    assert refs["citing_evidence"] <= refs["satisfied_controls"]
     for who in ("bo1", "fin", "sec"):
         assert (
             http(world[who]["user_id"])
@@ -837,3 +845,107 @@ def test_empty_posture_has_no_rate_not_zero():
     assert (
         only_excluded["applicable"] == 0 and only_excluded["satisfaction_rate"] is None
     )
+
+
+# --- Phase 3 metrics with authoritative sources ------------------------------
+
+
+def test_assurance_coverage_matches_report_definition(
+    http, world, db_session, registry
+):
+    """Valid / registered; expired VALID is expired; no record is unassessed."""
+    from datetime import datetime, timedelta, timezone
+
+    from rai_gateway.models.evaluations import AssuranceRecord
+
+    c = http(world["comp"]["user_id"])
+    base = c.get("/v1/dashboard/compliance/summary").json()["widgets"]["assurance"][
+        "data"
+    ]
+    past = datetime.now(timezone.utc) - timedelta(days=1)
+
+    def _version(system):
+        agent = registry.create_agent(
+            system.id, agent_key=f"ag-{uuid.uuid4().hex[:6]}", name="A", created_by="t"
+        )
+        return registry.create_agent_version(agent.id, created_by="t").id
+
+    db_session.add_all(
+        [
+            AssuranceRecord(
+                ai_system_id=world["a1"].id,
+                agent_version_id=_version(world["a1"]),
+                environment="prod",
+                created_by="t",
+                status="VALID",
+            ),
+            AssuranceRecord(
+                ai_system_id=world["a2"].id,
+                agent_version_id=_version(world["a2"]),
+                environment="prod",
+                created_by="t",
+                status="VALID",
+                valid_until=past,  # lapsed: must not count as valid
+            ),
+        ]
+    )
+    db_session.commit()
+    data = c.get("/v1/dashboard/compliance/summary").json()["widgets"]["assurance"][
+        "data"
+    ]
+    assert data["valid"] == base["valid"] + 1
+    assert (
+        data["by_status"].get("EXPIRED", 0) == base["by_status"].get("EXPIRED", 0) + 1
+    )
+    assert data["unassessed"] == base["unassessed"] - 2
+    assert data["coverage_pct"] == round(
+        100 * data["valid"] / data["registered_systems"], 2
+    )
+
+    # Same number as the Reports assurance view for an org-wide reader.
+    rep = http(world["admin"]["user_id"]).get("/v1/reports/assurance").json()
+    assert rep["assurance_coverage_pct"] == data["coverage_pct"]
+    assert rep["valid_assurance"] == data["valid"]
+
+
+def test_security_gateway_traffic_is_aggregate_and_no_data_is_not_zero(
+    http, world, db_session
+):
+    from datetime import datetime, timezone
+
+    from rai_gateway.models.network_bypass import ObservedConnectionEvent
+
+    c = http(world["sec"]["user_id"])
+    first = c.get("/v1/dashboard/security/summary").json()["widgets"]["gateway_traffic"]
+    if first["state"] == "no_data":  # nothing observed is not 0% coverage
+        assert "share_pct" not in first
+    now = datetime.now(timezone.utc)
+    for i, used in enumerate((True, True, True, False)):
+        db_session.add(
+            ObservedConnectionEvent(
+                observed_at=now,
+                destination_hostname=f"SECRET-HOST-{i}.example",
+                gateway_used=used,
+                provider_guess="OPENAI",
+                classifier_version="t",
+                dedup_key=f"dash-{uuid.uuid4()}",
+            )
+        )
+    db_session.commit()
+    r = c.get("/v1/dashboard/security/summary")
+    assert "SECRET-HOST" not in r.text  # no destinations or connection rows
+    traffic = r.json()["widgets"]["gateway_traffic"]
+    assert traffic["state"] == "ready"
+    d = traffic["data"]
+    assert d["via_gateway"] >= 3 and d["direct"] >= 1
+    assert d["share_pct"] == round(
+        100 * d["via_gateway"] / d["observed_ai_connections"], 1
+    )
+    assert set(d) == {
+        "share_pct",
+        "observed_ai_connections",
+        "via_gateway",
+        "direct",
+        "unclassified_ai_destinations",
+        "last_observed_at",
+    }

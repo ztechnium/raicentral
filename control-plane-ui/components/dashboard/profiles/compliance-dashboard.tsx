@@ -31,6 +31,8 @@ export function ComplianceDashboard() {
     >
       <WidgetBody state={summary} label="compliance posture" onRetry={retry}>
         {(data) => {
+          const assurance =
+            data.widgets.assurance.state === "ready" ? data.widgets.assurance.data : null;
           const controls =
             data.widgets.controls.state === "ready" || data.widgets.controls.state === "partial"
               ? data.widgets.controls.data
@@ -103,12 +105,15 @@ export function ComplianceDashboard() {
                 />
                 <Kpi
                   title="Valid assurance coverage"
-                  value="Unavailable"
+                  value={assurance ? `${assurance.coverage_pct?.toFixed(1)}%` : "Unavailable"}
                   detail={
-                    data.widgets.assurance.state === "unavailable"
-                      ? data.widgets.assurance.reason
-                      : undefined
+                    assurance
+                      ? `${assurance.valid} of ${assurance.registered_systems} registered systems have current valid assurance · ${assurance.unassessed} unassessed`
+                      : "reason" in data.widgets.assurance
+                        ? data.widgets.assurance.reason
+                        : undefined
                   }
+                  tone={assurance && (assurance.coverage_pct ?? 0) < 100 ? "warn" : "neutral"}
                 />
                 <Kpi
                   title="Overdue governance reviews"
@@ -135,6 +140,7 @@ export function ComplianceDashboard() {
                         </p>
                       ) : (
                         <Table
+                          compact
                           columns={["Framework", "Applicable", "Satisfaction", "Gaps"]}
                           rows={Object.entries(d.by_framework).map(([fw, t]) => [
                             fw,
@@ -153,7 +159,19 @@ export function ComplianceDashboard() {
                 <AttentionQueue items={attention} viewAllHref="/risk/reviews" />
               </div>
               <Panel title="Evidence">
-                <ResultBody result={data.widgets.evidence}>{() => null}</ResultBody>
+                <ResultBody result={data.widgets.evidence}>
+                  {(d) => (
+                    <p className="mb-2 text-sm text-ink-700">
+                      {d.citing_evidence} of {d.satisfied_controls} satisfied controls cite at least
+                      one evidence reference
+                      {d.citing_rate === null ? "" : ` (${(d.citing_rate * 100).toFixed(1)}%)`}.
+                      <span className="mt-1 block text-xs text-ink-500">
+                        References are recorded on the assessment; whether the evidence exists or is
+                        sufficient is not evaluated here.
+                      </span>
+                    </p>
+                  )}
+                </ResultBody>
                 <Link
                   href="/risk/evidence-packages"
                   className="text-sm font-semibold text-accent-700"

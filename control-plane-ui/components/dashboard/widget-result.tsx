@@ -64,7 +64,7 @@ export function Kpi({
   }[tone];
   const inner = (
     <div className="bg-base-50 px-4 py-3">
-      <p className="text-[10px] font-semibold uppercase tracking-wide text-ink-400">{title}</p>
+      <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-500">{title}</p>
       <p className={cn("mt-1 font-mono text-lg font-semibold", valueClass)}>{value}</p>
       {detail ? <p className="mt-1 text-[11px] text-ink-500">{detail}</p> : null}
     </div>
@@ -72,7 +72,6 @@ export function Kpi({
   return href ? (
     <Link
       href={href}
-      aria-label={`${title}: ${value}`}
       className="block focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-600"
     >
       {inner}

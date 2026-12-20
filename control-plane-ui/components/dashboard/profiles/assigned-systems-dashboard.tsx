@@ -85,7 +85,7 @@ export function AssignedSystemsDashboard({ kind }: { kind: Kind }) {
         attention.push({
           sourceKey: `findings:${row.ai_system_id}`,
           kind: "in_scope",
-          title: `${row.open_critical_high_findings} open critical/high findings`,
+          title: `${row.open_critical_high_findings} open critical/high ${row.open_critical_high_findings === 1 ? "finding" : "findings"}`,
           severity: "HIGH",
           systemName: row.name,
           href: `/risk/findings?ai_system_id=${row.ai_system_id}`,
@@ -95,7 +95,7 @@ export function AssignedSystemsDashboard({ kind }: { kind: Kind }) {
         attention.push({
           sourceKey: `incidents:${row.ai_system_id}`,
           kind: "in_scope",
-          title: `${row.open_incidents} open incidents`,
+          title: `${row.open_incidents} open ${row.open_incidents === 1 ? "incident" : "incidents"}`,
           severity: "MEDIUM",
           systemName: row.name,
           href: `/risk/incidents?ai_system_id=${row.ai_system_id}`,

@@ -15,7 +15,7 @@ FinOps and attention queue. Fixed in this change: no USD fallback, per-system sp
 ## Financial Officer (`/v1/finops/*`, `finops:read`)
 | ID | KPI | Definition | Time | Missing data |
 |---|---|---|---|---|
-| FIN-01 | Known measured spend | `totals.actual_cost` (= billed + metered). Estimates shown separately. | Period | null -> Unavailable; MIXED -> "Mixed currencies" |
+| FIN-01 | Known measured spend | `totals.actual_cost` (= billed + metered). Estimates shown separately. | Period | null -> Unavailable; several currencies -> one currency at a time via a selector (most-observed first), never combined |
 | FIN-02 | Budget exceptions | `summary.exceeded + summary.warning` of `/v1/finops/budgets`, listed separately. | Current window | error -> "…" and the queue is marked partial |
 | FIN-03 | Cost per recorded trajectory | `avg_cost_per_trajectory` over `known_cost_trajectories` of `trajectories`. Not cost per business outcome. | Period | null -> Unavailable |
 | FIN-04 | Cost coverage | `cost_coverage_pct` of `span_count` observed spans. | Period | null -> Unavailable |
@@ -42,7 +42,7 @@ cause, containment, evidence references, credential keys or raw findings.
 |---|---|---|---|
 | SEC-01 | Open security incidents | Incidents with category in {SECURITY, DATA_EXPOSURE, UNAUTHORIZED_ACTION, TOOL_MISUSE} and status not RESOLVED/CLOSED. Distinct incident rows (one category each). | Current |
 | SEC-02 | Open critical/high security findings | **Unavailable**: findings have no verified security category mapping (DEC-07). | Unavailable |
-| SEC-03 | Observed gateway traffic share | **Unavailable**: needs a collector projection safe for this role. | Unavailable |
+| SEC-03 | Observed gateway traffic share | `network_enforcement` `traffic_share`: connections classified as AI providers that used the gateway / all such connections. Aggregate counts only (no hostnames, providers or rows). UNKNOWN_AI is excluded and reported separately. | Period (24h/7d/30d) | nothing observed -> "No network telemetry" (not 0%) |
 | SEC-04 | Credentials active past expiry | `RuntimeCredential` ACTIVE with `expires_at <= now`; status distribution alongside. | Current |
 
 ## Compliance Officer (`/v1/dashboard/compliance/summary`, `compliance:read`)
@@ -58,7 +58,8 @@ Grain: one record per (AI system, control requirement), latest assessment.
 * Overdue reviews: open reviews (DRAFT, REQUESTED, IN_REVIEW) with `due_at` before now;
   due within 14 days reported separately; no due date reported separately. Periodic
   schedules are not counted (they create the reviews, so counting both would double count).
-* Valid assurance coverage and requirement-to-evidence linkage: **Unavailable**.
+* CMP-ASSURE Valid assurance coverage: systems whose current assurance is effectively VALID / registered systems (same definition and queries as the Reports assurance view, a lapsed VALID counts as expired, no record means unassessed). Null with no registered systems.
+* CMP-EVID Evidence references: among latest applicable SATISFIED assessments, the share whose `evidence_refs` is non-empty. This counts *recorded references only*; existence and sufficiency of the evidence are not evaluated, and it is not a requirement-to-evidence completeness claim.
 
 ## Business Owner and AI System Owner (`/v1/dashboard/{business,owner}/summary`)
 Scope is derived server-side from the caller's own active memberships and the matching
@@ -97,3 +98,13 @@ identities, audit, onboarding, organization/members, snapshots, exports, convers
 * Registry data (AISystem etc.) has no `tenant_id`; tenant isolation is per deployment and
   per membership. The guard is tenant-aware for memberships (X-Tenant-ID).
 * `aggregate_spans` (trajectory economics) defaults a missing currency to USD.
+
+
+## Metrics deliberately not implemented
+
+* **Security finding classification (SEC-02).** `RuntimeRiskFinding.finding_type` and `category` are free-form
+  (anomaly types, policy monitors, evidence/discovery enums); no closed, reviewed taxonomy marks a finding type as
+  "security". Counting by a guessed list would present opinion as data. Needed: a product-owned mapping
+  (finding_type -> security / not security) with tests, after which the widget can reuse `security_incident_posture`'s
+  pattern. Until then the card shows Unavailable with the reason.
+* **Requirement-to-evidence sufficiency.** Only the presence of references is measured (CMP-EVID).

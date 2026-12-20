@@ -129,6 +129,8 @@ def control_posture(db: Session, now: datetime) -> dict[str, Any]:
         frameworks_by_req.setdefault(req_id, set()).add(fw)
 
     overall = _tally([_bucket(r, now) for r in latest.values()])
+    satisfied_rows = [r for r in latest.values() if _bucket(r, now) == "satisfied"]
+    with_refs = sum(1 for r in satisfied_rows if r.evidence_refs)
     per_fw: dict[str, list[str]] = {}
     unmapped = 0
     for (_, req_id), row in latest.items():
@@ -141,6 +143,16 @@ def control_posture(db: Session, now: datetime) -> dict[str, Any]:
     return {
         "grain": "ai_system x control_requirement (latest assessment)",
         "overall": overall,
+        "evidence_references": {
+            "satisfied_controls": len(satisfied_rows),
+            "citing_evidence": with_refs,
+            "citing_rate": (with_refs / len(satisfied_rows))
+            if satisfied_rows
+            else None,
+            # References are recorded on the assessment; they are not resolved or
+            # judged for sufficiency here.
+            "basis": "assessment.evidence_refs recorded",
+        },
         "by_framework": {fw: _tally(b) for fw, b in sorted(per_fw.items())},
         "records_without_framework_mapping": unmapped,
         "truncated": truncated,
@@ -196,6 +208,31 @@ def governance_work(db: Session, now: datetime) -> dict[str, Any]:
     }
 
 
+def assurance_coverage(db: Session) -> dict[str, Any]:
+    """Systems whose current assurance is effectively VALID / registered systems.
+
+    The same definition as the Reports assurance view (expired VALID counts as
+    expired; systems with no current record are unassessed, not failed).
+    """
+    from rai_gateway.reporting import queries
+    from rai_gateway.reporting.schemas import ReportFilters
+
+    filters = ReportFilters()
+    total = queries.count_ai_systems(db, filters)
+    effective = queries.get_effective_assurance_by_system(db, filters)
+    by_status: dict[str, int] = {}
+    for status in effective.values():
+        by_status[status] = by_status.get(status, 0) + 1
+    valid = by_status.get("VALID", 0)
+    return {
+        "registered_systems": total,
+        "valid": valid,
+        "coverage_pct": round(100 * valid / total, 2) if total else None,
+        "by_status": by_status,
+        "unassessed": max(0, total - len(effective)),
+    }
+
+
 @router.get("/summary")
 def compliance_summary(
     db: Session = Depends(get_db),
@@ -229,11 +266,27 @@ def compliance_summary(
         widgets["governance_work"] = envelope.unavailable(
             "Review source failed to load"
         )
-    widgets["assurance"] = envelope.unavailable(
-        "Valid-assurance coverage needs a scoped assurance projection (not yet available "
-        "to this role)"
-    )
-    widgets["evidence"] = envelope.unavailable(
-        "Requirement-to-evidence linkage is not modelled; evidence is not inferred"
-    )
+    try:
+        coverage = assurance_coverage(db)
+        widgets["assurance"] = (
+            envelope.ready(coverage, source="assurance.records")
+            if coverage["registered_systems"]
+            else envelope.no_data("No AI systems are registered yet.")
+        )
+    except Exception:
+        widgets["assurance"] = envelope.unavailable("Assurance source failed to load")
+    controls = widgets.get("controls", {})
+    refs = (controls.get("data") or {}).get("evidence_references")
+    if refs and refs["satisfied_controls"]:
+        widgets["evidence"] = envelope.ready(
+            refs, source="governance.control_assessments"
+        )
+    elif refs is not None:
+        widgets["evidence"] = envelope.no_data(
+            "No satisfied controls to cite evidence."
+        )
+    else:
+        widgets["evidence"] = envelope.unavailable(
+            "Control assessments could not be loaded"
+        )
     return {"profile": "compliance", "asOf": now.isoformat(), "widgets": widgets}

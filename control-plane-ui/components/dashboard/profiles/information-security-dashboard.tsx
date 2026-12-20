@@ -18,6 +18,7 @@ export function InformationSecurityDashboard() {
 
   const widgets = summary.status === "ready" ? summary.data.widgets : null;
   const inc = widgets?.incidents.state === "ready" ? widgets.incidents.data : null;
+  const traffic = widgets?.gateway_traffic.state === "ready" ? widgets.gateway_traffic.data : null;
   const idn = widgets?.identity.state === "ready" ? widgets.identity.data : null;
 
   const attention: AttentionItem[] = [];
@@ -71,12 +72,15 @@ export function InformationSecurityDashboard() {
               />
               <Kpi
                 title="Observed gateway traffic share"
-                value="Unavailable"
+                value={traffic ? `${traffic.share_pct}%` : "Unavailable"}
                 detail={
-                  data.widgets.gateway_traffic.state === "unavailable"
-                    ? data.widgets.gateway_traffic.reason
-                    : undefined
+                  traffic
+                    ? `${traffic.via_gateway} of ${traffic.observed_ai_connections} observed AI connections via the gateway · ${traffic.direct} direct${traffic.unclassified_ai_destinations > 0 ? ` · ${traffic.unclassified_ai_destinations} unclassified excluded` : ""}`
+                    : "reason" in data.widgets.gateway_traffic
+                      ? data.widgets.gateway_traffic.reason
+                      : undefined
                 }
+                tone={traffic && traffic.direct > 0 ? "warn" : "neutral"}
               />
               <Kpi
                 title="Credentials active past expiry"
@@ -93,6 +97,7 @@ export function InformationSecurityDashboard() {
                       <p className="text-sm text-ink-500">No open security-classified incidents.</p>
                     ) : (
                       <Table
+                        compact
                         columns={["Group", "Open"]}
                         rows={[
                           ...Object.entries(d.by_category).map(([k, v]) => [
@@ -115,6 +120,7 @@ export function InformationSecurityDashboard() {
               <ResultBody result={data.widgets.identity}>
                 {(d) => (
                   <Table
+                    compact
                     columns={["Status", "Credentials"]}
                     rows={Object.entries(d.credentials_by_status).map(([k, v]) => [k, String(v)])}
                   />
@@ -128,6 +134,7 @@ export function InformationSecurityDashboard() {
                     <p className="text-sm text-ink-500">None.</p>
                   ) : (
                     <Table
+                      compact
                       columns={["AI system", "Open incidents"]}
                       rows={d.top_systems.map((s) => [
                         s.name ?? s.ai_system_id,

@@ -64,7 +64,14 @@ export interface SecuritySummary {
       credentials_by_status: Record<string, number>;
       active_past_expiry: number;
     }>;
-    gateway_traffic: WidgetResult<never>;
+    gateway_traffic: WidgetResult<{
+      share_pct: number;
+      observed_ai_connections: number;
+      via_gateway: number;
+      direct: number;
+      unclassified_ai_destinations: number;
+      last_observed_at: string | null;
+    }>;
   };
 }
 
@@ -87,6 +94,12 @@ export interface ComplianceSummary {
       overall: PostureTally;
       by_framework: Record<string, PostureTally>;
       records_without_framework_mapping: number;
+      evidence_references?: {
+        satisfied_controls: number;
+        citing_evidence: number;
+        citing_rate: number | null;
+        basis: string;
+      };
       note: string;
     }>;
     governance_work: WidgetResult<{
@@ -102,8 +115,19 @@ export interface ComplianceSummary {
         approved_past_valid_until: number;
       };
     }>;
-    assurance: WidgetResult<never>;
-    evidence: WidgetResult<never>;
+    assurance: WidgetResult<{
+      registered_systems: number;
+      valid: number;
+      coverage_pct: number | null;
+      by_status: Record<string, number>;
+      unassessed: number;
+    }>;
+    evidence: WidgetResult<{
+      satisfied_controls: number;
+      citing_evidence: number;
+      citing_rate: number | null;
+      basis: string;
+    }>;
   };
 }
 

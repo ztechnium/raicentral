@@ -131,6 +131,7 @@ export function RaiOfficerDashboard() {
               <p className="text-sm text-ink-500">No open findings on any AI system.</p>
             ) : (
               <Table
+                compact
                 columns={["AI system", "Highest severity", "Open findings"]}
                 rows={data.risk_by_ai_system.slice(0, 8).map((item) => [
                   <Link
