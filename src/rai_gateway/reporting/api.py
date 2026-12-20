@@ -123,7 +123,7 @@ def _scope_reports(db: Session, tenant: TenantContext, ai_system_id: UUID | None
 
 
 def _deny_owner_scoped(db: Session, tenant: TenantContext) -> None:
-    if ownership.is_owner_scoped(tenant):
+    if ownership.scoped_system_ids(db, tenant) is not None:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Not available to AI system owners.",

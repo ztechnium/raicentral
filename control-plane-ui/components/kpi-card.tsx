@@ -19,9 +19,9 @@ export function KpiCard({
 
   return (
     <div className="bg-base-50 px-4 py-3">
-      <p className="text-[10px] font-semibold uppercase tracking-wide text-ink-400">{title}</p>
+      <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-500">{title}</p>
       <p className={cn("mt-1 font-mono text-lg font-semibold", toneStyles[tone])}>{value}</p>
-      {trend ? <p className="mt-1 text-[11px] text-ink-400">{trend}</p> : null}
+      {trend ? <p className="mt-1 text-[11px] text-ink-500">{trend}</p> : null}
     </div>
   );
 }

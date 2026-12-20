@@ -38,6 +38,9 @@ export const NAV_ROLE_TO_TENANT_ROLES: Record<string, readonly string[]> = {
   "Incident Manager": ["INCIDENT_MANAGER"],
   "AI System Owner": ["AI_SYSTEM_OWNER"],
   "Business Approver": ["BUSINESS_APPROVER", "APPROVER"],
+  "Financial Officer": ["FINANCIAL_OFFICER"],
+  "Information Security Officer": ["INFORMATION_SECURITY_OFFICER"],
+  "Compliance Officer": ["COMPLIANCE_OFFICER"],
 };
 
 export function tenantHasNavRole(requiredNavRole: string, tenantRoles: readonly string[]): boolean {

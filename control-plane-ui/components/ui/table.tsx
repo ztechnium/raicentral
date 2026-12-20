@@ -5,16 +5,24 @@ export function Table({
   rows,
   onRowClick,
   rowTestIds,
+  label = "Data table",
+  compact = false,
 }: {
   columns: string[];
   rows: Array<Array<React.ReactNode>>;
   /** When provided, clicking a row (outside nested controls) invokes this handler. */
   onRowClick?: (index: number) => void;
   rowTestIds?: Array<string | null | undefined>;
+  /** Accessible name of the scrollable region. */
+  label?: string;
+  /** Fit the container instead of enforcing the wide-table minimum (few columns, narrow panels). */
+  compact?: boolean;
 }) {
   return (
-    <div className="rai-table-shell">
-      <table className="w-full min-w-[720px] text-left text-sm">
+    // Focusable so keyboard users can scroll a wide table (WCAG 2.1.1).
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+    <div className="rai-table-shell" role="region" aria-label={label} tabIndex={0}>
+      <table className={cn("w-full text-left text-sm", !compact && "min-w-[720px]")}>
         <thead className="border-b border-base-200 bg-surface-muted text-ink-500">
           <tr>
             {columns.map((column, index) => (

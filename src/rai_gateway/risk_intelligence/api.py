@@ -14,6 +14,7 @@ import rai_gateway.models.risk_intelligence  # noqa: F401
 from rai_gateway.core.authorization import require_permission
 from rai_gateway.core.database import get_db
 from rai_gateway.core.tenant_context import TenantContext
+from rai_gateway.registry import ownership
 from rai_gateway.risk_intelligence.service import RiskIntelligenceService
 
 router = APIRouter(
@@ -210,6 +211,22 @@ def behavior_risk_trends(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
+def _scope_findings_query(
+    svc: RiskIntelligenceService, tenant: TenantContext, ai_system_id: UUID | None
+) -> None:
+    """Scoped callers must name one of their own systems (no org-wide listing)."""
+    allowed = ownership.scoped_system_ids(svc._db, tenant)
+    if allowed is None:
+        return
+    if ai_system_id is None:
+        raise HTTPException(
+            status_code=403,
+            detail="Select one of your AI systems: organization-wide risk findings are not available.",
+        )
+    if ai_system_id not in allowed:
+        raise HTTPException(status_code=404, detail="AI system not found")
+
+
 @router.get("/risk/findings")
 def list_findings(
     ai_system_id: UUID | None = None,
@@ -229,6 +246,7 @@ def list_findings(
     tenant: TenantContext = Depends(require_permission("risk:read")),
     svc: RiskIntelligenceService = Depends(_svc),
 ):
+    _scope_findings_query(svc, tenant, ai_system_id)
     scope = {
         "agent_id": agent_id,
         "model_id": model_id,
@@ -270,6 +288,11 @@ def get_finding(
     row = svc.get_finding(finding_id)
     if not row:
         raise HTTPException(status_code=404, detail="Finding not found")
+    allowed = ownership.scoped_system_ids(svc._db, tenant)
+    if allowed is not None:
+        system_id = row.get("ai_system_id")
+        if system_id is None or UUID(str(system_id)) not in allowed:
+            raise HTTPException(status_code=404, detail="Finding not found")
     return row
 
 

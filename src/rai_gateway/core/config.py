@@ -157,6 +157,9 @@ class Settings(BaseSettings):
     admin_bootstrap_role: str = "admin"
     # Sample ACME / public-agency pilots. Off so a fresh install stays empty.
     enable_reference_pilot_seed: bool = False
+    # Role-based home dashboards (projection endpoints + UI routing). Turning
+    # this off is a presentation rollback only: authorization is unaffected.
+    role_dashboards_enabled: bool = True
 
     # Step-up verification for sensitive admin actions.
     # Shared-secret header is a non-prod escape hatch only — enable explicitly.

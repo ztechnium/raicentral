@@ -52,6 +52,9 @@ TENANT_ROLE_TO_RBAC_ROLE: dict[str, str] = {
     "AI_SYSTEM_OWNER": "ai_system_owner",
     "BUSINESS_OWNER": "business_owner",
     "TECHNICAL_OWNER": "technical_owner",
+    "FINANCIAL_OFFICER": "financial_officer",
+    "INFORMATION_SECURITY_OFFICER": "information_security_officer",
+    "COMPLIANCE_OFFICER": "compliance_officer",
 }
 
 PLATFORM_ROLES: frozenset[str] = frozenset(
@@ -93,6 +96,14 @@ def get_current_principal() -> Optional[Principal]:
     if request is None:
         return None
     return getattr(request.state, "rai_principal", None)
+
+
+def get_current_request_state():
+    """``request.state`` of the in-flight request, if bound by middleware."""
+    from rai_gateway.services.admin_console import _current_request
+
+    request = _current_request.get()
+    return None if request is None else request.state
 
 
 def _store_principal(request: Request | None, principal: Principal) -> Principal:
@@ -282,7 +293,9 @@ def require_user(
                 amr=token_principal.amr,
                 auth_time=token_principal.auth_time,
             )
-            return _store_principal(request, principal)
+            _store_principal(request, principal)
+            _apply_profile_guard(request, db, principal)
+            return principal
 
         # Legacy admin_session path (compat during migration).
         token_identity = decode_admin_access_token(bearer_token)
@@ -305,7 +318,9 @@ def require_user(
             amr=tuple(token_identity.amr or ()),
             auth_time=token_identity.auth_time,
         )
-        return _store_principal(request, principal)
+        _store_principal(request, principal)
+        _apply_profile_guard(request, db, principal)
+        return principal
 
     if settings.admin_token and x_admin_token and x_admin_token == settings.admin_token:
         principal = Principal(
@@ -320,6 +335,12 @@ def require_user(
         error_code=ErrorCode.UNAUTHENTICATED,
         message="Authentication required",
     )
+
+
+def _apply_profile_guard(request: Request, db: Session, principal: Principal) -> None:
+    from rai_gateway.core.profile_guard import enforce_profile_route_policy
+
+    enforce_profile_route_policy(request, db, principal)
 
 
 def require_tenant(

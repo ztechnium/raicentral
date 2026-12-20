@@ -2,6 +2,7 @@
 
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { useAuth, useOrganization, usePermissions } from "@/lib/hooks/use-auth";
+import { isOwnerScopedRoles } from "@/lib/dashboard/profiles";
 
 /**
  * "View as role" preview (UX only).
@@ -25,6 +26,9 @@ export const PREVIEWABLE_ROLES: { id: string; label: string }[] = [
   { id: "AI_SYSTEM_OWNER", label: "AI System Owner" },
   { id: "BUSINESS_OWNER", label: "Business Owner" },
   { id: "TECHNICAL_OWNER", label: "Technical Owner" },
+  { id: "FINANCIAL_OFFICER", label: "Financial Officer" },
+  { id: "INFORMATION_SECURITY_OFFICER", label: "Information Security Officer" },
+  { id: "COMPLIANCE_OFFICER", label: "Compliance Officer" },
 ];
 
 function subscribe(onChange: () => void): () => void {
@@ -76,11 +80,8 @@ export function useRolePreview() {
 
   const effectiveRoles = isPreviewing ? [previewRole as string] : realRoles;
   const effectiveIsPlatformAdmin = isPreviewing ? false : isPlatformAdmin;
-  // Mirrors the gateway rule: only AI_SYSTEM_OWNER, and not a platform admin.
-  const isOwnerScoped =
-    !effectiveIsPlatformAdmin &&
-    effectiveRoles.length > 0 &&
-    effectiveRoles.every((role) => role === "AI_SYSTEM_OWNER");
+  // Mirrors the gateway rule (registry/ownership.py).
+  const isOwnerScoped = isOwnerScopedRoles(effectiveRoles, effectiveIsPlatformAdmin);
 
   return {
     canPreview,

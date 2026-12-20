@@ -106,6 +106,13 @@ def _owner_denied() -> HTTPException:
     )
 
 
+def _assert_system_visible(db: Session, principal: Principal, system_id: UUID) -> None:
+    """Scoped callers read as not-found for systems outside their scope."""
+    allowed = _owner_scope(db, principal)
+    if allowed is not None and system_id not in allowed:
+        raise _system_not_found()
+
+
 def _system_not_found() -> HTTPException:
     return HTTPException(
         status_code=404,
@@ -897,6 +904,7 @@ def list_control_assessments(
     is_platform = any(principal.has_platform_role(role) for role in PLATFORM_ROLES)
     if not is_platform:
         _require_active_membership(db, principal.user_id)
+    _assert_system_visible(db, principal, ai_system_id)
     try:
         items = svc.list_assessments(
             ai_system_id, agent_version_id=agent_version_id, limit=limit, offset=offset
@@ -970,9 +978,16 @@ def list_reviews(
     is_platform = any(principal.has_platform_role(role) for role in PLATFORM_ROLES)
     if not is_platform:
         _require_active_membership(db, principal.user_id)
+    allowed = _owner_scope(db, principal)
+    if allowed is not None and ai_system_id is not None and ai_system_id not in allowed:
+        return {"items": [], "limit": limit, "offset": offset}
     try:
         items = svc.list_reviews(
-            ai_system_id=ai_system_id, status=status, limit=limit, offset=offset
+            ai_system_id=ai_system_id,
+            ai_system_ids=allowed,
+            status=status,
+            limit=limit,
+            offset=offset,
         )
         return {"items": items, "limit": limit, "offset": offset}
     except GovernanceError as exc:
@@ -1013,9 +1028,11 @@ def get_review(
     if not is_platform:
         _require_active_membership(db, principal.user_id)
     try:
-        return svc.get_review(review_id)
+        review = svc.get_review(review_id)
     except GovernanceError as exc:
         raise _handle(exc) from exc
+    _assert_system_visible(db, principal, UUID(str(review["ai_system_id"])))
+    return review
 
 
 @router.post("/governance-reviews/{review_id}/decide")
@@ -1032,6 +1049,12 @@ def decide_review(
     )
     if not is_platform:
         _require_active_membership(db, principal.user_id)
+    try:
+        _assert_system_visible(
+            db, principal, UUID(str(svc.get_review(review_id)["ai_system_id"]))
+        )
+    except GovernanceError as exc:
+        raise _handle(exc) from exc
     try:
         return svc.decide_review(
             review_id,
@@ -1168,8 +1191,15 @@ def list_exceptions(
     is_platform = any(principal.has_platform_role(role) for role in PLATFORM_ROLES)
     if not is_platform:
         _require_active_membership(db, principal.user_id)
+    allowed = _owner_scope(db, principal)
+    if allowed is not None and ai_system_id is not None and ai_system_id not in allowed:
+        return {"items": [], "limit": limit, "offset": offset}
     items = svc.list_exceptions(
-        ai_system_id=ai_system_id, status=status, limit=limit, offset=offset
+        ai_system_id=ai_system_id,
+        ai_system_ids=allowed,
+        status=status,
+        limit=limit,
+        offset=offset,
     )
     return {"items": items, "limit": limit, "offset": offset}
 
@@ -1208,9 +1238,11 @@ def get_exception(
     if not is_platform:
         _require_active_membership(db, principal.user_id)
     try:
-        return svc.get_exception(exception_id)
+        exception = svc.get_exception(exception_id)
     except GovernanceError as exc:
         raise _handle(exc) from exc
+    _assert_system_visible(db, principal, UUID(str(exception["ai_system_id"])))
+    return exception
 
 
 @router.post("/governance-exceptions/{exception_id}/approve")

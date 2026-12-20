@@ -64,6 +64,8 @@ export interface PermissionContextValue {
     isPlatformAdmin: boolean;
   };
   isLoading: boolean;
+  /** Server feature switches from /v1/auth/context. Absent means "not reported". */
+  features?: { role_dashboards?: boolean };
   /**
    * Set when /v1/auth/context could not be loaded. `tenant` may then hold a
    * role-based fallback with an empty `permissions` list: that is "unknown",

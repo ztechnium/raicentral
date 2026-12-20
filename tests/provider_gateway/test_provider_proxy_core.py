@@ -719,8 +719,14 @@ async def test_failed_evaluator_is_recorded_not_silent(
 
 
 async def test_token_budget_blocks_once_provider_usage_exceeds_limit(
-    db_session, model_stack, make_proxy
+    db_session, model_stack, make_proxy, monkeypatch
 ) -> None:
+    from rai_gateway.core.config import settings
+
+    # The identical request body would otherwise be served from the WP21
+    # response cache, so the second call never reaches the upstream.
+    monkeypatch.setattr(settings, "provider_gateway_response_cache_enabled", False)
+    monkeypatch.setattr(settings, "provider_gateway_semantic_cache_enabled", False)
     from rai_gateway.provider_gateway.proxy import AdapterRegistry
     from rai_gateway.risk_intelligence.budgets import BudgetService
 

@@ -29,6 +29,7 @@ export function PermissionProvider({ children }: { children: ReactNode }) {
   const [tenantPermissions, setTenantPermissions] = useState<TenantPermissions | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [features, setFeatures] = useState<PermissionContextValue["features"]>(undefined);
 
   if (!auth) {
     throw new Error("PermissionProvider must be used within AuthProvider");
@@ -57,7 +58,9 @@ export function PermissionProvider({ children }: { children: ReactNode }) {
       const response = await apiGet<{
         roles: string[];
         permissions: string[];
+        features?: { role_dashboards?: boolean };
       }>("/v1/auth/context");
+      setFeatures(response.data.features);
 
       const data = response.data;
       const permissions = data.permissions || [];
@@ -109,10 +112,19 @@ export function PermissionProvider({ children }: { children: ReactNode }) {
         isPlatformAdmin,
       },
       isLoading,
+      features,
       error,
       refreshPermissions: loadPermissions,
     }),
-    [tenantPermissions, platformRoles, isPlatformAdmin, isLoading, error, loadPermissions],
+    [
+      tenantPermissions,
+      platformRoles,
+      isPlatformAdmin,
+      isLoading,
+      features,
+      error,
+      loadPermissions,
+    ],
   );
 
   return <PermissionContext.Provider value={value}>{children}</PermissionContext.Provider>;

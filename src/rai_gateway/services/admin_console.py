@@ -171,6 +171,8 @@ DEFAULT_RBAC_ROLES: Dict[str, Dict[str, Any]] = {
             "finops:read",
             "finops:export",
             "finops:manage_budgets",
+            "security:read",
+            "compliance:read",
         ],
     },
     "ai_system_owner": {
@@ -194,6 +196,7 @@ DEFAULT_RBAC_ROLES: Dict[str, Dict[str, Any]] = {
             "portfolio:read",
             "reports:read",
             "sdk:read",
+            "dashboard:owner:read",
         ],
     },
     "business_owner": {
@@ -217,6 +220,8 @@ DEFAULT_RBAC_ROLES: Dict[str, Dict[str, Any]] = {
             "incident:read",
             "portfolio:read",
             "sdk:read",
+            "reports:read",
+            "dashboard:business:read",
         ],
     },
     "technical_owner": {
@@ -349,6 +354,8 @@ DEFAULT_RBAC_ROLES: Dict[str, Dict[str, Any]] = {
             "sdk:manage",
             "finops:read",
             "finops:manage_budgets",
+            "reports:read",
+            "compliance:read",
         ],
     },
     "risk_officer": {
@@ -435,6 +442,35 @@ DEFAULT_RBAC_ROLES: Dict[str, Dict[str, Any]] = {
             "portfolio:read",
         ],
     },
+    "financial_officer": {
+        "name": "Financial Officer",
+        "description": "Read-only AI economics: spend, budgets and cost coverage",
+        "permissions": [
+            "finops:read",
+            "finops:export",
+        ],
+    },
+    "information_security_officer": {
+        "name": "Information Security Officer",
+        "description": "Read-only AI security posture via sanitized security projections",
+        "permissions": [
+            "security:read",
+        ],
+    },
+    "compliance_officer": {
+        "name": "Compliance Officer",
+        "description": "Read-only obligations, control effectiveness and evidence metadata",
+        "permissions": [
+            "control:read",
+            "governance_review:read",
+            "assurance:read",
+            "deployment_gate:read",
+            "exception:read",
+            "evidence_package:read",
+            "organization_governance:read",
+            "compliance:read",
+        ],
+    },
 }
 
 
@@ -455,6 +491,9 @@ ROLE_ALIAS_MAP: Dict[str, str] = {
     "rag approver": "rag_approver",
     "auditor": "auditor",
     "incident manager": "incident_manager",
+    "financial officer": "financial_officer",
+    "information security officer": "information_security_officer",
+    "compliance officer": "compliance_officer",
     "admin": "admin",
 }
 

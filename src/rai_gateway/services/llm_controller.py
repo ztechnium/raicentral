@@ -38,6 +38,9 @@ from rai_gateway.core.observability import (
 )
 from rai_gateway.core.public_url import PublicDocsPrefixMiddleware
 from rai_gateway.core.security_api import router as security_router
+from rai_gateway.dashboard.assigned import router as dashboard_assigned_router
+from rai_gateway.dashboard.compliance import router as dashboard_compliance_router
+from rai_gateway.dashboard.security import router as dashboard_security_router
 from rai_gateway.data_access.api import router as data_access_router
 from rai_gateway.discovery.api import router as discovery_router
 from rai_gateway.evaluations.api import router as evaluations_router
@@ -67,13 +70,13 @@ from rai_gateway.runtime_sandbox.api import router as runtime_sandbox_router
 from rai_gateway.sdk.api import admin_router as productization_admin_router
 from rai_gateway.sdk.api import router as sdk_router
 from rai_gateway.services.admin_console import router as admin_router
-from rai_gateway.tenancy.saas_api import router as saas_tenancy_router
 from rai_gateway.services.llm_providers import get_llm_provider
 from rai_gateway.services.prompt_catalog import PromptCatalogService
 from rai_gateway.services.provider_settings_store import (
     load_provider_settings_into_runtime,
 )
 from rai_gateway.services.rai_guard import RaiGuardService
+from rai_gateway.tenancy.saas_api import router as saas_tenancy_router
 from rai_gateway.trajectory_observability.api import (
     router as trajectory_observability_router,
 )
@@ -118,6 +121,9 @@ app.include_router(lineage_router)
 app.include_router(welcome_router)
 app.include_router(first_run_router)
 app.include_router(health_router)
+app.include_router(dashboard_security_router)
+app.include_router(dashboard_assigned_router)
+app.include_router(dashboard_compliance_router)
 app.include_router(security_router)
 
 register_assistant(app)
