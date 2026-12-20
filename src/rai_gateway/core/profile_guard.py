@@ -21,7 +21,8 @@ stored on ``request.state.rai_route_scope`` and consumed by
 ``registry.ownership`` so existing handlers apply it before counting, listing
 and paging.
 
-Callers with none of these roles are not affected (legacy behaviour).
+Callers with none of these roles are only checked against
+``LEGACY_ROUTE_RULES`` (governance, organization and portfolio routes).
 Platform admins are never restricted.
 """
 
@@ -133,9 +134,71 @@ ROUTE_RULES: tuple[RouteRule, ...] = (
 )
 
 
-def match_rule(method: str, path: str) -> Optional[RouteRule]:
+# Operation-level permissions for the governance / organization / portfolio
+# routes. These historically required only "has any active membership".
+# Every caller (not only profile-bound roles) now needs a role that grants the
+# named permission; the existing default grants keep legacy roles working.
+_ORG = r"/v1/organization"
+LEGACY_ROUTE_RULES: tuple[RouteRule, ...] = (
+    _r("GET", rf"{_ORG}/governance-profile", "organization_governance:read"),
+    _r("PATCH", rf"{_ORG}/governance-profile", "organization_governance:manage"),
+    _r(
+        "GET",
+        rf"{_ORG}/(memberships|members|departments)",
+        "organization_governance:read",
+    ),
+    _r("POST", rf"{_ORG}/(memberships|members/invite)", "organization:members:manage"),
+    _r("POST", rf"{_ORG}/departments", "organization_governance:manage"),
+    _r("PATCH", rf"{_ORG}/departments/{_UUID}", "organization_governance:manage"),
+    _r("DELETE", rf"{_ORG}/departments/{_UUID}", "organization_governance:manage"),
+    _r("PATCH", rf"{_ORG}/people/[^/]+/department", "organization:members:manage"),
+    _r("PATCH", rf"{_ORG}/members/{_UUID}", "organization:members:manage"),
+    _r(
+        "DELETE",
+        rf"{_ORG}/(members/{_UUID}|people/[^/]+)",
+        "organization:members:manage",
+    ),
+    _r("GET", r"/v1/governance-reviews", "governance_review:read"),
+    _r("POST", r"/v1/governance-reviews", "governance_review:read"),
+    _r("GET", rf"/v1/governance-reviews/{_UUID}", "governance_review:read"),
+    _r("POST", rf"/v1/governance-reviews/{_UUID}/decide", "governance_review:decide"),
+    _r("POST", rf"/v1/governance-reviews/{_UUID}/assign", "governance_review:manage"),
+    _r("GET", r"/v1/governance-attestations", "organization_governance:read"),
+    _r("POST", r"/v1/governance-attestations", "organization_governance:read"),
+    _r("GET", r"/v1/governance-exceptions", "exception:read"),
+    _r("GET", rf"/v1/governance-exceptions/{_UUID}", "exception:read"),
+    _r("POST", r"/v1/governance-exceptions", "exception:request"),
+    _r(
+        "POST",
+        rf"/v1/governance-exceptions/{_UUID}/(approve|reject|revoke)",
+        "exception:approve",
+    ),
+    _r("POST", r"/v1/governance-exceptions/expire", "exception:approve"),
+    _r(
+        "POST",
+        r"/v1/governance/seed-reference-pilots",
+        "organization_governance:manage",
+    ),
+    _r("GET", r"/v1/portfolio/export", "portfolio:report"),
+    _r(
+        "GET",
+        r"/v1/portfolio/(reports|report-schedules|decisions)(/[^/]+)?",
+        "portfolio:read",
+    ),
+    _r("POST", r"/v1/portfolio/reports", "portfolio:report"),
+    _r("POST", r"/v1/portfolio/report-schedules", "portfolio:report_schedule"),
+    _r("PATCH", r"/v1/portfolio/report-schedules/[^/]+", "portfolio:report_schedule"),
+    _r("POST", r"/v1/portfolio/decisions", "portfolio:decision"),
+    _r("POST", r"/v1/portfolio/projections/refresh", "portfolio:executive"),
+    _r("GET", r"/v1/portfolio/[a-z-]+", "portfolio:read"),
+)
+
+
+def match_rule(
+    method: str, path: str, rules: tuple[RouteRule, ...] = ROUTE_RULES
+) -> Optional[RouteRule]:
     path = path.rstrip("/") or "/"
-    for rule in ROUTE_RULES:
+    for rule in rules:
         if rule.method == method and rule.pattern.match(path):
             return rule
     return None
@@ -176,6 +239,46 @@ def _role_permissions(db: Session, roles: set[str]) -> dict[str, frozenset[str]]
         rbac = TENANT_ROLE_TO_RBAC_ROLE.get(role)
         out[role] = load_permissions_for_roles(db, [rbac]) if rbac else frozenset()
     return out
+
+
+_ID_SEGMENT = re.compile(r"/(?:[0-9a-fA-F-]{36}|[0-9]+)(?=/|$)")
+
+
+def sanitized_route(path: str) -> str:
+    """Path with identifiers replaced, so the audit record carries no data ids."""
+    return _ID_SEGMENT.sub("/{id}", path.rstrip("/") or "/")
+
+
+def audit_denial(
+    request: Request,
+    principal: Principal,
+    memberships: list[OrganizationMembership],
+    *,
+    permission: Optional[str],
+    reason: str,
+) -> None:
+    """Emit a metadata-only audit record for a denied route.
+
+    Never includes the query string, headers, body, email or object ids.
+    """
+    try:
+        from rai_gateway.core import observability
+
+        observability.log_admin_audit(
+            trace_id=request.headers.get("X-Request-ID")
+            or observability.generate_trace_id(),
+            actor_user_id=principal.user_id,
+            actor_role=",".join(sorted({m.role for m in memberships})) or "none",
+            action="authz.route_denied",
+            target={
+                "method": request.method,
+                "route": sanitized_route(request.url.path),
+                "required_permission": permission,
+            },
+            reason=reason,
+        )
+    except Exception:  # auditing must never turn a denial into a 500
+        pass
 
 
 def _denied(permission: Optional[str] = None) -> RaiException:
@@ -229,14 +332,33 @@ def enforce_profile_route_policy(
     memberships = _active_memberships(
         db, principal.user_id, request.headers.get("X-Tenant-ID")
     )
-    if not any(m.role in PROFILE_BOUND_ROLES for m in memberships):
-        return
-    rule = match_rule(request.method, request.url.path)
-    if rule is None:
-        raise _denied()
+    if not memberships:
+        return  # handlers reject callers without a membership
+    if any(m.role in PROFILE_BOUND_ROLES for m in memberships):
+        rule = match_rule(request.method, request.url.path)
+        if rule is None:
+            audit_denial(
+                request,
+                principal,
+                memberships,
+                permission=None,
+                reason="route_not_allowed",
+            )
+            raise _denied()
+    else:
+        rule = match_rule(request.method, request.url.path, LEGACY_ROUTE_RULES)
+        if rule is None:
+            return
     if rule.permission is None:
         return
     allowed, systems = decide_scope(db, memberships, rule.permission)
     if not allowed:
+        audit_denial(
+            request,
+            principal,
+            memberships,
+            permission=rule.permission,
+            reason="permission_missing",
+        )
         raise _denied(rule.permission)
     request.state.rai_route_scope = (principal.user_id, systems)
