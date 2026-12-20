@@ -68,6 +68,7 @@ def test_wp25_dimension_attribution_model_agent_system_trajectory_tenant(db_sess
     system_id = uuid.uuid4()
     agent_id = uuid.uuid4()
     traj_id = uuid.uuid4()
+    model = f"gpt-wp25-{uuid.uuid4().hex[:8]}"  # isolates from committed spans
     _span(
         db_session,
         state="METERED",
@@ -76,13 +77,13 @@ def test_wp25_dimension_attribution_model_agent_system_trajectory_tenant(db_sess
         ai_system_id=system_id,
         agent_id=agent_id,
         trajectory_id=traj_id,
-        model="gpt-wp25",
+        model=model,
     )
     svc = FinOpsReportingService(db_session)
-    f = _filters()
+    f = _filters(model=model)
 
     for dimension, key in (
-        ("model", "gpt-wp25"),
+        ("model", model),
         ("agent", str(agent_id)),
         ("ai_system", str(system_id)),
         ("trajectory", str(traj_id)),
@@ -98,11 +99,14 @@ def test_wp25_dimension_attribution_model_agent_system_trajectory_tenant(db_sess
 
 
 def test_wp25_cost_states_unavailable_excluded_from_totals(db_session):
-    _span(db_session, state="BILLED", cost=1.0)
-    _span(db_session, state="METERED", cost=0.5)
-    _span(db_session, state="ESTIMATED", cost=0.25)
-    _span(db_session, state="UNAVAILABLE", cost=None)
-    totals = FinOpsReportingService(db_session).dashboard(_filters())["totals"]
+    model = f"gpt-wp25-{uuid.uuid4().hex[:8]}"  # isolates from committed spans
+    _span(db_session, state="BILLED", cost=1.0, model=model)
+    _span(db_session, state="METERED", cost=0.5, model=model)
+    _span(db_session, state="ESTIMATED", cost=0.25, model=model)
+    _span(db_session, state="UNAVAILABLE", cost=None, model=model)
+    totals = FinOpsReportingService(db_session).dashboard(_filters(model=model))[
+        "totals"
+    ]
     assert totals["total_cost"] == pytest.approx(1.75)
     assert totals["cost_state"] == "MIXED"
     assert totals["span_counts"]["unavailable"] == 1
