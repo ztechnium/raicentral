@@ -146,6 +146,8 @@ describe("information security dashboard", () => {
               by_severity: { CRITICAL: 1, LOW: 1 },
               top_systems: [],
               categories_counted: [],
+              trend: [],
+              needs_investigation: [],
             },
           },
           findings: {

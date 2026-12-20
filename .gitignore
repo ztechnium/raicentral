@@ -89,3 +89,6 @@ deploy/terraform/**/*.tfstate*
 # Payments demo runtime state and connection manifests (hold credentials)
 examples/payments_demo/.rai-connection*.json
 examples/payments_demo/state/
+
+# Demo seed logins (generated password)
+demo-credentials.json

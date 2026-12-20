@@ -38,6 +38,10 @@
   --danger-200: #fecaca;
   --danger-100: #fdecec;
   --danger-50: #fef2f2;
+  --chart-navy: #1f3a5f;
+  --chart-navy-soft: #7d93b2;
+  --chart-teal: #008467;
+  --chart-teal-soft: #6fc3b0;
   --surface: #ffffff;
   --surface-muted: #f4f6f8;
   --surface-hover: #e8ecf1;
@@ -103,6 +107,10 @@
   --danger-200: oklch(0.42 0.1 25);
   --danger-100: oklch(0.32 0.08 25);
   --danger-50: oklch(0.26 0.05 25);
+  --chart-navy: #7ea6d9;
+  --chart-navy-soft: #43638d;
+  --chart-teal: #2db896;
+  --chart-teal-soft: #1d7a66;
   --surface: var(--base-50);
   --surface-muted: var(--base-700);
   --surface-hover: oklch(0.26 0.03 232);

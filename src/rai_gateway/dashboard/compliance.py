@@ -34,9 +34,11 @@ from rai_gateway.dashboard import envelope
 from rai_gateway.models.governance import (
     ControlAssessment,
     ControlMapping,
+    ControlRequirement,
     GovernanceException,
     GovernanceReview,
 )
+from rai_gateway.models.registry import AISystem
 
 router = APIRouter(
     prefix="/v1/dashboard/compliance",
@@ -46,6 +48,11 @@ router = APIRouter(
 
 HORIZON_DAYS = 14
 ROW_CAP = 50_000
+TOP_SYSTEMS = 10
+GAP_RECORDS = 8
+UPCOMING = 8
+ASSURANCE_SYSTEMS = 200
+GAP_BUCKETS = ("not_satisfied", "partially_satisfied", "expired", "unassessed")
 OPEN_REVIEW_STATUSES = ("DRAFT", "REQUESTED", "IN_REVIEW")
 
 
@@ -140,9 +147,60 @@ def control_posture(db: Session, now: datetime) -> dict[str, Any]:
             continue
         for fw in fws:
             per_fw.setdefault(fw, []).append(_bucket(row, now))
+    # Per-system and per-record gaps: identifiers and classification only.
+    per_system: dict[Any, list[str]] = {}
+    gap_rows: list[tuple[Any, Any, str]] = []
+    for (sys_id, req_id), row in latest.items():
+        bucket = _bucket(row, now)
+        per_system.setdefault(sys_id, []).append(bucket)
+        if bucket in GAP_BUCKETS:
+            gap_rows.append((sys_id, req_id, bucket))
+    system_tallies = sorted(
+        ((sid, _tally(b)) for sid, b in per_system.items()),
+        key=lambda item: (-item[1]["gaps"], str(item[0])),
+    )[:TOP_SYSTEMS]
+    gap_rows.sort(key=lambda r: (GAP_BUCKETS.index(r[2]), str(r[0]), str(r[1])))
+    gap_rows = gap_rows[:GAP_RECORDS]
+    names = {
+        r.id: r.name
+        for r in db.query(AISystem.id, AISystem.name)
+        .filter(
+            AISystem.id.in_(
+                {sid for sid, _ in system_tallies} | {g[0] for g in gap_rows}
+            )
+        )
+        .all()
+    }
+    req_keys = {
+        r.id: r.requirement_key
+        for r in db.query(ControlRequirement.id, ControlRequirement.requirement_key)
+        .filter(ControlRequirement.id.in_({g[1] for g in gap_rows}))
+        .all()
+    }
+    by_system = [
+        {
+            "ai_system_id": str(sid),
+            "name": names.get(sid),
+            "applicable": t["applicable"],
+            "satisfied": t["counts"].get("satisfied", 0),
+            "gaps": t["gaps"],
+        }
+        for sid, t in system_tallies
+    ]
+    gap_records = [
+        {
+            "ai_system_id": str(sid),
+            "ai_system_name": names.get(sid),
+            "requirement_key": req_keys.get(rid),
+            "state": bucket,
+        }
+        for sid, rid, bucket in gap_rows
+    ]
     return {
         "grain": "ai_system x control_requirement (latest assessment)",
         "overall": overall,
+        "by_system": by_system,
+        "gap_records": gap_records,
         "evidence_references": {
             "satisfied_controls": len(satisfied_rows),
             "citing_evidence": with_refs,
@@ -183,6 +241,11 @@ def governance_work(db: Session, now: datetime) -> dict[str, Any]:
         .all()
     )
     expiring = expired_still_approved = 0
+    deadlines: list[tuple[datetime, str, Any, bool]] = []
+    for r in reviews:
+        due = _aware(r.due_at)
+        if due is not None and due <= horizon:
+            deadlines.append((due, "review", r.ai_system_id, due < now))
     for e in exceptions:
         until = _aware(e.valid_until)
         if until is None:
@@ -191,7 +254,28 @@ def governance_work(db: Session, now: datetime) -> dict[str, Any]:
             expired_still_approved += 1
         elif until <= horizon:
             expiring += 1
+        if until <= horizon:
+            deadlines.append((until, "exception_expiry", e.ai_system_id, until <= now))
+    deadlines.sort(key=lambda d: d[0])
+    deadlines = deadlines[:UPCOMING]
+    dl_names = {
+        r.id: r.name
+        for r in db.query(AISystem.id, AISystem.name)
+        .filter(AISystem.id.in_({d[2] for d in deadlines if d[2]}))
+        .all()
+    }
+    upcoming = [
+        {
+            "kind": kind,
+            "due_at": due.isoformat(),
+            "overdue": overdue_flag,
+            "ai_system_id": str(sid) if sid else None,
+            "ai_system_name": dl_names.get(sid),
+        }
+        for due, kind, sid, overdue_flag in deadlines
+    ]
     return {
+        "upcoming": upcoming,
         "horizon_days": HORIZON_DAYS,
         "reviews": {
             "open": len(reviews),
@@ -224,7 +308,22 @@ def assurance_coverage(db: Session) -> dict[str, Any]:
     for status in effective.values():
         by_status[status] = by_status.get(status, 0) + 1
     valid = by_status.get("VALID", 0)
+    systems = (
+        db.query(AISystem.id, AISystem.name)
+        .order_by(AISystem.name)
+        .limit(ASSURANCE_SYSTEMS)
+        .all()
+    )
+    by_system = [
+        {
+            "ai_system_id": str(sid),
+            "name": name,
+            "status": effective.get(sid, "UNASSESSED"),
+        }
+        for sid, name in systems
+    ]
     return {
+        "by_system": by_system,
         "registered_systems": total,
         "valid": valid,
         "coverage_pct": round(100 * valid / total, 2) if total else None,

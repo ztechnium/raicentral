@@ -2953,7 +2953,7 @@ export interface AssuranceReport {
   conditional_assurance: number;
   expired_assurance: number;
   failed_assurance: number;
-  evaluation_pass_rate: number;
+  evaluation_pass_rate: number | null;
   failed_deployment_gates: number;
   active_waivers: number;
   expiring_waivers: number;

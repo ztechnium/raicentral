@@ -160,6 +160,19 @@ class Settings(BaseSettings):
     # Role-based home dashboards (projection endpoints + UI routing). Turning
     # this off is a presentation rollback only: authorization is unaffected.
     role_dashboards_enabled: bool = True
+    # What counts as "security" on the Information Security dashboard. Runtime risk
+    # findings and control objectives carry free-text categories, so the mapping is
+    # explicit and editable (JSON list in the environment), compared case-insensitively.
+    security_finding_categories: list[str] = [
+        "PROMPT_INJECTION",
+        "JAILBREAK",
+        "DATA_LEAKAGE",
+        "DATA_EXPOSURE",
+        "CREDENTIAL_EXPOSURE",
+        "UNAUTHORIZED_ACTION",
+        "TOOL_MISUSE",
+    ]
+    security_control_categories: list[str] = ["SECURITY"]
 
     # Step-up verification for sensitive admin actions.
     # Shared-secret header is a non-prod escape hatch only — enable explicitly.

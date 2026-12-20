@@ -1,14 +1,22 @@
 "use client";
 
 import { useState } from "react";
-import { DashLink as Link } from "@/components/dashboard/dash-link";
-import { Panel } from "@/components/registry/panel";
-import { Table } from "@/components/ui/table";
-import { DashboardShell, usePeriod } from "@/components/dashboard/dashboard-shell";
-import { AttentionQueue } from "@/components/dashboard/attention-queue";
+import { Activity, Coins, Gauge, Layers, Receipt, ShieldAlert } from "lucide-react";
+import { usePeriod } from "@/components/dashboard/dashboard-shell";
 import { WidgetBody } from "@/components/dashboard/widget-body";
-import { Kpi } from "@/components/dashboard/widget-result";
-import { TrendLineChart } from "@/components/reporting/trend-line-chart";
+import {
+  AttentionPanel,
+  BudgetUtilization,
+  DashboardHeader,
+  DataQualityIndicator,
+  DistributionChart,
+  MetricCard,
+  RankedBreakdown,
+  TimeSeriesChart,
+  type BudgetRow,
+  type RankedRow,
+  type TimeSeriesPoint,
+} from "@/components/dashboard/v2";
 import {
   getFinOpsBreakdown,
   getFinOpsBudgets,
@@ -19,12 +27,44 @@ import type { AttentionItem } from "@/lib/dashboard/attention";
 import { currencyOf, measuredSpend } from "@/lib/dashboard/metrics";
 import { useDashboardKey } from "@/lib/dashboard/use-dashboard-key";
 import { useWidget } from "@/lib/dashboard/use-widget";
-import { formatAmount } from "@/lib/finops-format";
+import { formatAmount, formatCount, formatTokens } from "@/lib/finops-format";
+import { formatUnitValue } from "@/lib/finops-insights";
+import type { FinOpsBudgetItem } from "@/lib/types";
+
+const DIMENSIONS = [
+  { id: "ai_system", label: "AI systems" },
+  { id: "agent", label: "Agents" },
+  { id: "model", label: "Models" },
+  { id: "provider", label: "Providers" },
+  { id: "tool", label: "Tools" },
+] as const;
+
+function budgetRow(b: FinOpsBudgetItem): BudgetRow {
+  const format = (n: number) => formatUnitValue(n, b.unit);
+  const p = b.projection;
+  return {
+    id: b.budget_id,
+    name: b.name,
+    scope: b.ai_system_name ?? b.tool_name ?? b.scope_type,
+    limit: b.limit_value,
+    consumed: b.window?.usage ?? 0,
+    reserved: b.window?.reserved ?? 0,
+    remaining: b.window?.headroom ?? 0,
+    utilizationPct: b.window?.utilization_pct ?? null,
+    status: b.status,
+    format,
+    projection:
+      p && p.status === "projected" && p.projected_utilization_pct !== null
+        ? `projected ${p.projected_utilization_pct.toFixed(0)}% by window end`
+        : null,
+  };
+}
 
 /** AI economics and budget control. All figures come from the canonical FinOps queries. */
 export function FinancialDashboard() {
   const { period, range, setPeriod } = usePeriod();
   const key = `${useDashboardKey("financial")}|${period}`;
+  const [dimension, setDimension] = useState<string>("ai_system");
   // Spend in several currencies is never combined. The unfiltered request is a probe of which
   // currencies exist; when there are several, every figure is shown for ONE chosen currency.
   const [chosen, setChosen] = useState<string | null>(null);
@@ -56,18 +96,21 @@ export function FinancialDashboard() {
       ? pending<Awaited<ReturnType<typeof getFinOpsTimeseries>>["data"]>()
       : getFinOpsTimeseries(scoped),
   );
-  const [bySystem, retryBySystem] = useWidget(`fin-sys|${key}|${gate}`, () =>
+  const [ranked, retryRanked] = useWidget(`fin-rank|${key}|${gate}|${dimension}`, () =>
     gate === "wait"
       ? pending<Awaited<ReturnType<typeof getFinOpsBreakdown>>["data"]>()
-      : getFinOpsBreakdown({ ...scoped, dimension: "ai_system", limit: 10 }),
+      : getFinOpsBreakdown({ ...scoped, dimension, limit: 10 }),
   );
   const [budgets, retryBudgets] = useWidget(`fin-bud|${key}`, () => getFinOpsBudgets());
 
   const totals = dash.status === "ready" ? dash.data.totals : null;
+  const coverage = dash.status === "ready" ? dash.data.coverage : null;
+  const comparison = dash.status === "ready" ? dash.data.comparison : null;
   const currency = currencyOf(totals);
   const measured = measuredSpend(totals);
-  const coverage = dash.status === "ready" ? dash.data.coverage : null;
   const pressure = budgets.status === "ready" ? budgets.data.summary : null;
+  const loading = dash.status !== "ready";
+  const money = (n: number | null | undefined) => formatAmount(n ?? null, currency);
 
   const attention: AttentionItem[] = [];
   const failed: string[] = [];
@@ -110,146 +153,259 @@ export function FinancialDashboard() {
     });
   }
 
+  const points: TimeSeriesPoint[] =
+    series.status === "ready"
+      ? series.data.points.flatMap((p) =>
+          p.timestamp
+            ? [
+                {
+                  date: p.timestamp,
+                  values: {
+                    billed: p.billed_cost,
+                    metered: p.metered_cost,
+                    estimated: p.estimated_cost,
+                    tokens: p.tokens,
+                    trajectories: p.trajectories,
+                  },
+                },
+              ]
+            : [],
+        )
+      : [];
+
+  const rankedRows: RankedRow[] =
+    ranked.status === "ready"
+      ? ranked.data.items.map((i, n) => ({
+          id: `${i.key ?? "none"}-${n}`,
+          label: i.label ?? "Unattributed",
+          metrics: {
+            cost: i.cost,
+            tokens: i.tokens,
+            trajectories: i.trajectories,
+            avg: i.avg_cost_per_trajectory,
+            coverage:
+              i.calls > 0 ? (100 * i.priced_calls) / i.calls : null,
+          },
+          cells: {
+            cost: formatAmount(i.cost, i.currency ?? currency),
+            tokens: i.tokens === null ? "—" : formatTokens(i.tokens),
+            trajectories: formatCount(i.trajectories),
+            avg: i.avg_cost_per_trajectory === null ? "—" : formatAmount(i.avg_cost_per_trajectory, i.currency ?? currency),
+            coverage: i.calls > 0 ? `${((100 * i.priced_calls) / i.calls).toFixed(0)}%` : "—",
+          },
+        }))
+      : [];
+
+  const spanCounts = totals?.span_counts;
+  const change = comparison?.like_for_like ? comparison.total_cost_change_pct : null;
+
   return (
-    <DashboardShell
-      title="AI economics"
-      subtitle="What AI costs, what drives it and which budgets are at risk."
-      scope="Current organization, financial metadata only"
-      period={period}
-      onPeriodChange={setPeriod}
-    >
-      {options.length > 1 ? (
-        <label className="flex items-center gap-2 text-xs text-ink-500">
-          <span>Currency</span>
-          <select
-            aria-label="Currency"
-            value={effective ?? ""}
-            onChange={(e) => setChosen(e.target.value)}
-            className="rounded-md border border-base-200 bg-base-50 px-2 py-1 text-xs text-ink-700"
-          >
-            {options.map((code) => (
-              <option key={code} value={code}>
-                {code}
-              </option>
-            ))}
-          </select>
-          <span>Currencies are never combined.</span>
-        </label>
-      ) : null}
-      <section aria-label="Key metrics" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Kpi
-          title="Known measured spend"
-          value={
-            dash.status !== "ready"
-              ? "…"
-              : measured === null
-                ? "Unavailable"
-                : formatAmount(measured, currency)
-          }
-          detail={
+    <div className="space-y-3">
+      <DashboardHeader
+        title="AI economics"
+        scope="Current organization, financial metadata only"
+        period={period}
+        onPeriodChange={setPeriod}
+        selects={
+          options.length > 1
+            ? [
+                {
+                  id: "currency",
+                  label: "Currency",
+                  value: effective ?? "",
+                  options: options.map((c) => ({ value: c, label: c })),
+                  onChange: setChosen,
+                },
+              ]
+            : []
+        }
+        extra={
+          effective ? <span className="text-[11px] text-ink-500">Currencies are never combined.</span> : null
+        }
+      />
+
+      <section aria-label="Key metrics" className="grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-6">
+        <MetricCard
+          title="Known expenditure"
+          icon={Coins}
+          value={loading ? "…" : measured === null ? "Unavailable" : money(measured)}
+          support={
             totals && totals.estimated_cost !== null
-              ? `billed + metered${effective ? ` · ${effective} only` : ""} · ≈ ${formatAmount(totals.estimated_cost, currency)} estimated, separate`
-              : `billed + metered${effective ? ` · ${effective} only` : ""}`
+              ? `measured · ≈ ${money(totals.estimated_cost)} estimated, separate`
+              : `billed + metered${effective ? ` · ${effective}` : ""}`
+          }
+          trend={{ pct: change, goodWhen: "down" }}
+          quality={loading ? undefined : measured === null ? "unavailable" : totals && !totals.cost_complete ? "partial" : "measured"}
+          href="/finops"
+        />
+        <MetricCard
+          title="Tokens"
+          icon={Layers}
+          value={loading ? "…" : totals?.total_tokens == null ? "Unavailable" : formatTokens(totals.total_tokens)}
+          support={
+            totals?.input_tokens != null && totals.output_tokens != null
+              ? `${formatTokens(totals.input_tokens)} in · ${formatTokens(totals.output_tokens)} out${totals.cached_tokens ? ` · ${formatTokens(totals.cached_tokens)} cached` : ""}`
+              : undefined
           }
           href="/finops"
         />
-        <Kpi
-          title="Budget exceptions"
-          value={pressure ? String(pressure.exceeded + pressure.warning) : "…"}
-          detail={
-            pressure
-              ? `${pressure.exceeded} over limit · ${pressure.warning} past warning · current window`
-              : undefined
-          }
-          tone={pressure && pressure.exceeded > 0 ? "danger" : "neutral"}
-          href="/finops/budgets"
+        <MetricCard
+          title="Trajectories"
+          icon={Activity}
+          value={loading ? "…" : formatCount(totals?.trajectories ?? 0)}
+          support={totals ? `${totals.model_calls} model calls` : undefined}
+          href="/finops"
         />
-        <Kpi
-          title="Cost per recorded trajectory"
+        <MetricCard
+          title="Avg cost / trajectory"
+          icon={Receipt}
           value={
-            !totals
-              ? "…"
-              : totals.avg_cost_per_trajectory === null
-                ? "Unavailable"
-                : formatAmount(totals.avg_cost_per_trajectory, currency)
+            loading ? "…" : totals?.avg_cost_per_trajectory == null ? "Unavailable" : money(totals.avg_cost_per_trajectory)
           }
-          detail={
-            totals
-              ? `over ${totals.known_cost_trajectories} of ${totals.trajectories} trajectories with known cost; not cost per business outcome`
-              : undefined
-          }
+          support={totals ? `${totals.known_cost_trajectories} of ${totals.trajectories} with known cost` : undefined}
           href="/finops"
         />
-        <Kpi
+        <MetricCard
           title="Cost coverage"
-          value={
-            !coverage
-              ? "…"
-              : coverage.cost_coverage_pct === null
-                ? "Unavailable"
-                : `${coverage.cost_coverage_pct.toFixed(1)}%`
-          }
-          detail={coverage ? `of ${coverage.span_count} observed spans are priced` : undefined}
+          icon={Gauge}
+          value={!coverage ? "…" : coverage.cost_coverage_pct === null ? "Unavailable" : `${coverage.cost_coverage_pct.toFixed(1)}%`}
+          support={coverage ? `of ${coverage.span_count} spans priced` : undefined}
+          progress={coverage?.cost_coverage_pct ?? null}
           href="/finops"
+        />
+        <MetricCard
+          title="Budget exceptions"
+          icon={ShieldAlert}
+          value={pressure ? String(pressure.exceeded + pressure.warning) : "…"}
+          support={pressure ? `${pressure.exceeded} over limit · ${pressure.warning} past warning` : undefined}
+          tone={pressure && pressure.exceeded > 0 ? "danger" : pressure && pressure.warning > 0 ? "warn" : "neutral"}
+          href="/finops/budgets"
         />
       </section>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Panel
-          title="Known cost over time"
-          description={
-            effective
-              ? `Known cost per bucket, ${effective} only.`
-              : "Combined known cost per bucket."
-          }
-        >
-          <WidgetBody state={series} label="spend trend" onRetry={retrySeries}>
-            {(data) =>
-              data.points.length === 0 ? (
-                <p className="text-sm text-ink-500">No priced usage in this period.</p>
-              ) : (
-                <TrendLineChart
-                  title={`Cost (${currency ?? effective ?? "currency unknown"})`}
-                  data={data.points.flatMap((p) =>
-                    p.timestamp ? [{ timestamp: p.timestamp, value: p.cost }] : [],
-                  )}
-                />
-              )
-            }
+      <WidgetBody state={series} label="consumption" onRetry={retrySeries}>
+        {() => (
+          <TimeSeriesChart
+            title={`Consumption${effective ? ` · ${effective}` : currency ? ` · ${currency}` : ""}`}
+            points={points}
+            initialMetric="cost"
+            metrics={[
+              {
+                id: "cost",
+                label: "Cost",
+                format: (v) => money(v),
+                series: [
+                  { key: "billed", label: "Billed" },
+                  { key: "metered", label: "Metered" },
+                  { key: "estimated", label: "Estimated" },
+                ],
+              },
+              {
+                id: "tokens",
+                label: "Tokens",
+                format: (v) => formatTokens(v),
+                series: [{ key: "tokens", label: "Tokens (total)" }],
+              },
+              {
+                id: "trajectories",
+                label: "Trajectories",
+                format: (v) => formatCount(v),
+                series: [{ key: "trajectories", label: "Trajectories" }],
+              },
+              {
+                id: "duration",
+                label: "Execution duration",
+                format: (v) => String(v),
+                series: [],
+                disabledReason: "Execution duration is not reported by FinOps.",
+              },
+            ]}
+            emptyTitle="No priced usage in this period"
+            emptyReason="Spend appears once governed agents make priced model or tool calls."
+          />
+        )}
+      </WidgetBody>
+
+      <div className="grid grid-cols-1 gap-3 xl:grid-cols-12">
+        <div className="xl:col-span-8">
+          <WidgetBody state={ranked} label="resource ranking" onRetry={retryRanked}>
+            {() => (
+              <RankedBreakdown
+                title="Resource leaderboard"
+                dimensions={[...DIMENSIONS]}
+                dimension={dimension}
+                onDimensionChange={setDimension}
+                barMetric="cost"
+                rows={rankedRows}
+                columns={[
+                  { id: "cost", header: "Cost", metric: "cost" },
+                  { id: "tokens", header: "Tokens", metric: "tokens" },
+                  { id: "trajectories", header: "Trajectories", metric: "trajectories" },
+                  { id: "avg", header: "Avg / traj.", metric: "avg" },
+                  { id: "coverage", header: "Coverage", metric: "coverage" },
+                ]}
+                emptyTitle="No attributed spend in this period"
+                footer="Cost is known cost only; coverage is the share of calls with a price."
+              />
+            )}
           </WidgetBody>
-        </Panel>
-        <AttentionQueue items={attention} failedSources={failed} viewAllHref="/finops" />
+        </div>
+        <div className="space-y-3 xl:col-span-4">
+          <WidgetBody state={budgets} label="budgets" onRetry={retryBudgets}>
+            {(data) => (
+              <BudgetUtilization
+                rows={(data.items ?? []).map(budgetRow)}
+                emptyAction={{ label: "Set up budgets", href: "/finops/budgets" }}
+              />
+            )}
+          </WidgetBody>
+        </div>
       </div>
 
-      <Panel
-        title="Top AI systems by known cost"
-        actions={
-          <Link href="/finops" className="text-sm font-semibold text-accent-700">
-            Open FinOps
-          </Link>
-        }
-      >
-        <WidgetBody state={bySystem} label="cost by AI system" onRetry={retryBySystem}>
-          {(data) =>
-            data.items.length === 0 ? (
-              <p className="text-sm text-ink-500">No attributed spend in this period.</p>
-            ) : (
-              <Table
-                compact
-                columns={["AI system", "Known cost", "Estimated", "Unpriced calls"]}
-                rows={data.items.map((item) => [
-                  item.label ?? "Unattributed",
-                  formatAmount(item.cost, item.currency),
-                  item.estimated_cost === null
-                    ? "—"
-                    : `≈ ${formatAmount(item.estimated_cost, item.currency)}`,
-                  `${item.unpriced_calls} of ${item.calls}`,
-                ])}
-              />
-            )
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+        <DistributionChart
+          title="Cost by billing state"
+          variant="bar"
+          items={
+            totals
+              ? [
+                  { key: "billed", label: "Billed", value: totals.billed_cost ?? 0 },
+                  { key: "metered", label: "Metered", value: totals.metered_cost ?? 0 },
+                  { key: "estimated", label: "Estimated", value: totals.estimated_cost ?? 0 },
+                ]
+              : []
           }
-        </WidgetBody>
-      </Panel>
+          emptyTitle="No priced usage"
+        />
+        <DistributionChart
+          title="Attribution and pricing"
+          variant="bar"
+          totalLabel="spans"
+          items={
+            spanCounts
+              ? [
+                  { key: "billed", label: "Billed", value: spanCounts.billed },
+                  { key: "metered", label: "Metered", value: spanCounts.metered },
+                  { key: "estimated", label: "Estimated", value: spanCounts.estimated },
+                  { key: "unavailable", label: "No price", value: spanCounts.unavailable, color: "var(--warn-600)" },
+                ]
+              : []
+          }
+          emptyTitle="No spans observed"
+        />
+        <AttentionPanel
+          title="Anomalies and budget alerts"
+          items={attention}
+          failedSources={failed}
+          viewAllHref="/finops"
+        />
+      </div>
+
+      <p className="flex items-center gap-2 text-[11px] text-ink-500">
+        <DataQualityIndicator quality="measured" detail="Billed or metered by the provider or gateway" />
+        <DataQualityIndicator quality="estimated" detail="Computed from list prices; kept separate" />
+        <span>Estimated cost is never added to measured spend.</span>
+      </p>
       {probe.status === "error" || dash.status === "error" || budgets.status === "error" ? (
         <button
           type="button"
@@ -263,6 +419,6 @@ export function FinancialDashboard() {
           Retry loading economics
         </button>
       ) : null}
-    </DashboardShell>
+    </div>
   );
 }

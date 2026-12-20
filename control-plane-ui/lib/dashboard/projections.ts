@@ -58,8 +58,42 @@ export interface SecuritySummary {
       by_severity: Record<string, number>;
       top_systems: { ai_system_id: string; name: string | null; open_incidents: number }[];
       categories_counted: string[];
+      /** Incidents raised per day in the period, counts by severity only. */
+      trend: { date: string; by_severity: Record<string, number> }[];
+      /** Sanitized triage rows: identifiers and classification only, never titles or text. */
+      needs_investigation: {
+        incident_id: string;
+        severity: string;
+        category: string;
+        status: string;
+        ai_system_id: string | null;
+        ai_system_name: string | null;
+        created_at: string | null;
+      }[];
     }>;
-    findings: WidgetResult<never>;
+    /** Open runtime findings whose category is configured as security. Counts only. */
+    findings?: WidgetResult<{
+      open_total: number;
+      open_critical_high: number;
+      new_in_period: number;
+      by_severity: Record<string, number>;
+      by_category: Record<string, number>;
+      categories_counted: string[];
+    }>;
+    /** Gaps among controls whose objective category is configured as security. */
+    control_gaps?: WidgetResult<{
+      applicable: number;
+      gaps: number;
+      satisfaction_rate: number | null;
+      counts: Record<string, number>;
+      gap_records: {
+        ai_system_id: string;
+        ai_system_name: string | null;
+        requirement_key: string | null;
+        state: string;
+      }[];
+      categories_counted: string[];
+    }>;
     identity: WidgetResult<{
       credentials_by_status: Record<string, number>;
       active_past_expiry: number;
@@ -75,8 +109,8 @@ export interface SecuritySummary {
   };
 }
 
-export function getSecuritySummary() {
-  return apiGet<SecuritySummary>("/v1/dashboard/security/summary");
+export function getSecuritySummary(period: PeriodParam = "30d") {
+  return apiGet<SecuritySummary>(`/v1/dashboard/security/summary?period=${period}`);
 }
 
 export interface PostureTally {
@@ -94,6 +128,21 @@ export interface ComplianceSummary {
       overall: PostureTally;
       by_framework: Record<string, PostureTally>;
       records_without_framework_mapping: number;
+      /** Systems with the most gaps (identifiers and counts only). */
+      by_system?: {
+        ai_system_id: string;
+        name: string | null;
+        applicable: number;
+        satisfied: number;
+        gaps: number;
+      }[];
+      /** Sample of unsatisfied/unassessed records: requirement key and state, no content. */
+      gap_records?: {
+        ai_system_id: string;
+        ai_system_name: string | null;
+        requirement_key: string | null;
+        state: string;
+      }[];
       evidence_references?: {
         satisfied_controls: number;
         citing_evidence: number;
@@ -104,6 +153,13 @@ export interface ComplianceSummary {
     }>;
     governance_work: WidgetResult<{
       horizon_days: number;
+      upcoming?: {
+        kind: "review" | "exception_expiry";
+        due_at: string;
+        overdue: boolean;
+        ai_system_id: string | null;
+        ai_system_name: string | null;
+      }[];
       reviews: {
         open: number;
         overdue: number;
@@ -116,6 +172,7 @@ export interface ComplianceSummary {
       };
     }>;
     assurance: WidgetResult<{
+      by_system?: { ai_system_id: string; name: string | null; status: string }[];
       registered_systems: number;
       valid: number;
       coverage_pct: number | null;

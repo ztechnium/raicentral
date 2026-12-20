@@ -29,7 +29,19 @@ from alembic.config import Config  # noqa: E402
 from sqlalchemy import create_engine, text  # noqa: E402
 from sqlalchemy.orm import sessionmaker  # noqa: E402
 
-PASSWORD = "Dash!Test-2026-Synthetic"  # synthetic, schema-local
+import rai_gateway.main  # noqa: E402,F401  (registers every model on the metadata)
+
+# Synthetic. Demo seeding supplies its own generated value through SEED_PASSWORD.
+PASSWORD = os.environ.get("SEED_PASSWORD") or "Dash!Test-2026-Synthetic"
+
+
+def require_seed_opt_in() -> None:
+    """Synthetic seeds create accounts and fake records: never run them by accident."""
+    if os.environ.get("ALLOW_SYNTHETIC_SEED") != "1":
+        sys.exit(
+            "Refusing to seed: this writes SYNTHETIC data and demo accounts. "
+            "Set ALLOW_SYNTHETIC_SEED=1 to confirm the target is a demo/dev database."
+        )
 
 
 def schema_url(base_url: str, schema: str) -> str:
@@ -41,27 +53,46 @@ def main() -> None:
     ap.add_argument("--schema", default="e2e_dash")
     ap.add_argument("--out", required=True)
     ap.add_argument(
+        "--existing-db",
+        help="Seed ADDITIVELY into this database URL (no schema drop, no migration). "
+        "Refuses to run twice.",
+    )
+    ap.add_argument(
         "--bulk", type=int, default=0, help="extra systems for the perf test"
     )
     args = ap.parse_args()
+    if args.existing_db:
+        require_seed_opt_in()
 
     from rai_gateway.core.config import settings
 
-    base = os.environ.get("DATABASE_URL", settings.database_url).split("?")[0]
-    admin_engine = create_engine(base)
-    with admin_engine.connect() as conn:
-        conn.execute(text(f'DROP SCHEMA IF EXISTS "{args.schema}" CASCADE'))
-        conn.execute(text(f'CREATE SCHEMA "{args.schema}"'))
-        conn.commit()
-    url = schema_url(base, args.schema)
+    if args.existing_db:
+        url = args.existing_db
+    else:
+        base = os.environ.get("DATABASE_URL", settings.database_url).split("?")[0]
+        admin_engine = create_engine(base)
+        with admin_engine.connect() as conn:
+            conn.execute(text(f'DROP SCHEMA IF EXISTS "{args.schema}" CASCADE'))
+            conn.execute(text(f'CREATE SCHEMA "{args.schema}"'))
+            conn.commit()
+        url = schema_url(base, args.schema)
 
-    cfg = Config(str(ROOT / "alembic.ini"))
-    cfg.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
-    os.environ["TEST_DATABASE_URL"] = url
-    command.upgrade(cfg, "head")
+        cfg = Config(str(ROOT / "alembic.ini"))
+        cfg.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
+        os.environ["TEST_DATABASE_URL"] = url
+        command.upgrade(cfg, "head")
 
     engine = create_engine(url)
     db = sessionmaker(bind=engine)()
+
+    if args.existing_db:
+        with engine.connect() as probe:
+            if probe.execute(
+                text("select 1 from users where user_id = 'e2e-org-admin'")
+            ).first():
+                sys.exit(
+                    "Already seeded (user e2e-org-admin exists); not seeding twice."
+                )
 
     from rai_gateway.core.auth import hash_password
     from rai_gateway.governance.domain import GovernanceRole as R
