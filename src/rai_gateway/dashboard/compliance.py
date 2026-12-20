@@ -63,7 +63,9 @@ def _bucket(row: ControlAssessment, now: datetime) -> str:
         return "exception_approved"
     if status == "SATISFIED":
         valid_until = _aware(row.valid_until)
-        return "expired" if valid_until is not None and valid_until <= now else "satisfied"
+        return (
+            "expired" if valid_until is not None and valid_until <= now else "satisfied"
+        )
     if status == "PARTIALLY_SATISFIED":
         return "partially_satisfied"
     if status == "NOT_SATISFIED":
@@ -93,7 +95,9 @@ def _tally(buckets: list[str]) -> dict[str, Any]:
         "applicable": applicable,
         "satisfaction_rate": rate,  # null = no applicable records (unavailable)
         "counts": counts,
-        "gaps": applicable - counts.get("satisfied", 0) - counts.get("exception_approved", 0),
+        "gaps": applicable
+        - counts.get("satisfied", 0)
+        - counts.get("exception_approved", 0),
     }
 
 
@@ -158,7 +162,9 @@ def governance_work(db: Session, now: datetime) -> dict[str, Any]:
         elif due <= horizon:
             due_soon += 1
     exceptions = (
-        db.query(GovernanceException).filter(GovernanceException.status == "APPROVED").all()
+        db.query(GovernanceException)
+        .filter(GovernanceException.status == "APPROVED")
+        .all()
     )
     expiring = expired_still_approved = 0
     for e in exceptions:
@@ -201,7 +207,8 @@ def compliance_summary(
             )
         elif posture["truncated"]:
             widgets["controls"] = envelope.partial(
-                posture, reason="Assessment set exceeded the query cap",
+                posture,
+                reason="Assessment set exceeded the query cap",
                 source="governance.control_assessments",
             )
         else:
@@ -215,7 +222,9 @@ def compliance_summary(
             governance_work(db, now), source="governance.reviews_exceptions"
         )
     except Exception:
-        widgets["governance_work"] = envelope.unavailable("Review source failed to load")
+        widgets["governance_work"] = envelope.unavailable(
+            "Review source failed to load"
+        )
     widgets["assurance"] = envelope.unavailable(
         "Valid-assurance coverage needs a scoped assurance projection (not yet available "
         "to this role)"

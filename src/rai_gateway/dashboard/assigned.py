@@ -41,7 +41,11 @@ from rai_gateway.models.risk_intelligence import RuntimeRiskFinding
 
 router = APIRouter(prefix="/v1/dashboard", tags=["dashboard"])
 
-PERIODS = {"24h": timedelta(hours=24), "7d": timedelta(days=7), "30d": timedelta(days=30)}
+PERIODS = {
+    "24h": timedelta(hours=24),
+    "7d": timedelta(days=7),
+    "30d": timedelta(days=30),
+}
 CLOSED_INCIDENT = ("RESOLVED", "CLOSED")
 CLOSED_FINDING = ("RESOLVED", "CLOSED", "DISMISSED", "FALSE_POSITIVE", "SUPPRESSED")
 
@@ -84,9 +88,7 @@ def _period(period: str) -> tuple[datetime, datetime]:
     return end - PERIODS[period], end
 
 
-def build_summary(
-    db: Session, system_ids: set[UUID], period: str
-) -> dict[str, Any]:
+def build_summary(db: Session, system_ids: set[UUID], period: str) -> dict[str, Any]:
     start, end = _period(period)
     scope = {
         "mode": "assigned",
@@ -158,9 +160,7 @@ def build_summary(
             Span.ai_system_id,
             Span.currency,
             total_n,
-            cost_expr.sum_or_none(
-                cost_expr.billed_cost(Span), billed_n
-            ),
+            cost_expr.sum_or_none(cost_expr.billed_cost(Span), billed_n),
             cost_expr.sum_or_none(cost_expr.metered_cost(Span), metered_n),
             cost_expr.sum_or_none(cost_expr.estimated_cost(Span), est_n),
             billed_n,
@@ -192,8 +192,13 @@ def build_summary(
         cost_by_system.setdefault(sid, []).append(entry)
         t = totals.setdefault(
             cur,
-            {"currency": cur, "measured": None, "estimated": None, "spans": 0,
-             "unpriced_spans": 0},
+            {
+                "currency": cur,
+                "measured": None,
+                "estimated": None,
+                "spans": 0,
+                "unpriced_spans": 0,
+            },
         )
         if measured_amt is not None:
             t["measured"] = (t["measured"] or 0.0) + measured_amt

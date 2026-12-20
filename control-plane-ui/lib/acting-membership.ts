@@ -10,6 +10,9 @@ const ROLE_ALIASES: Record<string, string> = {
   AI_SYSTEM_OWNER: "ai_system_owner",
   BUSINESS_OWNER: "business_owner",
   TECHNICAL_OWNER: "technical_owner",
+  FINANCIAL_OFFICER: "financial_officer",
+  INFORMATION_SECURITY_OFFICER: "information_security_officer",
+  COMPLIANCE_OFFICER: "compliance_officer",
 };
 
 function normalizeRole(role: string) {

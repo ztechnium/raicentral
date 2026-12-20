@@ -23,7 +23,7 @@ from rai_gateway.core.principal import Principal
 from rai_gateway.governance.domain import GovernanceRole, MembershipStatus
 from rai_gateway.governance.service import GovernanceService
 from rai_gateway.main import app
-from rai_gateway.models.governance import AISystemAccountability, OrganizationMembership
+from rai_gateway.models.governance import OrganizationMembership
 from rai_gateway.registry.service import RegistryService
 from rai_gateway.services.admin_console import _ensure_default_rbac_seed
 
@@ -38,25 +38,42 @@ def _remove_rows_this_test_created(db_session):
     row these tests add to those tables is removed afterwards.
     """
     from rai_gateway.models.governance import (
-        AIIncident, ControlAssessment, ControlFramework, ControlMapping,
-        ControlObjective, ControlRequirement, GovernanceException, GovernanceReview,
-        IncidentCorrectiveAction, IncidentTransition,
+        AIIncident,
+        ControlAssessment,
+        ControlFramework,
+        ControlMapping,
+        ControlObjective,
+        ControlRequirement,
+        GovernanceException,
+        GovernanceReview,
+        IncidentCorrectiveAction,
+        IncidentTransition,
     )
     from rai_gateway.models.metering import RuntimeMeteringSpan
 
     # Children first.
     order = [
-        RuntimeMeteringSpan, IncidentCorrectiveAction, IncidentTransition, AIIncident,
-        ControlAssessment, GovernanceException, GovernanceReview, ControlMapping,
-        ControlRequirement, ControlObjective, ControlFramework,
+        RuntimeMeteringSpan,
+        IncidentCorrectiveAction,
+        IncidentTransition,
+        AIIncident,
+        ControlAssessment,
+        GovernanceException,
+        GovernanceReview,
+        ControlMapping,
+        ControlRequirement,
+        ControlObjective,
+        ControlFramework,
     ]
     before = {m: {r[0] for r in db_session.query(m.id).all()} for m in order}
     yield
     db_session.rollback()
     for model in order:
-        for row in db_session.query(model).filter(
-            model.id.notin_(before[model]) if before[model] else True
-        ).all():
+        for row in (
+            db_session.query(model)
+            .filter(model.id.notin_(before[model]) if before[model] else True)
+            .all()
+        ):
             db_session.delete(row)
         db_session.commit()
 
@@ -75,7 +92,9 @@ def registry(db_session):
 def http(db_session, test_client, monkeypatch):
     import rai_gateway.core.authorization as authorization
 
-    monkeypatch.setattr(authorization, "is_email_verified_for_mutation", lambda *_: True)
+    monkeypatch.setattr(
+        authorization, "is_email_verified_for_mutation", lambda *_: True
+    )
     _ensure_default_rbac_seed(db_session)
     current: dict[str, Principal] = {}
 
@@ -136,8 +155,19 @@ def world(db_session, gov, registry):
     gov.upsert_accountability(
         a2.id, created_by="t", business_owner_membership_id=UUID(bo2["id"])
     )
-    w = dict(a1=a1, a2=a2, a3=a3, bo1=bo1, bo2=bo2, bo0=bo0, aso=aso, admin=admin,
-             fin=fin, sec=sec, comp=comp)
+    w = dict(
+        a1=a1,
+        a2=a2,
+        a3=a3,
+        bo1=bo1,
+        bo2=bo2,
+        bo0=bo0,
+        aso=aso,
+        admin=admin,
+        fin=fin,
+        sec=sec,
+        comp=comp,
+    )
     # Seed one incident, review and exception per system through the admin.
     for key in ("a1", "a2", "a3"):
         gov.create_incident(w[key].id, reported_by="t", title=f"inc-{key}")
@@ -166,8 +196,14 @@ def test_business_owner_registry_scope(http, world):
         assert c.get(f"/v1/ai-systems/{world[other].id}/agents").status_code == 404
         assert c.get(f"/v1/ai-systems/{world[other].id}/hierarchy").status_code == 404
     # Writes are not reachable.
-    assert c.patch(f"/v1/ai-systems/{world['a1'].id}", json={"name": "x"}).status_code == 403
-    assert c.post("/v1/ai-systems", json={"system_key": "k", "name": "n"}).status_code == 403
+    assert (
+        c.patch(f"/v1/ai-systems/{world['a1'].id}", json={"name": "x"}).status_code
+        == 403
+    )
+    assert (
+        c.post("/v1/ai-systems", json={"system_key": "k", "name": "n"}).status_code
+        == 403
+    )
 
 
 def test_business_owner_incidents_reviews_exceptions(http, world):
@@ -177,10 +213,15 @@ def test_business_owner_incidents_reviews_exceptions(http, world):
     assert c.get(f"/v1/incidents?ai_system_id={world['a2'].id}").json()["items"] == []
     reviews = c.get("/v1/governance-reviews").json()["items"]
     assert {r["ai_system_id"] for r in reviews} == {str(world["a1"].id)}
-    assert c.get(f"/v1/governance-reviews?ai_system_id={world['a2'].id}").json()["items"] == []
-    other_review = http(world["admin"]["user_id"]).get(
-        f"/v1/governance-reviews?ai_system_id={world['a2'].id}"
-    ).json()["items"][0]["id"]
+    assert (
+        c.get(f"/v1/governance-reviews?ai_system_id={world['a2'].id}").json()["items"]
+        == []
+    )
+    other_review = (
+        http(world["admin"]["user_id"])
+        .get(f"/v1/governance-reviews?ai_system_id={world['a2'].id}")
+        .json()["items"][0]["id"]
+    )
     c = http(world["bo1"]["user_id"])
     assert c.get(f"/v1/governance-reviews/{other_review}").status_code == 404
     assert (
@@ -190,8 +231,12 @@ def test_business_owner_incidents_reviews_exceptions(http, world):
         ).status_code
         == 404
     )
-    assert c.get(f"/v1/ai-systems/{world['a2'].id}/control-assessments").status_code == 404
-    assert c.get(f"/v1/ai-systems/{world['a1'].id}/control-assessments").status_code == 200
+    assert (
+        c.get(f"/v1/ai-systems/{world['a2'].id}/control-assessments").status_code == 404
+    )
+    assert (
+        c.get(f"/v1/ai-systems/{world['a1'].id}/control-assessments").status_code == 200
+    )
     for item in c.get("/v1/governance-exceptions").json()["items"]:
         assert item["ai_system_id"] == str(world["a1"].id)
 
@@ -241,25 +286,34 @@ def test_zero_assignments_get_empty_not_org_wide(http, world):
     assert c.get("/v1/ai-systems").json() == []
     assert c.get("/v1/incidents").json()["items"] == []
     assert c.get("/v1/governance-reviews").json()["items"] == []
-    assert c.get(f"/v1/reports/summary?ai_system_id={world['a1'].id}").status_code == 404
+    assert (
+        c.get(f"/v1/reports/summary?ai_system_id={world['a1'].id}").status_code == 404
+    )
 
 
 def test_reassignment_takes_effect_on_next_request(http, world, gov, db_session):
     c = http(world["bo1"]["user_id"])
     assert len(c.get("/v1/ai-systems").json()) == 1
     gov.upsert_accountability(
-        world["a1"].id, created_by="t",
+        world["a1"].id,
+        created_by="t",
         business_owner_membership_id=UUID(world["bo2"]["id"]),
     )
     assert c.get("/v1/ai-systems").json() == []
     assert c.get(f"/v1/ai-systems/{world['a1'].id}").status_code == 404
     c2 = http(world["bo2"]["user_id"])
     assert {s["id"] for s in c2.get("/v1/ai-systems").json()} == {
-        str(world["a1"].id), str(world["a2"].id)}
+        str(world["a1"].id),
+        str(world["a2"].id),
+    }
 
 
 def test_revoked_membership_loses_access(http, world, db_session):
-    row = db_session.query(OrganizationMembership).filter_by(id=UUID(world["bo1"]["id"])).one()
+    row = (
+        db_session.query(OrganizationMembership)
+        .filter_by(id=UUID(world["bo1"]["id"]))
+        .one()
+    )
     row.status = MembershipStatus.REVOKED.value
     db_session.commit()
     c = http(world["bo1"]["user_id"])
@@ -270,21 +324,29 @@ def test_revoked_membership_loses_access(http, world, db_session):
 
 
 def test_business_owner_plus_unrelated_roles_stays_scoped(http, world, gov):
-    for role in (R.FINANCIAL_OFFICER, R.COMPLIANCE_OFFICER, R.INFORMATION_SECURITY_OFFICER):
+    for role in (
+        R.FINANCIAL_OFFICER,
+        R.COMPLIANCE_OFFICER,
+        R.INFORMATION_SECURITY_OFFICER,
+    ):
         uid = f"mixed-{role.value.lower()}"
         bo = _member(gov, R.BUSINESS_OWNER, uid)
         gov.upsert_accountability(
-            world["a3"].id, created_by="t",
+            world["a3"].id,
+            created_by="t",
             business_owner_membership_id=UUID(bo["id"]),
         )
         _member(gov, role, uid)
         c = http(uid)
         # registry:read is not granted by the extra role -> still only a3.
-        assert {s["id"] for s in c.get("/v1/ai-systems").json()} == {str(world["a3"].id)}
+        assert {s["id"] for s in c.get("/v1/ai-systems").json()} == {
+            str(world["a3"].id)
+        }
         # reassign a3 back so the next iteration is independent
         parked = _member(gov, R.BUSINESS_OWNER)
         gov.upsert_accountability(
-            world["a3"].id, created_by="t",
+            world["a3"].id,
+            created_by="t",
             business_owner_membership_id=UUID(parked["id"]),
         )
 
@@ -303,7 +365,9 @@ def test_explicit_grant_widens_only_that_operation(http, world, gov):
     assert {s["id"] for s in c.get("/v1/ai-systems").json()} == {str(world["a3"].id)}
 
 
-def test_business_owner_plus_auditor_is_org_wide_only_where_auditor_grants(http, world, gov):
+def test_business_owner_plus_auditor_is_org_wide_only_where_auditor_grants(
+    http, world, gov
+):
     uid = "mixed-bo-auditor"
     bo = _member(gov, R.BUSINESS_OWNER, uid)
     _member(gov, R.AUDITOR, uid)
@@ -393,8 +457,14 @@ def test_compliance_officer_reads_metadata_only(http, world):
 
 def test_security_officer_has_no_raw_incident_or_risk_access(http, world):
     c = http(world["sec"]["user_id"])
-    for path in ("/v1/incidents", "/v1/risk/findings", "/v1/risk/overview",
-                 "/v1/evidence-packages", "/v1/runtime-audit/search", "/v1/governance-reviews"):
+    for path in (
+        "/v1/incidents",
+        "/v1/risk/findings",
+        "/v1/risk/overview",
+        "/v1/evidence-packages",
+        "/v1/runtime-audit/search",
+        "/v1/governance-reviews",
+    ):
         assert c.get(path).status_code == 403, path
 
 
@@ -405,10 +475,16 @@ def test_security_officer_gets_sanitized_projection(http, world, gov):
         .json()["widgets"]["incidents"]["data"]
     )
     gov.create_incident(
-        world["a1"].id, reported_by="t", title="SECRET-TITLE",
-        category="SECURITY", severity="CRITICAL", description="SECRET-DESC",
+        world["a1"].id,
+        reported_by="t",
+        title="SECRET-TITLE",
+        category="SECURITY",
+        severity="CRITICAL",
+        description="SECRET-DESC",
     )
-    gov.create_incident(world["a2"].id, reported_by="t", title="x", category="FINANCIAL")
+    gov.create_incident(
+        world["a2"].id, reported_by="t", title="x", category="FINANCIAL"
+    )
     c = http(world["sec"]["user_id"])
     r = c.get("/v1/dashboard/security/summary")
     assert r.status_code == 200, r.text
@@ -422,8 +498,18 @@ def test_security_officer_gets_sanitized_projection(http, world, gov):
     assert body["widgets"]["findings"]["state"] == "unavailable"
     # Other roles cannot read the projection.
     for who in ("bo1", "fin", "comp"):
-        assert http(world[who]["user_id"]).get("/v1/dashboard/security/summary").status_code == 403
-    assert http(world["admin"]["user_id"]).get("/v1/dashboard/security/summary").status_code == 200
+        assert (
+            http(world[who]["user_id"])
+            .get("/v1/dashboard/security/summary")
+            .status_code
+            == 403
+        )
+    assert (
+        http(world["admin"]["user_id"])
+        .get("/v1/dashboard/security/summary")
+        .status_code
+        == 200
+    )
 
 
 def test_cross_tenant_membership_does_not_leak_scope(http, world, gov, db_session):
@@ -439,8 +525,11 @@ def test_cross_tenant_membership_does_not_leak_scope(http, world, gov, db_sessio
     uid = "two-tenant-bo"
     bo_a = _member(gov, R.BUSINESS_OWNER, uid)
     row_b = OrganizationMembership(
-        user_id=uid, tenant_id=tenant_b.id, role=R.BUSINESS_OWNER.value,
-        status=MembershipStatus.ACTIVE.value, created_by="t",
+        user_id=uid,
+        tenant_id=tenant_b.id,
+        role=R.BUSINESS_OWNER.value,
+        status=MembershipStatus.ACTIVE.value,
+        created_by="t",
     )
     db_session.add(row_b)
     db_session.commit()
@@ -453,8 +542,11 @@ def test_cross_tenant_membership_does_not_leak_scope(http, world, gov, db_sessio
         world["a2"].id, created_by="t", business_owner_membership_id=row_b.id
     )
     other_tenant_only = OrganizationMembership(
-        user_id="b-only", tenant_id=tenant_b.id, role=R.BUSINESS_OWNER.value,
-        status=MembershipStatus.ACTIVE.value, created_by="t",
+        user_id="b-only",
+        tenant_id=tenant_b.id,
+        role=R.BUSINESS_OWNER.value,
+        status=MembershipStatus.ACTIVE.value,
+        created_by="t",
     )
     db_session.add(other_tenant_only)
     db_session.commit()
@@ -486,7 +578,9 @@ def test_real_session_token_exercises_guard_in_require_user(
     _ensure_default_rbac_seed(db_session)
     uid = f"real-{uuid.uuid4().hex[:6]}"
     db_session.add(
-        UserAccount(user_id=uid, email=f"{uid}@example.com", name="Real", status="active")
+        UserAccount(
+            user_id=uid, email=f"{uid}@example.com", name="Real", status="active"
+        )
     )
     db_session.commit()
     bo = _member(gov, R.BUSINESS_OWNER, uid)
@@ -508,7 +602,10 @@ def test_real_session_token_exercises_guard_in_require_user(
     r = test_client.get("/v1/ai-systems", headers=headers)
     assert r.status_code == 200, r.text
     assert {s["id"] for s in r.json()} == {str(mine.id)}
-    assert test_client.get(f"/v1/ai-systems/{other.id}", headers=headers).status_code == 404
+    assert (
+        test_client.get(f"/v1/ai-systems/{other.id}", headers=headers).status_code
+        == 404
+    )
     assert test_client.get("/v1/portfolio/summary", headers=headers).status_code == 403
     assert test_client.get("/v1/finops/summary", headers=headers).status_code == 403
 
@@ -518,7 +615,10 @@ def test_business_owner_approvals_are_scoped_and_reads_do_not_mutate(http, world
     assert c.get("/v1/approval-requests").json() == []
     assert c.get(f"/v1/approval-requests/{uuid.uuid4()}").status_code == 404
     # Cancel/create are write permissions the role does not hold and is not routed.
-    assert c.post(f"/v1/approval-requests/{uuid.uuid4()}/cancel", json={}).status_code == 403
+    assert (
+        c.post(f"/v1/approval-requests/{uuid.uuid4()}/cancel", json={}).status_code
+        == 403
+    )
     # Roles without approvals:approve cannot decide.
     for who in ("fin", "sec", "comp"):
         r = http(world[who]["user_id"]).post(
@@ -534,8 +634,11 @@ def _span(db, system_id, *, state, currency="USD", **amounts):
 
     db.add(
         RuntimeMeteringSpan(
-            ai_system_id=system_id, cost_state=state, currency=currency,
-            started_at=datetime.now(timezone.utc), **amounts,
+            ai_system_id=system_id,
+            cost_state=state,
+            currency=currency,
+            started_at=datetime.now(timezone.utc),
+            **amounts,
         )
     )
     db.commit()
@@ -563,7 +666,10 @@ def test_business_summary_is_scoped_and_costs_reconcile(http, world, gov, db_ses
     assert cost["EUR"]["measured"] == 7.0  # never summed into USD
     # world seeds one MEDIUM incident per system; a2's must not be counted.
     assert body["widgets"]["incidents"]["data"]["open_total"] == 2
-    assert body["widgets"]["incidents"]["data"]["by_severity"] == {"MEDIUM": 1, "HIGH": 1}
+    assert body["widgets"]["incidents"]["data"]["by_severity"] == {
+        "MEDIUM": 1,
+        "HIGH": 1,
+    }
 
 
 def test_business_summary_zero_assignments_and_other_roles(http, world):
@@ -571,18 +677,29 @@ def test_business_summary_zero_assignments_and_other_roles(http, world):
     assert body["systems"] == []
     assert body["widgets"]["systems"]["state"] == "no_data"
     # Not the AI owner view, and not reachable by other profiles.
-    assert http(world["bo1"]["user_id"]).get("/v1/dashboard/owner/summary").status_code == 403
+    assert (
+        http(world["bo1"]["user_id"]).get("/v1/dashboard/owner/summary").status_code
+        == 403
+    )
     for who in ("fin", "sec", "comp"):
         c = http(world[who]["user_id"])
         assert c.get("/v1/dashboard/business/summary").status_code == 403
         assert c.get("/v1/dashboard/owner/summary").status_code == 403
-    assert http(world["bo1"]["user_id"]).get("/v1/dashboard/business/summary?period=9y").status_code == 422
+    assert (
+        http(world["bo1"]["user_id"])
+        .get("/v1/dashboard/business/summary?period=9y")
+        .status_code
+        == 422
+    )
 
 
 def test_owner_summary_uses_ai_owner_assignment_only(http, world):
     body = http(world["aso"]["user_id"]).get("/v1/dashboard/owner/summary").json()
     assert [s["ai_system_id"] for s in body["systems"]] == [str(world["a1"].id)]
-    assert http(world["aso"]["user_id"]).get("/v1/dashboard/business/summary").status_code == 403
+    assert (
+        http(world["aso"]["user_id"]).get("/v1/dashboard/business/summary").status_code
+        == 403
+    )
 
 
 def _posture(http, world):
@@ -597,13 +714,25 @@ def test_compliance_summary_denominators(http, world, db_session):
     from datetime import datetime, timedelta, timezone
 
     from rai_gateway.models.governance import (
-        ControlAssessment, ControlFramework, ControlMapping, ControlObjective,
-        ControlRequirement, GovernanceException,
+        ControlAssessment,
+        ControlFramework,
+        ControlMapping,
+        ControlObjective,
+        ControlRequirement,
+        GovernanceException,
     )
 
-    before = _posture(http, world)["controls"].get("data", {"overall": {"applicable": 0, "counts": {}, "gaps": 0}, "records_without_framework_mapping": 0})
+    before = _posture(http, world)["controls"].get(
+        "data",
+        {
+            "overall": {"applicable": 0, "counts": {}, "gaps": 0},
+            "records_without_framework_mapping": 0,
+        },
+    )
     before_work = _posture(http, world)["governance_work"]["data"]
-    fw = ControlFramework(framework_key=f"int-{uuid.uuid4().hex[:6]}", name="Internal", created_by="t")
+    fw = ControlFramework(
+        framework_key=f"int-{uuid.uuid4().hex[:6]}", name="Internal", created_by="t"
+    )
     db_session.add(fw)
     db_session.flush()
     obj = ControlObjective(framework_id=fw.id, code="O1", title="O", category="C")
@@ -611,33 +740,51 @@ def test_compliance_summary_denominators(http, world, db_session):
     db_session.flush()
     reqs = []
     for k in range(7):
-        r = ControlRequirement(objective_id=obj.id, requirement_key=f"R{k}", statement="s")
+        r = ControlRequirement(
+            objective_id=obj.id, requirement_key=f"R{k}", statement="s"
+        )
         db_session.add(r)
         reqs.append(r)
     db_session.flush()
     # Same requirement mapped to two frameworks: counted once overall, once in each.
     for fwname in ("NIST AI RMF", "ISO/IEC 42001"):
-        db_session.add(ControlMapping(
-            internal_requirement_id=reqs[0].id, external_framework=fwname,
-            external_requirement_id="x"))
+        db_session.add(
+            ControlMapping(
+                internal_requirement_id=reqs[0].id,
+                external_framework=fwname,
+                external_requirement_id="x",
+            )
+        )
     sid = world["a1"].id
     past = datetime.now(timezone.utc) - timedelta(days=1)
     spec = [
-        ("REQUIRED", "SATISFIED", None),            # satisfied
-        ("REQUIRED", "SATISFIED", past),            # expired -> not satisfied
-        ("REQUIRED", "NOT_ASSESSED", None),         # unassessed counts in denominator
-        ("REQUIRED", "EXCEPTION_APPROVED", None),   # not satisfied, own bucket
-        ("NOT_APPLICABLE", "NOT_APPLICABLE", None), # excluded
-        ("CONDITIONAL", "NOT_ASSESSED", None),      # unresolved conditional: excluded
-        ("OPTIONAL", "NOT_ASSESSED", None),         # excluded
+        ("REQUIRED", "SATISFIED", None),  # satisfied
+        ("REQUIRED", "SATISFIED", past),  # expired -> not satisfied
+        ("REQUIRED", "NOT_ASSESSED", None),  # unassessed counts in denominator
+        ("REQUIRED", "EXCEPTION_APPROVED", None),  # not satisfied, own bucket
+        ("NOT_APPLICABLE", "NOT_APPLICABLE", None),  # excluded
+        ("CONDITIONAL", "NOT_ASSESSED", None),  # unresolved conditional: excluded
+        ("OPTIONAL", "NOT_ASSESSED", None),  # excluded
     ]
-    for r, (app, status, until) in zip(reqs, spec):
-        db_session.add(ControlAssessment(
-            ai_system_id=sid, control_requirement_id=r.id, applicability=app,
-            status=status, valid_until=until))
-    db_session.add(GovernanceException(
-        ai_system_id=sid, business_justification="SECRET-JUSTIFICATION", requester="t",
-        status="APPROVED", valid_until=datetime.now(timezone.utc) + timedelta(days=3)))
+    for r, (applic, status, until) in zip(reqs, spec):
+        db_session.add(
+            ControlAssessment(
+                ai_system_id=sid,
+                control_requirement_id=r.id,
+                applicability=applic,
+                status=status,
+                valid_until=until,
+            )
+        )
+    db_session.add(
+        GovernanceException(
+            ai_system_id=sid,
+            business_justification="SECRET-JUSTIFICATION",
+            requester="t",
+            status="APPROVED",
+            valid_until=datetime.now(timezone.utc) + timedelta(days=3),
+        )
+    )
     db_session.commit()
 
     r = http(world["comp"]["user_id"]).get("/v1/dashboard/compliance/summary")
@@ -660,7 +807,11 @@ def test_compliance_summary_denominators(http, world, db_session):
     assert delta("excluded_optional") == 1
     # R0 is mapped to two frameworks: reported in each, counted once overall.
     assert {"NIST AI RMF", "ISO/IEC 42001"} <= set(controls["by_framework"])
-    assert controls["records_without_framework_mapping"] - before["records_without_framework_mapping"] == 6
+    assert (
+        controls["records_without_framework_mapping"]
+        - before["records_without_framework_mapping"]
+        == 6
+    )
     work = r.json()["widgets"]["governance_work"]["data"]
     assert (
         work["exceptions"]["approved_expiring_within_horizon"]
@@ -669,7 +820,12 @@ def test_compliance_summary_denominators(http, world, db_session):
     )
     assert r.json()["widgets"]["evidence"]["state"] == "unavailable"
     for who in ("bo1", "fin", "sec"):
-        assert http(world[who]["user_id"]).get("/v1/dashboard/compliance/summary").status_code == 403
+        assert (
+            http(world[who]["user_id"])
+            .get("/v1/dashboard/compliance/summary")
+            .status_code
+            == 403
+        )
 
 
 def test_empty_posture_has_no_rate_not_zero():
@@ -678,4 +834,6 @@ def test_empty_posture_has_no_rate_not_zero():
     empty = _tally([])
     assert empty["applicable"] == 0 and empty["satisfaction_rate"] is None
     only_excluded = _tally(["excluded_optional", "conditional_unresolved"])
-    assert only_excluded["applicable"] == 0 and only_excluded["satisfaction_rate"] is None
+    assert (
+        only_excluded["applicable"] == 0 and only_excluded["satisfaction_rate"] is None
+    )

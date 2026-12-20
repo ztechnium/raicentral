@@ -178,9 +178,7 @@ def claim_system(db: Session, tenant: TenantContext, system_id: UUID) -> None:
         .first()
     )
     if row is None:
-        row = AISystemAccountability(
-            ai_system_id=system_id, created_by=tenant.user_id
-        )
+        row = AISystemAccountability(ai_system_id=system_id, created_by=tenant.user_id)
         db.add(row)
     row.ai_system_owner_membership_id = membership_ids[0]
     db.commit()

@@ -38,6 +38,9 @@ from rai_gateway.core.observability import (
 )
 from rai_gateway.core.public_url import PublicDocsPrefixMiddleware
 from rai_gateway.core.security_api import router as security_router
+from rai_gateway.dashboard.assigned import router as dashboard_assigned_router
+from rai_gateway.dashboard.compliance import router as dashboard_compliance_router
+from rai_gateway.dashboard.security import router as dashboard_security_router
 from rai_gateway.data_access.api import router as data_access_router
 from rai_gateway.discovery.api import router as discovery_router
 from rai_gateway.evaluations.api import router as evaluations_router
@@ -57,9 +60,6 @@ from rai_gateway.policy.api import router as policy_router
 from rai_gateway.portfolio.api import router as portfolio_router
 from rai_gateway.prompt_capture.api import router as prompt_capture_router
 from rai_gateway.provider_gateway.router import router as provider_gateway_router
-from rai_gateway.dashboard.assigned import router as dashboard_assigned_router
-from rai_gateway.dashboard.compliance import router as dashboard_compliance_router
-from rai_gateway.dashboard.security import router as dashboard_security_router
 from rai_gateway.public_product.first_run_api import router as first_run_router
 from rai_gateway.public_product.welcome_api import router as welcome_router
 from rai_gateway.registry.api import router as registry_router
@@ -70,13 +70,13 @@ from rai_gateway.runtime_sandbox.api import router as runtime_sandbox_router
 from rai_gateway.sdk.api import admin_router as productization_admin_router
 from rai_gateway.sdk.api import router as sdk_router
 from rai_gateway.services.admin_console import router as admin_router
-from rai_gateway.tenancy.saas_api import router as saas_tenancy_router
 from rai_gateway.services.llm_providers import get_llm_provider
 from rai_gateway.services.prompt_catalog import PromptCatalogService
 from rai_gateway.services.provider_settings_store import (
     load_provider_settings_into_runtime,
 )
 from rai_gateway.services.rai_guard import RaiGuardService
+from rai_gateway.tenancy.saas_api import router as saas_tenancy_router
 from rai_gateway.trajectory_observability.api import (
     router as trajectory_observability_router,
 )

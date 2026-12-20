@@ -192,9 +192,7 @@ def decide_scope(
     """Operation-level scope: ``(allowed, systems)``; ``systems`` None = org-wide."""
     perms = _role_permissions(db, {m.role for m in memberships})
     granting = [
-        m
-        for m in memberships
-        if permission in perms[m.role] or "*" in perms[m.role]
+        m for m in memberships if permission in perms[m.role] or "*" in perms[m.role]
     ]
     if not granting:
         return False, None

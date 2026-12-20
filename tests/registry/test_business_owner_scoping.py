@@ -160,7 +160,7 @@ def test_new_role_alone_is_not_owner_scoped_and_has_no_registry_access(new_role)
 
 @pytest.mark.parametrize("new_role", NEW_ROLES)
 def test_new_roles_seed_idempotently_and_map(db_session, new_role):
-    from rai_gateway.models.database import RolePermission, RoleDefinition
+    from rai_gateway.models.database import RoleDefinition, RolePermission
 
     rbac = TENANT_ROLE_TO_RBAC_ROLE[new_role.value]
     assert _normalize_role(new_role.value) == rbac

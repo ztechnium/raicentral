@@ -5,6 +5,7 @@ import { Kpi, stateOf } from "@/components/reports/kpi";
 import { BarList, type BarItem } from "@/components/reports/bar-list";
 import { NotConfigured, QueryPanel } from "@/components/reports/states";
 import { useViewQuery, type ViewContext } from "@/components/reports/view-context";
+import { measuredSpend } from "@/lib/dashboard/metrics";
 import { reportsClient, type FinOpsSummary } from "@/lib/reports/client";
 import { formatCount, formatMoney, formatPercent, humanize } from "@/lib/reports/format";
 import type { BudgetStatus } from "@/lib/reports/types";
@@ -16,15 +17,6 @@ const METRIC_UNIT: Record<string, string> = {
   ACTION_COUNT: "actions",
   TOOL_COUNT: "tool calls",
 };
-
-/** Measured (billed + metered + actual) spend; null when no state reported any. */
-function measuredSpend(totals?: FinOpsSummary["totals"]): number | null {
-  if (!totals) return null;
-  const parts = [totals.billed_cost, totals.metered_cost, totals.actual_cost].filter(
-    (v): v is number => typeof v === "number",
-  );
-  return parts.length ? parts.reduce((a, b) => a + b, 0) : null;
-}
 
 function groupByMetric(budgets: BudgetStatus[]): Map<string, BudgetStatus[]> {
   const groups = new Map<string, BudgetStatus[]>();
