@@ -57,6 +57,9 @@ from rai_gateway.policy.api import router as policy_router
 from rai_gateway.portfolio.api import router as portfolio_router
 from rai_gateway.prompt_capture.api import router as prompt_capture_router
 from rai_gateway.provider_gateway.router import router as provider_gateway_router
+from rai_gateway.dashboard.assigned import router as dashboard_assigned_router
+from rai_gateway.dashboard.compliance import router as dashboard_compliance_router
+from rai_gateway.dashboard.security import router as dashboard_security_router
 from rai_gateway.public_product.first_run_api import router as first_run_router
 from rai_gateway.public_product.welcome_api import router as welcome_router
 from rai_gateway.registry.api import router as registry_router
@@ -118,6 +121,9 @@ app.include_router(lineage_router)
 app.include_router(welcome_router)
 app.include_router(first_run_router)
 app.include_router(health_router)
+app.include_router(dashboard_security_router)
+app.include_router(dashboard_assigned_router)
+app.include_router(dashboard_compliance_router)
 app.include_router(security_router)
 
 register_assistant(app)

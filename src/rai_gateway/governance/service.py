@@ -992,11 +992,14 @@ class GovernanceService:
         self,
         *,
         ai_system_id: UUID | None = None,
+        ai_system_ids: set[UUID] | None = None,
         status: str | None = None,
         limit: int = 50,
         offset: int = 0,
     ) -> list[dict[str, Any]]:
         q = self._db.query(GovernanceReview)
+        if ai_system_ids is not None:
+            q = q.filter(GovernanceReview.ai_system_id.in_(ai_system_ids))
         if ai_system_id:
             q = q.filter(GovernanceReview.ai_system_id == ai_system_id)
         if status:
@@ -1453,11 +1456,14 @@ class GovernanceService:
         self,
         *,
         ai_system_id: UUID | None = None,
+        ai_system_ids: set[UUID] | None = None,
         status: str | None = None,
         limit: int = 50,
         offset: int = 0,
     ) -> list[dict[str, Any]]:
         q = self._db.query(GovernanceException)
+        if ai_system_ids is not None:
+            q = q.filter(GovernanceException.ai_system_id.in_(ai_system_ids))
         if ai_system_id:
             q = q.filter(GovernanceException.ai_system_id == ai_system_id)
         if status:
