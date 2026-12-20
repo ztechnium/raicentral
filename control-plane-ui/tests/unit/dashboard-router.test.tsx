@@ -10,6 +10,7 @@ const state = vi.hoisted(() => ({
   user: { id: "u1" } as { id: string } | null,
   org: { id: "o1" } as { id: string } | null,
   permissions: [] as string[],
+  features: undefined as { role_dashboards?: boolean } | undefined,
 }));
 
 vi.mock("next/navigation", () => ({
@@ -23,6 +24,7 @@ vi.mock("@/lib/hooks/use-auth", () => ({
   usePermissions: () => ({
     isLoading: state.permsLoading,
     tenant: { permissions: state.permissions },
+    features: state.features,
   }),
 }));
 vi.mock("@/lib/hooks/use-role-preview", () => ({
@@ -66,6 +68,7 @@ beforeEach(() => {
     user: { id: "u1" },
     org: { id: "o1" },
     permissions: [],
+    features: undefined,
   });
   window.localStorage.clear();
 });
@@ -143,5 +146,35 @@ describe("dashboard router (TEST-02)", () => {
     state.roles = [];
     render(<DashboardPage />);
     expect(screen.getByTestId("profile").textContent).toBe("organization_admin");
+  });
+});
+
+describe("role dashboards feature flag (rollback)", () => {
+  it.each([
+    ["ORGANIZATION_ADMIN", "organization_admin"],
+    ["RAI_OFFICER", "rai_officer"],
+  ])("flag off keeps %s on its pre-existing overview", (role, expected) => {
+    state.roles = [role];
+    state.features = { role_dashboards: false };
+    render(<DashboardPage />);
+    expect(screen.getByTestId("profile").textContent).toBe(expected);
+  });
+
+  it.each(["COMPLIANCE_OFFICER", "FINANCIAL_OFFICER", "BUSINESS_OWNER", "AI_SYSTEM_OWNER"])(
+    "flag off sends %s to the permission-based welcome with no profile dashboard",
+    (role) => {
+      state.roles = [role];
+      state.features = { role_dashboards: false };
+      render(<DashboardPage />);
+      expect(screen.queryByTestId("profile")).toBeNull();
+      expect(screen.getByText("Welcome")).toBeTruthy();
+    },
+  );
+
+  it("an unreported flag leaves the dashboards on", () => {
+    state.roles = ["FINANCIAL_OFFICER"];
+    state.features = undefined;
+    render(<DashboardPage />);
+    expect(screen.getByTestId("profile").textContent).toBe("financial");
   });
 });

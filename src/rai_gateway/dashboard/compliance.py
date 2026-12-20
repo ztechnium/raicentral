@@ -38,7 +38,11 @@ from rai_gateway.models.governance import (
     GovernanceReview,
 )
 
-router = APIRouter(prefix="/v1/dashboard/compliance", tags=["dashboard"])
+router = APIRouter(
+    prefix="/v1/dashboard/compliance",
+    tags=["dashboard"],
+    dependencies=[Depends(envelope.require_role_dashboards_enabled)],
+)
 
 HORIZON_DAYS = 14
 ROW_CAP = 50_000

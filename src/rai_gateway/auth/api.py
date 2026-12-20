@@ -303,10 +303,13 @@ def me(
 def auth_context(
     tenant: TenantContext = Depends(require_tenant),
 ) -> dict[str, Any]:
+    from rai_gateway.core.config import settings
+
     return {
         "roles": list(tenant.roles),
         "permissions": sorted(tenant.permissions),
         "memberships": [str(membership_id) for membership_id in tenant.membership_ids],
+        "features": {"role_dashboards": bool(settings.role_dashboards_enabled)},
     }
 
 

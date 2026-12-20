@@ -22,7 +22,11 @@ from rai_gateway.dashboard import envelope
 from rai_gateway.models.governance import AIIncident
 from rai_gateway.models.registry import AISystem
 
-router = APIRouter(prefix="/v1/dashboard/security", tags=["dashboard"])
+router = APIRouter(
+    prefix="/v1/dashboard/security",
+    tags=["dashboard"],
+    dependencies=[Depends(envelope.require_role_dashboards_enabled)],
+)
 
 # Incident categories with a verified security meaning (governance taxonomy).
 SECURITY_INCIDENT_CATEGORIES = (

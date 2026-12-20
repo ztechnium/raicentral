@@ -39,7 +39,11 @@ from rai_gateway.models.metering import RuntimeMeteringSpan as Span
 from rai_gateway.models.registry import AISystem
 from rai_gateway.models.risk_intelligence import RuntimeRiskFinding
 
-router = APIRouter(prefix="/v1/dashboard", tags=["dashboard"])
+router = APIRouter(
+    prefix="/v1/dashboard",
+    tags=["dashboard"],
+    dependencies=[Depends(envelope.require_role_dashboards_enabled)],
+)
 
 PERIODS = {
     "24h": timedelta(hours=24),

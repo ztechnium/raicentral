@@ -8,6 +8,10 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any
 
+from fastapi import HTTPException
+
+from rai_gateway.core.config import settings
+
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -33,3 +37,15 @@ def no_data(reason: str) -> dict[str, Any]:
 
 def unavailable(reason: str) -> dict[str, Any]:
     return {"state": "unavailable", "reason": reason}
+
+
+def require_role_dashboards_enabled() -> None:
+    """Router dependency: the dashboard projections are a switchable feature."""
+    if not settings.role_dashboards_enabled:
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "error": "FEATURE_DISABLED",
+                "message": "Role dashboards are disabled",
+            },
+        )

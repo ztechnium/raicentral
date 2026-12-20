@@ -18,6 +18,7 @@ import {
 import { useAuth, useOrganization, usePermissions } from "@/lib/hooks/use-auth";
 import { useRolePreview } from "@/lib/hooks/use-role-preview";
 
+const LEGACY_PROFILES: DashboardProfileId[] = ["organization_admin", "rai_officer"];
 const PERSONAL_PROFILES: DashboardProfileId[] = ["business_owner", "ai_system_owner"];
 
 function ProfileView({ profile }: { profile: DashboardProfileId }) {
@@ -42,7 +43,10 @@ function ProfileView({ profile }: { profile: DashboardProfileId }) {
 function DashboardRouter() {
   const { user, isLoading: authLoading } = useAuth();
   const { activeOrganization } = useOrganization();
-  const { isLoading: permissionsLoading } = usePermissions();
+  const { isLoading: permissionsLoading, features } = usePermissions();
+  // Rollback switch: false restores the pre-role-dashboards behaviour (admin overview for
+  // administrators and RAI officers, a permission-based welcome for everyone else).
+  const profilesEnabled = features?.role_dashboards !== false;
   const { effectiveRoles, effectiveIsPlatformAdmin, isPreviewing } = useRolePreview();
   const [preferred, setPreferred] = useState<string | null>(null);
 
@@ -61,11 +65,15 @@ function DashboardRouter() {
   }
 
   const roles = effectiveRoles;
-  const options = availableProfiles(roles);
+  const options = availableProfiles(roles).filter(
+    (id) => profilesEnabled || LEGACY_PROFILES.includes(id),
+  );
   // A platform operator without tenant roles keeps the organization overview.
-  const profile: DashboardProfileId | null =
+  const resolved: DashboardProfileId | null =
     resolveProfile(roles, preferred) ??
     (effectiveIsPlatformAdmin && roles.length === 0 ? "organization_admin" : null);
+  const profile =
+    resolved && (profilesEnabled || LEGACY_PROFILES.includes(resolved)) ? resolved : null;
 
   const choose = (next: string) => {
     if (prefKey) window.localStorage.setItem(prefKey, next);

@@ -170,3 +170,32 @@ def test_allowed_request_is_not_audited(http, gov, monkeypatch):
     adm = _member(gov, R.ORGANIZATION_ADMIN)
     assert http(adm["user_id"]).get("/v1/portfolio/summary").status_code == 200
     assert seen == []
+
+
+def test_dashboard_feature_flag_is_a_presentation_rollback_only(http, gov, monkeypatch):
+    """Flag off: projections 404 and /auth/context says so; authorization stays on."""
+    from rai_gateway.core.config import settings
+
+    fin = _member(gov, R.FINANCIAL_OFFICER)
+    c = http(fin["user_id"])
+    assert c.get("/v1/auth/context").json()["features"] == {"role_dashboards": True}
+
+    monkeypatch.setattr(settings, "role_dashboards_enabled", False)
+    assert c.get("/v1/auth/context").json()["features"] == {"role_dashboards": False}
+    adm = _member(gov, R.ORGANIZATION_ADMIN)
+    ca = http(adm["user_id"])
+    for path in (
+        "/v1/dashboard/security/summary",
+        "/v1/dashboard/compliance/summary",
+        "/v1/dashboard/business/summary",
+        "/v1/dashboard/owner/summary",
+    ):
+        assert ca.get(path).status_code == 404, path
+    # Security is not feature-gated: a role without the permission is still refused.
+    c = http(fin["user_id"])
+    assert c.get("/v1/governance-reviews").status_code == 403
+    assert c.get("/v1/incidents").status_code == 403
+
+    monkeypatch.setattr(settings, "role_dashboards_enabled", True)
+    ca = http(adm["user_id"])  # the client is shared; re-select the caller
+    assert ca.get("/v1/dashboard/security/summary").status_code == 200
