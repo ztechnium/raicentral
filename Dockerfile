@@ -36,6 +36,9 @@ COPY data/ ./data/
 COPY scripts/seed_mcp_catalog.py ./scripts/seed_mcp_catalog.py
 COPY scripts/seed_policy_library.py ./scripts/seed_policy_library.py
 COPY scripts/attach_seeded_mcp_to_version.py ./scripts/attach_seeded_mcp_to_version.py
+COPY scripts/demo/ ./scripts/demo/
+COPY scripts/e2e/ ./scripts/e2e/
+COPY scripts/seed_runtime_scale_fixture.py ./scripts/seed_runtime_scale_fixture.py
 
 RUN groupadd -r appuser && useradd -r -g appuser appuser
 RUN sed -i 's/\r$//' /app/scripts/docker-entrypoint.sh && chmod +x /app/scripts/docker-entrypoint.sh

@@ -19,13 +19,6 @@ const PREVIEW_EVENT = "rai:preview-role-change";
 export const PREVIEWABLE_ROLES: { id: string; label: string }[] = [
   { id: "ORGANIZATION_ADMIN", label: "Organization Admin" },
   { id: "RAI_OFFICER", label: "RAI Officer" },
-  { id: "RISK_COMPLIANCE_REVIEWER", label: "Risk & Compliance Reviewer" },
-  { id: "BUSINESS_APPROVER", label: "Business Approver" },
-  { id: "AUDITOR", label: "Auditor" },
-  { id: "INCIDENT_MANAGER", label: "Incident Manager" },
-  { id: "AI_SYSTEM_OWNER", label: "AI System Owner" },
-  { id: "BUSINESS_OWNER", label: "Business Owner" },
-  { id: "TECHNICAL_OWNER", label: "Technical Owner" },
   { id: "FINANCIAL_OFFICER", label: "Financial Officer" },
   { id: "INFORMATION_SECURITY_OFFICER", label: "Information Security Officer" },
   { id: "COMPLIANCE_OFFICER", label: "Compliance Officer" },

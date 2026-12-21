@@ -25,6 +25,7 @@ from sqlalchemy.orm import sessionmaker
 # Ensure src is importable when run as a script.
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
+import rai_gateway.main  # noqa: E402,F401  (registers every model)
 from rai_gateway.evidence.conversation_projection import ConversationProjectionService
 from rai_gateway.evidence.domain import EvidenceEventType, EvidenceSourceType
 from rai_gateway.evidence.service import TrajectoryService
@@ -108,7 +109,7 @@ def main() -> int:
                 conversation_id=conversation_id,
                 client_session_id=f"{conversation_id}-turn-{t_idx}",
                 correlation_id=f"corr-{conversation_id}-{t_idx}",
-                started_at=started,
+                occurred_at=started,
             )
             svc.append_event(
                 trajectory,

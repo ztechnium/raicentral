@@ -98,6 +98,7 @@ DEFAULT_RBAC_ROLES: Dict[str, Dict[str, Any]] = {
         "name": "Organization Admin",
         "description": "Full management inside a single organization (not platform admin)",
         "permissions": [
+            "organization:reset",
             "onboarding:providers:manage",
             "onboarding:sources:read",
             "rules:read",

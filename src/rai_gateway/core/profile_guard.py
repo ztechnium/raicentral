@@ -158,6 +158,8 @@ LEGACY_ROUTE_RULES: tuple[RouteRule, ...] = (
         rf"{_ORG}/(members/{_UUID}|people/[^/]+)",
         "organization:members:manage",
     ),
+    _r("POST", rf"{_ORG}/reset", "organization:reset"),
+    _r("POST", rf"{_ORG}/seed-data", "organization:reset"),
     _r("GET", r"/v1/governance-reviews", "governance_review:read"),
     _r("POST", r"/v1/governance-reviews", "governance_review:read"),
     _r("GET", rf"/v1/governance-reviews/{_UUID}", "governance_review:read"),

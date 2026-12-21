@@ -14,6 +14,9 @@ scripts
 !scripts/seed_mcp_catalog.py
 !scripts/seed_policy_library.py
 !scripts/attach_seeded_mcp_to_version.py
+!scripts/demo
+!scripts/e2e
+!scripts/seed_runtime_scale_fixture.py
 *.md
 !README.md
 .env

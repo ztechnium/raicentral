@@ -2754,6 +2754,22 @@ export function removeOrganizationPerson(userId: string) {
   );
 }
 
+export function resetOrganization(payload: { confirmation: string; organization_name: string }) {
+  return apiPost<{
+    status: string;
+    tables_cleared: number;
+    rows_deleted: number;
+    source_files_removed: number;
+  }>("/v1/organization/reset", payload);
+}
+
+export function seedOrganizationData() {
+  return apiPost<{
+    status: "OK" | "PARTIAL";
+    steps: Record<string, { status: "OK" | "FAILED" | "SKIPPED"; error?: string; reason?: string }>;
+  }>("/v1/organization/seed-data", {});
+}
+
 export function attachAiSystemsToOrganization(
   organizationId: string,
   payload?: { include_from_other_orgs?: boolean; system_ids?: string[] },
@@ -2881,9 +2897,7 @@ export function listDiscoveryInventory(params?: {
   if (params?.limit != null) query.set("limit", String(params.limit));
   if (params?.offset != null) query.set("offset", String(params.offset));
   const suffix = query.toString() ? `?${query.toString()}` : "";
-  return apiGet<{ items: Array<Record<string, unknown>> }>(
-    `/v1/discovery/inventory${suffix}`,
-  );
+  return apiGet<{ items: Array<Record<string, unknown>> }>(`/v1/discovery/inventory${suffix}`);
 }
 
 export function upsertDiscoveryInventory(payload: {
@@ -2911,9 +2925,7 @@ export function listDiscoveryFindings(params?: {
   if (params?.limit != null) query.set("limit", String(params.limit));
   if (params?.offset != null) query.set("offset", String(params.offset));
   const suffix = query.toString() ? `?${query.toString()}` : "";
-  return apiGet<{ items: Array<Record<string, unknown>> }>(
-    `/v1/discovery/findings${suffix}`,
-  );
+  return apiGet<{ items: Array<Record<string, unknown>> }>(`/v1/discovery/findings${suffix}`);
 }
 
 export function runDiscoveryBypassScan(payload?: {
@@ -2932,19 +2944,13 @@ export function runDiscoveryBypassScan(payload?: {
 }
 
 /** RAI-WP64 runtime sandbox / peer trust */
-export function listSandboxProfiles(params?: {
-  status?: string;
-  limit?: number;
-  offset?: number;
-}) {
+export function listSandboxProfiles(params?: { status?: string; limit?: number; offset?: number }) {
   const query = new URLSearchParams();
   if (params?.status) query.set("status", params.status);
   if (params?.limit != null) query.set("limit", String(params.limit));
   if (params?.offset != null) query.set("offset", String(params.offset));
   const suffix = query.toString() ? `?${query.toString()}` : "";
-  return apiGet<{ items: Array<Record<string, unknown>> }>(
-    `/v1/runtime-sandbox/profiles${suffix}`,
-  );
+  return apiGet<{ items: Array<Record<string, unknown>> }>(`/v1/runtime-sandbox/profiles${suffix}`);
 }
 
 export function createSandboxProfile(payload: {
@@ -2963,15 +2969,12 @@ export function listSandboxSessions(params?: {
   offset?: number;
 }) {
   const query = new URLSearchParams();
-  if (params?.runtime_identity_id)
-    query.set("runtime_identity_id", params.runtime_identity_id);
+  if (params?.runtime_identity_id) query.set("runtime_identity_id", params.runtime_identity_id);
   if (params?.status) query.set("status", params.status);
   if (params?.limit != null) query.set("limit", String(params.limit));
   if (params?.offset != null) query.set("offset", String(params.offset));
   const suffix = query.toString() ? `?${query.toString()}` : "";
-  return apiGet<{ items: Array<Record<string, unknown>> }>(
-    `/v1/runtime-sandbox/sessions${suffix}`,
-  );
+  return apiGet<{ items: Array<Record<string, unknown>> }>(`/v1/runtime-sandbox/sessions${suffix}`);
 }
 
 export function listPeerTrustReceipts(params?: { limit?: number; offset?: number }) {

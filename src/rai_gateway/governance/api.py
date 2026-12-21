@@ -660,6 +660,52 @@ def _require_org_admin(tenant: TenantContext) -> None:
         )
 
 
+class OrganizationResetRequest(BaseModel):
+    confirmation: str = Field(..., description="Must equal 'DELETE ALL DATA'")
+    organization_name: str = Field(
+        ..., description="Must equal the current organization name"
+    )
+
+
+@router.post("/organization/reset")
+def reset_current_organization(
+    payload: OrganizationResetRequest,
+    tenant: TenantContext = Depends(require_organization_member),
+    db: Session = Depends(get_db),
+    svc: GovernanceService = Depends(_svc),
+):
+    """Irreversibly erase all organization data so a new organization can start."""
+    from rai_gateway.governance.reset import CONFIRMATION_PHRASE, reset_organization
+
+    _require_org_admin(tenant)
+    if payload.confirmation.strip() != CONFIRMATION_PHRASE:
+        raise RaiException(
+            error_code=ErrorCode.INVALID_REQUEST,
+            message=f"Type {CONFIRMATION_PHRASE} to confirm",
+        )
+    current = svc.get_governance_profile()["name"] or ""
+    if payload.organization_name.strip() != current.strip():
+        raise RaiException(
+            error_code=ErrorCode.INVALID_REQUEST,
+            message="Organization name does not match",
+        )
+    return reset_organization(
+        db, actor_user_id=tenant.user_id, tenant_id=tenant.tenant_id
+    )
+
+
+@router.post("/organization/seed-data")
+def seed_current_organization_data(
+    tenant: TenantContext = Depends(require_organization_member),
+    db: Session = Depends(get_db),
+):
+    """Seed all built-in reference and example data (idempotent)."""
+    from rai_gateway.governance.seed_all import seed_all_data
+
+    _require_org_admin(tenant)
+    return seed_all_data(db, actor=tenant.user_id)
+
+
 @router.patch("/organization/members/{membership_id}")
 def update_current_organization_member(
     membership_id: UUID,

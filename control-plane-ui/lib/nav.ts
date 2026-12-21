@@ -282,6 +282,12 @@ export const navSections: NavSection[] = [
         icon: "radio",
         roles: ["General Admin", "RAI Officer"],
       },
+      {
+        label: "Danger zone",
+        href: "/organization/settings",
+        icon: "shield",
+        roles: ["General Admin"],
+      },
     ],
   },
 ];
