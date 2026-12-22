@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
+import re
 import secrets
 from datetime import datetime, timezone
 from typing import Any
@@ -15,6 +17,9 @@ from rai_gateway.models.gateway_virtual_keys import (
     GatewayVirtualKeyUsageWindow,
 )
 from rai_gateway.models.identity import AgentRuntimeIdentity
+from rai_gateway.models.registry import ModelResource
+from rai_gateway.provider_gateway.credentials.domain import normalize_provider_name
+from rai_gateway.provider_gateway.model_management.service import KNOWN_PROVIDERS
 from rai_gateway.provider_gateway.virtual_keys.domain import (
     RATE_WINDOW_SECONDS,
     VIRTUAL_KEY_PREFIX,
@@ -54,13 +59,77 @@ def _floor_window_start(now: datetime, window_seconds: int) -> datetime:
     return datetime.fromtimestamp(floored, tz=timezone.utc)
 
 
-def _normalize_list(values: list[str] | None) -> list[str]:
+_METADATA_ALLOWLIST = frozenset(
+    {"description", "owner", "purpose", "environment_label"}
+)
+_SECRETISH = re.compile(
+    r"(secret|token|password|authorization|api[_-]?key|sk-|rai_vk_)", re.I
+)
+MAX_RPM = 10_000
+MAX_TPM = 10_000_000
+MAX_BUDGET_TOKENS = 100_000_000
+
+
+def _normalize_list(values: list[str] | None, *, providers: bool = False) -> list[str]:
     out: list[str] = []
     for raw in values or []:
         item = str(raw or "").strip()
+        if providers:
+            item = normalize_provider_name(item) if item else ""
+        else:
+            item = item.lower() if item else ""
         if item and item not in out:
             out.append(item)
     return out
+
+
+def _as_utc(value: datetime | None) -> datetime | None:
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
+def _sanitize_metadata(metadata: dict[str, Any] | None) -> dict[str, Any]:
+    clean: dict[str, Any] = {}
+    for key, value in dict(metadata or {}).items():
+        name = str(key or "").strip()
+        if name not in _METADATA_ALLOWLIST:
+            raise VirtualKeyError(
+                "INVALID_METADATA",
+                f"metadata key '{name}' is not allowed",
+            )
+        if not isinstance(value, (str, int, float, bool)) and value is not None:
+            raise VirtualKeyError("INVALID_METADATA", "metadata values must be scalars")
+        text = "" if value is None else str(value)
+        if _SECRETISH.search(name) or _SECRETISH.search(text):
+            raise VirtualKeyError(
+                "INVALID_METADATA", "metadata must not contain secrets"
+            )
+        if len(text) > 256:
+            raise VirtualKeyError("INVALID_METADATA", "metadata value is too long")
+        clean[name] = value
+    return clean
+
+
+def _validate_limit(value: int | None, *, name: str, ceiling: int, code: str) -> None:
+    if value is None:
+        return
+    if value < 1:
+        raise VirtualKeyError(code, f"{name} must be >= 1 when set")
+    if value > ceiling:
+        raise VirtualKeyError(code, f"{name} exceeds the maximum of {ceiling}")
+
+
+def _tenant_matches(row_tenant: UUID | None, tenant_id: UUID | None) -> bool:
+    if tenant_id is None:
+        return True
+    if row_tenant is None:
+        from rai_gateway.core.config import settings
+
+        return (settings.tenancy_mode or "single").lower() != "multi"
+    return str(row_tenant) == str(tenant_id)
 
 
 class VirtualKeyService:
@@ -84,6 +153,7 @@ class VirtualKeyService:
         budget_window_seconds: int = 3600,
         expires_at: datetime | None = None,
         metadata: dict[str, Any] | None = None,
+        tenant_id: UUID | None = None,
     ) -> IssuedVirtualKey:
         label = (name or "").strip()
         if not label:
@@ -103,14 +173,35 @@ class VirtualKeyService:
                 "IDENTITY_INACTIVE",
                 "cannot issue virtual key for non-active runtime identity",
             )
-        if rpm_limit is not None and rpm_limit < 1:
-            raise VirtualKeyError("INVALID_RPM", "rpm_limit must be >= 1 when set")
-        if tpm_limit is not None and tpm_limit < 1:
-            raise VirtualKeyError("INVALID_TPM", "tpm_limit must be >= 1 when set")
-        if budget_token_limit is not None and budget_token_limit < 1:
+        environments = _normalize_list(allowed_environments)
+        providers = _normalize_list(allowed_providers, providers=True)
+        models = _normalize_list(allowed_models)
+        self._validate_catalog_scope(providers, models)
+        identity_environment = (identity.environment or "").strip().lower()
+        if (
+            identity_environment
+            and environments
+            and identity_environment not in environments
+        ):
             raise VirtualKeyError(
-                "INVALID_BUDGET", "budget_token_limit must be >= 1 when set"
+                "IDENTITY_ENVIRONMENT_MISMATCH",
+                "allowed_environments must include the runtime identity environment",
             )
+        _validate_limit(
+            rpm_limit, name="rpm_limit", ceiling=MAX_RPM, code="INVALID_RPM"
+        )
+        _validate_limit(
+            tpm_limit, name="tpm_limit", ceiling=MAX_TPM, code="INVALID_TPM"
+        )
+        _validate_limit(
+            budget_token_limit,
+            name="budget_token_limit",
+            ceiling=MAX_BUDGET_TOKENS,
+            code="INVALID_BUDGET",
+        )
+        expiry = _as_utc(expires_at)
+        if expiry is not None and expiry <= _utcnow():
+            raise VirtualKeyError("INVALID_EXPIRY", "expires_at must be in the future")
         prefix = f"{VIRTUAL_KEY_PREFIX}{secrets.token_hex(8)}"
         plaintext = f"{prefix}.{secrets.token_urlsafe(32)}"
         row = GatewayVirtualKey(
@@ -118,16 +209,17 @@ class VirtualKeyService:
             key_prefix=prefix,
             key_hash=_sha256_hex(plaintext),
             runtime_identity_id=runtime_identity_id,
+            tenant_id=tenant_id,
             status=VirtualKeyStatus.ACTIVE.value,
-            allowed_providers=_normalize_list(allowed_providers),
-            allowed_models=_normalize_list(allowed_models),
-            allowed_environments=_normalize_list(allowed_environments),
+            allowed_providers=providers,
+            allowed_models=models,
+            allowed_environments=environments,
             rpm_limit=rpm_limit,
             tpm_limit=tpm_limit,
             budget_token_limit=budget_token_limit,
             budget_window_seconds=max(60, int(budget_window_seconds or 3600)),
-            expires_at=expires_at,
-            metadata_=dict(metadata or {}),
+            expires_at=expiry,
+            metadata_=_sanitize_metadata(metadata),
             created_by=created_by,
         )
         self._db.add(row)
@@ -136,16 +228,49 @@ class VirtualKeyService:
         return IssuedVirtualKey(view=self._to_view(row), plaintext_secret=plaintext)
 
     def list_keys(
-        self, *, runtime_identity_id: UUID | None = None
+        self,
+        *,
+        runtime_identity_id: UUID | None = None,
+        tenant_id: UUID | None = None,
+        status: str | None = None,
+        provider: str | None = None,
+        search: str | None = None,
     ) -> list[VirtualKeyView]:
         q = self._db.query(GatewayVirtualKey)
         if runtime_identity_id is not None:
             q = q.filter(GatewayVirtualKey.runtime_identity_id == runtime_identity_id)
-        rows = q.order_by(GatewayVirtualKey.created_at.desc()).all()
-        return [self._to_view(r) for r in rows]
+        if tenant_id is not None:
+            from rai_gateway.core.config import settings
 
-    def get(self, key_id: UUID) -> VirtualKeyView:
-        return self._to_view(self._require_row(key_id))
+            if (settings.tenancy_mode or "single").lower() == "multi":
+                q = q.filter(GatewayVirtualKey.tenant_id == tenant_id)
+            else:
+                q = q.filter(
+                    (GatewayVirtualKey.tenant_id == tenant_id)
+                    | (GatewayVirtualKey.tenant_id.is_(None))
+                )
+        if status:
+            q = q.filter(GatewayVirtualKey.status == status.strip().upper())
+        rows = q.order_by(GatewayVirtualKey.created_at.desc()).all()
+        views = [self._to_view(r) for r in rows]
+        if provider:
+            wanted = normalize_provider_name(provider)
+            views = [
+                v
+                for v in views
+                if not v.allowed_providers or wanted in set(v.allowed_providers)
+            ]
+        if search:
+            needle = search.strip().lower()
+            views = [
+                v
+                for v in views
+                if needle in v.name.lower() or needle in v.key_prefix.lower()
+            ]
+        return views
+
+    def get(self, key_id: UUID, *, tenant_id: UUID | None = None) -> VirtualKeyView:
+        return self._to_view(self._require_row(key_id, tenant_id=tenant_id))
 
     def revoke(
         self,
@@ -153,17 +278,15 @@ class VirtualKeyService:
         *,
         reason: str | None = None,
         revoked_by: str | None = None,
+        tenant_id: UUID | None = None,
     ) -> VirtualKeyView:
-        row = self._require_row(key_id)
+        row = self._require_row(key_id, tenant_id=tenant_id)
         if row.status == VirtualKeyStatus.REVOKED.value:
             return self._to_view(row)
         row.status = VirtualKeyStatus.REVOKED.value
         row.revoked_at = _utcnow()
         row.revocation_reason = reason or "revoked"
-        meta = dict(row.metadata_ or {})
-        if revoked_by:
-            meta["revoked_by"] = revoked_by
-        row.metadata_ = meta
+        row.revoked_by = revoked_by
         self._db.commit()
         self._db.refresh(row)
         return self._to_view(row)
@@ -174,16 +297,18 @@ class VirtualKeyService:
         secret = (plaintext_secret or "").strip()
         if not looks_like_virtual_key(secret):
             return None
+        digest = _sha256_hex(secret)
         row = (
             self._db.query(GatewayVirtualKey)
-            .filter(GatewayVirtualKey.key_hash == _sha256_hex(secret))
+            .filter(GatewayVirtualKey.key_hash == digest)
             .first()
         )
-        if row is None:
+        if row is None or not hmac.compare_digest(row.key_hash, digest):
             return None
         if row.status == VirtualKeyStatus.REVOKED.value:
             return None
-        if row.expires_at and row.expires_at <= _utcnow():
+        expiry = _as_utc(row.expires_at)
+        if expiry and expiry <= _utcnow():
             if row.status != VirtualKeyStatus.EXPIRED.value:
                 row.status = VirtualKeyStatus.EXPIRED.value
                 self._db.commit()
@@ -204,8 +329,8 @@ class VirtualKeyService:
         environment: str | None = None,
     ) -> ScopeCheckResult:
         if view.allowed_providers:
-            wanted = (provider or "").strip().lower()
-            allowed = {p.lower() for p in view.allowed_providers}
+            wanted = normalize_provider_name(provider or "")
+            allowed = {normalize_provider_name(p) for p in view.allowed_providers}
             if not wanted or wanted not in allowed:
                 return ScopeCheckResult(
                     False,
@@ -375,8 +500,10 @@ class VirtualKeyService:
             )
         self._db.commit()
 
-    def usage_snapshot(self, key_id: UUID) -> dict[str, Any]:
-        row = self._require_row(key_id)
+    def usage_snapshot(
+        self, key_id: UUID, *, tenant_id: UUID | None = None
+    ) -> dict[str, Any]:
+        row = self._require_row(key_id, tenant_id=tenant_id)
         now = _utcnow()
         rate_start = _floor_window_start(now, RATE_WINDOW_SECONDS)
         budget_seconds = max(60, int(row.budget_window_seconds or 3600))
@@ -538,13 +665,42 @@ class VirtualKeyService:
             .first()
         )
 
-    def _require_row(self, key_id: UUID) -> GatewayVirtualKey:
+    def _validate_catalog_scope(self, providers: list[str], models: list[str]) -> None:
+        for provider in providers:
+            if provider not in KNOWN_PROVIDERS:
+                raise VirtualKeyError(
+                    "UNKNOWN_PROVIDER", f"unknown provider '{provider}'"
+                )
+        if not models:
+            return
+        catalog: dict[str, set[str]] = {}
+        for row in self._db.query(ModelResource).all():
+            name = (row.model_name or "").strip().lower()
+            if not name:
+                continue
+            catalog.setdefault(name, set()).add(
+                normalize_provider_name(row.provider or "")
+            )
+        allowed_providers = set(providers)
+        for model in models:
+            model_providers = catalog.get(model)
+            if not model_providers:
+                raise VirtualKeyError("UNKNOWN_MODEL", f"unknown model '{model}'")
+            if allowed_providers and not (model_providers & allowed_providers):
+                raise VirtualKeyError(
+                    "MODEL_PROVIDER_MISMATCH",
+                    f"model '{model}' is not registered for the allowed providers",
+                )
+
+    def _require_row(
+        self, key_id: UUID, *, tenant_id: UUID | None = None
+    ) -> GatewayVirtualKey:
         row = (
             self._db.query(GatewayVirtualKey)
             .filter(GatewayVirtualKey.id == key_id)
             .first()
         )
-        if row is None:
+        if row is None or not _tenant_matches(row.tenant_id, tenant_id):
             raise VirtualKeyError(
                 "VIRTUAL_KEY_NOT_FOUND", f"virtual key not found: {key_id}"
             )
@@ -568,8 +724,10 @@ class VirtualKeyService:
             expires_at=row.expires_at,
             revoked_at=row.revoked_at,
             revocation_reason=row.revocation_reason,
+            revoked_by=getattr(row, "revoked_by", None),
             last_used_at=row.last_used_at,
             metadata=dict(row.metadata_ or {}),
             created_by=row.created_by,
             created_at=row.created_at,
+            tenant_id=getattr(row, "tenant_id", None),
         )

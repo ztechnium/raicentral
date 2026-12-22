@@ -91,6 +91,8 @@ settings.llm_provider_api_key = get_secret("prod/rai/openai-key")
 
 Keys issued to client systems (e.g., `test_system`) for calling `/v1/execute`.
 
+**Deprecation:** Client API Keys remain available for existing `/v1/execute` consumers. They are deprecated pending migration and observation. New integrations should use runtime credentials or virtual keys on the provider gateway. Do not set `REQUIRE_API_KEY=false` to bypass authentication. Retirement happens only after known consumers have migrated and usage evidence supports removal. Successful legacy authentications emit the secret-free log event `legacy_client_api_key_used`.
+
 ### 📍 **Where They're Stored**
 
 | Component | Storage | Format | Security |

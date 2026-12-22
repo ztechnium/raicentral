@@ -28,13 +28,19 @@ Only `key_prefix` and SHA-256 `key_hash` are stored. Present the plaintext via t
 
 ## Admin API
 
-| Method | Path | Purpose |
-|---|---|---|
-| `GET` | `/v1/providers/virtual-keys` | List keys (optional `runtime_identity_id`) |
-| `POST` | `/v1/providers/virtual-keys` | Issue key (returns `plaintext_secret` once) |
-| `GET` | `/v1/providers/virtual-keys/{id}` | Get metadata (never the secret) |
-| `POST` | `/v1/providers/virtual-keys/{id}/revoke` | Revoke key |
-| `GET` | `/v1/providers/virtual-keys/{id}/usage` | Current window usage / reservations |
+Management routes require a human session. Runtime credentials and virtual keys cannot list, issue, or revoke keys. The server records the authenticated actor; `created_by` / `revoked_by` in the request body are ignored.
+
+| Method | Path | Permission | Purpose |
+|---|---|---|---|
+| `GET` | `/v1/providers/virtual-keys` | `virtual_keys:read` | List keys (optional `runtime_identity_id`) |
+| `POST` | `/v1/providers/virtual-keys` | `virtual_keys:issue` | Issue key (returns `plaintext_secret` once) |
+| `GET` | `/v1/providers/virtual-keys/{id}` | `virtual_keys:read` | Get metadata (never the secret) |
+| `POST` | `/v1/providers/virtual-keys/{id}/revoke` | `virtual_keys:revoke` | Revoke key |
+| `GET` | `/v1/providers/virtual-keys/{id}/usage` | `virtual_keys:read` | Current window usage / reservations |
+
+Issue responses set `Cache-Control: no-store`. Metadata keys are allowlisted (`description`, `owner`, `purpose`, `environment_label`) and must not contain secrets. Named providers and models must exist in the gateway catalog; unknown names are rejected rather than treated as aliases.
+
+The control plane shows **Virtual API Keys** on each runtime identity. Empty scope lists remain unrestricted for that dimension; the issue form requires an explicit confirmation before issuing an unrestricted key.
 
 Example issue body:
 
@@ -78,7 +84,7 @@ Reservations use database row locks (`SELECT … FOR UPDATE`) so concurrent requ
 ## Verification
 
 ```bash
-uv run pytest tests/provider_gateway/test_virtual_keys_wp20.py -q
+uv run pytest tests/provider_gateway/test_virtual_keys_wp20.py tests/provider_gateway/test_virtual_keys_rbac_byok.py -q
 ```
 
-Related: `tests/provider_gateway/test_unified_ai_gateway_wp17.py`, `test_routing_fallback_wp19.py`.
+Related: `tests/provider_gateway/test_unified_ai_gateway_wp17.py`, `test_routing_fallback_wp19.py`, [PROVIDER_CONNECTIONS_BYOK.md](./PROVIDER_CONNECTIONS_BYOK.md).

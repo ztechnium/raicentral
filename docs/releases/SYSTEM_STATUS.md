@@ -31,7 +31,8 @@ No certification has been granted. Words such as certified, compliant, or produc
 | Unified AI gateway | OpenAI-compatible `/providers/openai/v1` (and other provider mounts): govern-then-forward, receipts, cost attribution metadata (RAI-WP17) |
 | Cross-provider models | Provider/model catalog, credential allowlists, residency fields, health probes (RAI-WP18) |
 | Gateway routing | Route profiles, load balancing, circuit breakers, policy-checked fallback (RAI-WP19) |
-| Virtual keys | Scoped gateway keys, RPM/TPM limits, revocation, concurrent usage reservations (RAI-WP20) |
+| Virtual keys | Scoped gateway keys, RPM/TPM limits, revocation, concurrent usage reservations (RAI-WP20); console issue/revoke on runtime identities with `virtual_keys:*` permissions |
+| Provider connections | ENVIRONMENT secret references, runtime grants, fail-closed isolated routing when `PROVIDER_GATEWAY_ISOLATED_CREDENTIALS=true` |
 | Gateway response cache | Exact + semantic caching with tenant-safe keys, TTL, and policy revalidation (RAI-WP21) |
 | Streaming / multimodal | Safe streaming lifecycle, cooperative cancel, modality allowlist, stream usage settlement (RAI-WP22) |
 | Agent Control Spec | ACS v1.0.0 versioned adapter for MESSAGE / HANDOFF / TOOL_HOOK with authoritative decision preservation and conformance suite (RAI-WP16) |
@@ -61,7 +62,7 @@ No certification has been granted. Words such as certified, compliant, or produc
 | Tenant isolation | Core `tenants` table, membership/outbox `tenant_id`, API/job/cache/storage helpers; CE defaults to single tenant (RAI-WP39); defensive verification matrix for IDOR/SQL/jobs/events/cache/export/credentials/restore (RAI-WP49) |
 | Commercial licensing | Signed/versioned premium entitlements + private distribution descriptors; Core governance remains ungated (RAI-WP48) |
 | Product surface | Sign-in at `/`, `/sdk/v1`, webhooks, API keys, Python SDK, TypeScript SDK |
-| LLM prompt module | `POST /v1/execute`. Observed prompts open in Trajectories |
+| LLM prompt module | `POST /v1/execute`. Observed prompts open in Trajectories. Client API Keys remain supported and are deprecated pending migration |
 
 The console sidebar is Dashboard, Reports, Onboarding, AI Systems, Resource Catalog, Policy Library, RAI Rules, Runtime Identities, Trajectories, Approvals, Audit Explorer, Risk (including Evaluations and Deployment Gates), FinOps, Portfolio overview, Team & roles, API Keys, Settings, and Webhooks.
 

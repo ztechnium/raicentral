@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ClientIntegrationsPanel } from "@/components/client-integrations-panel";
 import { SdkIntegrationsPanel } from "@/components/sdk-integrations-panel";
+import { VirtualKeysPanel } from "@/components/virtual-keys-panel";
 import { SectionHeader } from "@/components/section-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -358,6 +359,12 @@ export default function RuntimeIdentityDetailPage() {
           />
         )}
       </Panel>
+
+      <VirtualKeysPanel
+        identityId={identityId}
+        identityStatus={identity.status}
+        identityEnvironment={identity.environment}
+      />
 
       <Panel
         title="Delegations"

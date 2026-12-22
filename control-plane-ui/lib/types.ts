@@ -566,6 +566,82 @@ export interface RuntimeCredentialSummary {
   plaintext_secret?: string;
 }
 
+export interface VirtualKeySummary {
+  id: string;
+  name: string;
+  key_prefix: string;
+  runtime_identity_id: string;
+  status: string;
+  allowed_providers: string[];
+  allowed_models: string[];
+  allowed_environments: string[];
+  rpm_limit?: number | null;
+  tpm_limit?: number | null;
+  budget_token_limit?: number | null;
+  budget_window_seconds: number;
+  expires_at?: string | null;
+  revoked_at?: string | null;
+  revocation_reason?: string | null;
+  revoked_by?: string | null;
+  last_used_at?: string | null;
+  metadata?: Record<string, unknown>;
+  created_by?: string | null;
+  created_at?: string | null;
+  plaintext_secret?: string;
+}
+
+export interface VirtualKeyUsage {
+  virtual_key_id: string;
+  rpm_limit?: number | null;
+  tpm_limit?: number | null;
+  budget_token_limit?: number | null;
+  current_window: Record<
+    string,
+    {
+      usage: number;
+      reserved: number;
+      window_start: string;
+      window_seconds: number;
+    }
+  >;
+}
+
+export interface ProviderConnectionSummary {
+  id: string;
+  credential_key: string;
+  provider: string;
+  credential_type: string;
+  secret_backend: string;
+  environment?: string | null;
+  status: string;
+  active_version: number;
+  last_validated_at?: string | null;
+  created_at?: string | null;
+  created_by: string;
+  has_pending_rotation: boolean;
+  secret_configured: boolean;
+  secret_reference_masked?: string | null;
+  grants?: Array<{
+    id: string;
+    runtime_identity_id: string;
+    status: string;
+    allowed_providers: string[];
+    allowed_models?: string[] | null;
+    environment?: string | null;
+  }>;
+}
+
+export interface ProviderConnectionReadiness {
+  runtime_identity_id: string;
+  ready: boolean;
+  grants: Array<{
+    grant_id: string;
+    connection_id: string;
+    provider: string;
+    status: string;
+  }>;
+}
+
 export interface DelegationScope {
   model_ids?: string[];
   data_source_ids?: string[];

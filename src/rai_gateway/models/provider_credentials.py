@@ -17,6 +17,7 @@ class ProviderCredentialRef(Base):
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     credential_key = Column(String, nullable=False, unique=True, index=True)
+    tenant_id = Column(UUID(as_uuid=True), nullable=True, index=True)
     provider = Column(String, nullable=False, index=True)
     credential_type = Column(String, nullable=False, default="API_KEY")
     secret_backend = Column(String, nullable=False, default="ENVIRONMENT")
@@ -62,6 +63,7 @@ class ProviderCredentialGrant(Base):
         nullable=False,
         index=True,
     )
+    tenant_id = Column(UUID(as_uuid=True), nullable=True, index=True)
     provider_credential_id = Column(
         UUID(as_uuid=True),
         ForeignKey("provider_credential_refs.id"),

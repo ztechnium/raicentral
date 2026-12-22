@@ -4,7 +4,7 @@ import hashlib
 import uuid
 from typing import Any, Dict, List, Optional
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
@@ -361,6 +361,7 @@ async def startup_event():
 async def execute_prompt(
     request: ExecuteRequest,
     http_request: Request,
+    response: Response,
     api_key_ctx: ApiKeyContext | None = Depends(get_api_key_context),
     db: Session = Depends(get_db),
 ):
@@ -369,6 +370,10 @@ async def execute_prompt(
 
     This is the main execution flow that implements the deterministic
     orchestration documented in the architecture diagrams.
+
+    Client API Keys (`X-API-Key`) are deprecated. Existing consumers keep
+    working until a retirement gate is met. Prefer runtime credentials or
+    virtual keys on the provider gateway.
     """
     trace_id = http_request.state.trace_id
     execution_id = str(uuid.uuid4())
@@ -385,6 +390,11 @@ async def execute_prompt(
             raise NotAllowedError(
                 "API key not allowed for requested system_id",
                 trace_id=trace_id,
+            )
+        if api_key_ctx is not None:
+            response.headers["Deprecation"] = "true"
+            response.headers["Link"] = (
+                '</docs/API_KEY_STORAGE.md>; rel="deprecation"; type="text/markdown"'
             )
 
         # Step 1: Resolve prompt and validate allowlist

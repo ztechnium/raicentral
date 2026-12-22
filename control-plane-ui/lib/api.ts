@@ -38,6 +38,10 @@ import type {
   AISystemHierarchy,
   RuntimeIdentitySummary,
   RuntimeCredentialSummary,
+  VirtualKeySummary,
+  VirtualKeyUsage,
+  ProviderConnectionSummary,
+  ProviderConnectionReadiness,
   DelegationSummary,
   DelegationScope,
   DelegationResourceCatalog,
@@ -1143,6 +1147,94 @@ export function revokeRuntimeCredential(identityId: string, credentialId: string
     `/v1/runtime-identities/${identityId}/credentials/${credentialId}/revoke`,
     {},
   );
+}
+
+export function listVirtualKeys(params?: {
+  runtime_identity_id?: string;
+  status?: string;
+  provider?: string;
+  search?: string;
+}) {
+  const query = new URLSearchParams();
+  if (params?.runtime_identity_id) query.set("runtime_identity_id", params.runtime_identity_id);
+  if (params?.status) query.set("status", params.status);
+  if (params?.provider) query.set("provider", params.provider);
+  if (params?.search) query.set("search", params.search);
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  return apiGet<{ virtual_keys: VirtualKeySummary[] }>(`/v1/providers/virtual-keys${suffix}`);
+}
+
+export function issueVirtualKey(payload: {
+  name: string;
+  runtime_identity_id: string;
+  allowed_providers?: string[];
+  allowed_models?: string[];
+  allowed_environments?: string[];
+  rpm_limit?: number;
+  tpm_limit?: number;
+  budget_token_limit?: number;
+  budget_window_seconds?: number;
+  expires_at?: string;
+}) {
+  return apiPost<VirtualKeySummary>("/v1/providers/virtual-keys", payload);
+}
+
+export function getVirtualKeyUsage(keyId: string) {
+  return apiGet<VirtualKeyUsage>(`/v1/providers/virtual-keys/${keyId}/usage`);
+}
+
+export function revokeVirtualKey(keyId: string, reason?: string) {
+  return apiPost<VirtualKeySummary>(`/v1/providers/virtual-keys/${keyId}/revoke`, {
+    reason,
+  });
+}
+
+export function listProviderConnections() {
+  return apiGet<{ connections: ProviderConnectionSummary[] }>("/v1/providers/connections");
+}
+
+export function createProviderConnection(payload: {
+  credential_key: string;
+  provider: string;
+  display_name?: string;
+  secret_reference: string;
+  environment?: string;
+  base_url_override?: string;
+}) {
+  return apiPost<ProviderConnectionSummary>("/v1/providers/connections", payload);
+}
+
+export function grantProviderConnection(
+  connectionId: string,
+  payload: {
+    runtime_identity_id: string;
+    allowed_providers?: string[];
+    allowed_models?: string[];
+    environment?: string;
+  },
+) {
+  return apiPost<{ id: string }>(`/v1/providers/connections/${connectionId}/grants`, payload);
+}
+
+export function validateProviderConnection(connectionId: string) {
+  return apiPost<{ status: string; configured: boolean; validated: boolean }>(
+    `/v1/providers/connections/${connectionId}/validate`,
+    {},
+  );
+}
+
+export function revokeProviderConnection(connectionId: string) {
+  return apiPost<ProviderConnectionSummary>(`/v1/providers/connections/${connectionId}/revoke`, {});
+}
+
+export function rotateProviderConnection(connectionId: string, pendingSecretReference: string) {
+  return apiPost<ProviderConnectionSummary>(`/v1/providers/connections/${connectionId}/rotate`, {
+    pending_secret_reference: pendingSecretReference,
+  });
+}
+
+export function getProviderConnectionReadiness(identityId: string) {
+  return apiGet<ProviderConnectionReadiness>(`/v1/providers/connections/readiness/${identityId}`);
 }
 
 export function getDelegationResources(versionId: string) {

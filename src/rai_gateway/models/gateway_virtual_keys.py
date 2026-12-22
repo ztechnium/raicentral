@@ -41,6 +41,7 @@ class GatewayVirtualKey(Base):
         nullable=False,
         index=True,
     )
+    tenant_id = Column(UUID(as_uuid=True), nullable=True, index=True)
     status = Column(String(32), nullable=False, default="ACTIVE", index=True)
     # Empty / null lists mean unrestricted for that dimension.
     allowed_providers = Column(JSON, nullable=False, default=list)
@@ -53,6 +54,7 @@ class GatewayVirtualKey(Base):
     expires_at = Column(DateTime(timezone=True), nullable=True)
     revoked_at = Column(DateTime(timezone=True), nullable=True)
     revocation_reason = Column(Text, nullable=True)
+    revoked_by = Column(String, nullable=True)
     last_used_at = Column(DateTime(timezone=True), nullable=True)
     metadata_ = Column("metadata", JSON, nullable=False, default=dict)
     created_by = Column(String, nullable=True)

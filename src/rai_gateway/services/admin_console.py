@@ -92,6 +92,8 @@ DEFAULT_RBAC_ROLES: Dict[str, Dict[str, Any]] = {
             "risk:read",
             "registry:read",
             "sdk:read",
+            "virtual_keys:read",
+            "provider_credentials:read",
         ],
     },
     "organization_admin": {
@@ -174,6 +176,11 @@ DEFAULT_RBAC_ROLES: Dict[str, Dict[str, Any]] = {
             "finops:manage_budgets",
             "security:read",
             "compliance:read",
+            "virtual_keys:read",
+            "virtual_keys:issue",
+            "virtual_keys:revoke",
+            "provider_credentials:read",
+            "provider_credentials:manage",
         ],
     },
     "ai_system_owner": {
@@ -198,6 +205,10 @@ DEFAULT_RBAC_ROLES: Dict[str, Dict[str, Any]] = {
             "reports:read",
             "sdk:read",
             "dashboard:owner:read",
+            "virtual_keys:read",
+            "virtual_keys:issue",
+            "virtual_keys:revoke",
+            "provider_credentials:read",
         ],
     },
     "business_owner": {
@@ -223,6 +234,8 @@ DEFAULT_RBAC_ROLES: Dict[str, Dict[str, Any]] = {
             "sdk:read",
             "reports:read",
             "dashboard:business:read",
+            "virtual_keys:read",
+            "provider_credentials:read",
         ],
     },
     "technical_owner": {
@@ -243,6 +256,11 @@ DEFAULT_RBAC_ROLES: Dict[str, Dict[str, Any]] = {
             "portfolio:read",
             "sdk:read",
             "sdk:manage",
+            "virtual_keys:read",
+            "virtual_keys:issue",
+            "virtual_keys:revoke",
+            "provider_credentials:read",
+            "provider_credentials:manage",
         ],
     },
     "prompt_requester": {
@@ -357,6 +375,11 @@ DEFAULT_RBAC_ROLES: Dict[str, Dict[str, Any]] = {
             "finops:manage_budgets",
             "reports:read",
             "compliance:read",
+            "virtual_keys:read",
+            "virtual_keys:issue",
+            "virtual_keys:revoke",
+            "provider_credentials:read",
+            "provider_credentials:manage",
         ],
     },
     "risk_officer": {
@@ -426,6 +449,8 @@ DEFAULT_RBAC_ROLES: Dict[str, Dict[str, Any]] = {
             "sdk:read",
             "finops:read",
             "finops:export",
+            "virtual_keys:read",
+            "provider_credentials:read",
         ],
     },
     "incident_manager": {

@@ -42,10 +42,12 @@ class VirtualKeyView:
     expires_at: datetime | None = None
     revoked_at: datetime | None = None
     revocation_reason: str | None = None
+    revoked_by: str | None = None
     last_used_at: datetime | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
     created_by: str | None = None
     created_at: datetime | None = None
+    tenant_id: UUID | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -64,12 +66,14 @@ class VirtualKeyView:
             "expires_at": self.expires_at.isoformat() if self.expires_at else None,
             "revoked_at": self.revoked_at.isoformat() if self.revoked_at else None,
             "revocation_reason": self.revocation_reason,
+            "revoked_by": self.revoked_by,
             "last_used_at": self.last_used_at.isoformat()
             if self.last_used_at
             else None,
             "metadata": dict(self.metadata or {}),
             "created_by": self.created_by,
             "created_at": self.created_at.isoformat() if self.created_at else None,
+            "tenant_id": str(self.tenant_id) if self.tenant_id else None,
         }
 
 

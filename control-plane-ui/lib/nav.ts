@@ -283,6 +283,12 @@ export const navSections: NavSection[] = [
         roles: ["General Admin", "RAI Officer"],
       },
       {
+        label: "Provider connections",
+        href: "/settings/provider-connections",
+        icon: "radio",
+        roles: ["General Admin", "RAI Officer", "AI System Owner"],
+      },
+      {
         label: "Danger zone",
         href: "/organization/settings",
         icon: "shield",

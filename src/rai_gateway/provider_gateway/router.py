@@ -12,6 +12,9 @@ from rai_gateway.provider_gateway.adapters.registry import default_adapter_regis
 from rai_gateway.provider_gateway.api import handle_provider_request
 from rai_gateway.provider_gateway.auth import SettingsCredentialResolver
 from rai_gateway.provider_gateway.caching.api import router as cache_router
+from rai_gateway.provider_gateway.credentials.api import (
+    router as provider_connections_router,
+)
 from rai_gateway.provider_gateway.credentials.isolated_resolver import (
     IsolatedProviderCredentialResolver,
 )
@@ -30,12 +33,14 @@ router.include_router(production_router)
 router.include_router(model_catalog_router)
 router.include_router(routing_router)
 router.include_router(virtual_keys_router)
+router.include_router(provider_connections_router)
 router.include_router(cache_router)
 
 _proxy: ProviderProxy | None = None
 
 
 def get_provider_proxy(db: Session | None = None) -> ProviderProxy:
+    del db  # request sessions are passed on CredentialResolveContext, not stored
     global _proxy
     if _proxy is None:
         credentials = SettingsCredentialResolver()
@@ -44,13 +49,14 @@ def get_provider_proxy(db: Session | None = None) -> ProviderProxy:
             mode=settings.gateway_enforcement_mode,
             credentials=credentials,
         )
-    if (
-        settings.provider_gateway_isolated_credentials
-        and db is not None
-        and not isinstance(_proxy._credentials, IsolatedProviderCredentialResolver)
+    if settings.provider_gateway_isolated_credentials and not isinstance(
+        _proxy._credentials, IsolatedProviderCredentialResolver
     ):
+        # Fail closed: isolated mode never falls back to process-wide settings keys.
         _proxy._credentials = IsolatedProviderCredentialResolver(
-            db, fallback=SettingsCredentialResolver()
+            db=None,
+            fallback=None,
+            fail_closed_without_identity=True,
         )
     return _proxy
 

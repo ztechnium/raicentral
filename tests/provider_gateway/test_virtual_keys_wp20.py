@@ -198,8 +198,14 @@ async def test_wp20_revoked_and_expired_keys_fail_closed(
         runtime_identity_id=wp20_stack["identity"].id,
         created_by="tester",
         allowed_models=[wp20_stack["model"]],
-        expires_at=datetime.now(timezone.utc) - timedelta(minutes=1),
+        expires_at=datetime.now(timezone.utc) + timedelta(minutes=5),
     )
+    from rai_gateway.models.gateway_virtual_keys import GatewayVirtualKey
+
+    row = wp20_stack["db"].get(GatewayVirtualKey, expired.view.id)
+    assert row is not None
+    row.expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+    wp20_stack["db"].commit()
     expired_resp = await proxy.handle(
         ProxyRequest(
             method="POST",
