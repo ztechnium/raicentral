@@ -149,7 +149,7 @@ def test_approved_action_consumes_and_executes(
     )
     ApprovalService(db_session).approve(
         approval.id,
-        approver=ApproverContext(actor="manager", role="admin"),
+        approver=ApproverContext(actor="manager", role="business_approver"),
     )
 
     svc = _svc(db_session, fake_adapter)
@@ -188,7 +188,7 @@ def test_tampered_parameters_denied(db_session, runtime_stack, fake_adapter) -> 
     )
     ApprovalService(db_session).approve(
         approval.id,
-        approver=ApproverContext(actor="manager", role="admin"),
+        approver=ApproverContext(actor="manager", role="business_approver"),
     )
 
     PolicyCollectionService(db_session).create_tool_rule(
@@ -326,7 +326,7 @@ def test_authorize_consumes_prior_approval_on_later_turn(
 
     ApprovalService(db_session).approve(
         first.approval_request_id,
-        approver=ApproverContext(actor="manager", role="admin"),
+        approver=ApproverContext(actor="manager", role="business_approver"),
     )
 
     second = svc.authorize(
@@ -376,7 +376,7 @@ def test_execute_redeems_approval_once_without_approval_id(
 
     ApprovalService(db_session).approve(
         first.approval_request_id,
-        approver=ApproverContext(actor="manager", role="admin"),
+        approver=ApproverContext(actor="manager", role="business_approver"),
     )
 
     changed = execute(parameters={"supplier": "SUP-104", "amount": 1})
@@ -469,7 +469,7 @@ def test_concurrent_approval_consumption(
     )
     ApprovalService(db_session).approve(
         approval.id,
-        approver=ApproverContext(actor="manager", role="admin"),
+        approver=ApproverContext(actor="manager", role="business_approver"),
     )
 
     results: list = []

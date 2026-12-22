@@ -36,8 +36,8 @@ from rai_gateway.identity.version_resources import (
     load_version_resource_catalog,
 )
 from rai_gateway.models.governance import OrganizationMembership
-from rai_gateway.registry import ownership
 from rai_gateway.models.registry import MCPServer, ToolResource
+from rai_gateway.registry import ownership
 
 router = APIRouter(
     prefix="/v1",
@@ -264,12 +264,47 @@ def _serialize_request(
         "correlation_id": request.correlation_id,
         "created_by": request.created_by,
         "runtime_idempotency_key": getattr(request, "runtime_idempotency_key", None),
+        "operation_id": getattr(request, "operation_id", None),
+        "approval_mode": getattr(request, "approval_mode", None) or "SINGLE_USE",
+        "required_approver_role": getattr(request, "required_approver_role", None),
+        "routing_snapshot": getattr(request, "routing_snapshot", None),
+        "routing_error": getattr(request, "routing_error", None),
         "human_summary": build_human_summary(request, db),
         "viewer_capabilities": viewer_caps,
         "decisions": decisions,
         "plan": (
             lambda plans: plans.serialize_plan(plans.get_plan_for_request(request.id))
         )(ApprovalPlanService(db)),
+        "execution": _execution_status(request),
+    }
+
+
+def _execution_status(request) -> dict[str, Any]:
+    """Truthful execution/resume state. Approval is not execution."""
+    status = request.status
+    if status == "CONSUMED":
+        execution_status = "CONSUMED"
+        instructions = "Authorization was redeemed. Check related enforcement receipts for the execution outcome."
+    elif status == "APPROVED":
+        execution_status = "AWAITING_CLIENT_RETRY"
+        instructions = (
+            "Approval is complete. Return to the client and retry the same exact action "
+            "with this approval request id. The console does not execute the action."
+        )
+    elif status == "PENDING":
+        execution_status = "HELD"
+        instructions = "Execution is held until the required human approvals complete."
+    else:
+        execution_status = "NOT_APPLICABLE"
+        instructions = f"Request is {status}; execution is not authorized."
+    return {
+        "status": execution_status,
+        "capability": "MANUAL_RETRY",
+        "can_resume": False,
+        "why_not": "CLIENT_OWNED_OR_MANUAL_RETRY",
+        "approval_request_id": str(request.id),
+        "instructions": instructions,
+        "resume_mode": "RETRY_EXACT_ACTION",
     }
 
 

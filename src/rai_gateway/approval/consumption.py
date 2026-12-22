@@ -78,6 +78,32 @@ class ApprovalConsumptionService:
 
         _, digest = canonicalize_action(action)
         now = _utcnow()
+        if approval_request_id is None:
+            approved = (
+                self._db.query(ApprovalRequest)
+                .filter(ApprovalRequest.action_digest == digest)
+                .filter(
+                    ApprovalRequest.runtime_identity_id == action.runtime_identity_id
+                )
+                .filter(ApprovalRequest.status == ApprovalStatus.APPROVED.value)
+                .all()
+            )
+            if len(approved) > 1:
+                self._audit_denied(
+                    None,
+                    ApprovalDenialCode.APPROVAL_AMBIGUOUS_MATCH.value,
+                    correlation_id,
+                    authority,
+                    action,
+                )
+                return ConsumptionResult(
+                    allowed=False,
+                    reason=ApprovalDenialCode.APPROVAL_AMBIGUOUS_MATCH,
+                    message=(
+                        "Multiple approved requests match this action; "
+                        "retry with an explicit approval_request_id"
+                    ),
+                )
         request = self._lock_matching_request(
             action_digest=digest,
             runtime_identity_id=action.runtime_identity_id,
@@ -190,7 +216,11 @@ class ApprovalConsumptionService:
         )
         if approval_request_id:
             query = query.filter(ApprovalRequest.id == approval_request_id)
-        return query.with_for_update().first()
+            return query.with_for_update().first()
+        matches = query.with_for_update().all()
+        if len(matches) > 1:
+            return None
+        return matches[0] if matches else None
 
     def _expire_request(self, request: ApprovalRequest) -> None:
         if request.status == ApprovalStatus.PENDING.value:

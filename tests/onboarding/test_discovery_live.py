@@ -769,7 +769,7 @@ def test_apply_creates_resources_tool_rules_and_budgets_disabled(
     assert rule["tool_id"] == tool["id"] and rule["enabled"] is False
     assert (
         rule["effect"] == "REQUIRE_APPROVAL"
-        and rule["required_approver_role"] == "Finance"
+        and rule["required_approver_role"] == "business_approver"
     )
     (budget,) = row(
         "select ai_system_id, metric, window_seconds, limit_value, enabled, effect_on_exceed "

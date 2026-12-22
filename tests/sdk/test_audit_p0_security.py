@@ -491,7 +491,7 @@ def test_critical_approval_rejects_missing_server_assurance(db_session, monkeypa
             request,  # type: ignore[arg-type]
             ApproverContext(
                 actor="approver@example.com",
-                role="admin",
+                role="business_approver",
                 authentication_assurance=None,
             ),
         )
@@ -512,7 +512,7 @@ def test_critical_approval_accepts_server_derived_step_up(db_session, monkeypatc
         request,  # type: ignore[arg-type]
         ApproverContext(
             actor="approver@example.com",
-            role="admin",
+            role="business_approver",
             authentication_assurance=STEP_UP_VERIFIED,
         ),
     )
@@ -533,7 +533,7 @@ def test_critical_approval_requires_configured_acr(db_session, monkeypatch):
             request,  # type: ignore[arg-type]
             ApproverContext(
                 actor="approver@example.com",
-                role="admin",
+                role="business_approver",
                 authentication_assurance=STEP_UP_VERIFIED,
                 acr="urn:pwd",
                 amr=["pwd"],
@@ -545,7 +545,7 @@ def test_critical_approval_requires_configured_acr(db_session, monkeypatch):
         request,  # type: ignore[arg-type]
         ApproverContext(
             actor="approver@example.com",
-            role="admin",
+            role="business_approver",
             authentication_assurance=STEP_UP_VERIFIED,
             acr="urn:mfa",
             amr=["otp", "pwd"],

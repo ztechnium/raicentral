@@ -14,6 +14,7 @@ from rai_gateway.approval.authorization import (
     ApproverContext,
 )
 from rai_gateway.approval.canonicalizer import canonicalize_action
+from rai_gateway.approval.decision import evaluate_approver_decision
 from rai_gateway.approval.domain import (
     DEFAULT_APPROVAL_TTL_MINUTES,
     ActionTarget,
@@ -31,6 +32,10 @@ from rai_gateway.approval.errors import (
 )
 from rai_gateway.approval.plan import ApprovalPlanService
 from rai_gateway.approval.requirement import ApprovalRequirementService
+from rai_gateway.approval.routing import (
+    resolve_approval_routing,
+    stages_cover_required_roles,
+)
 from rai_gateway.core.observability import generate_trace_id, log_admin_audit
 from rai_gateway.identity.resolver import RuntimeAuthorityContext
 from rai_gateway.models.approval import ApprovalDecision, ApprovalRequest
@@ -118,12 +123,18 @@ class ApprovalService:
             )
 
         canonical_payload, digest = canonicalize_action(action)
-        # Material change: invalidate in-flight multi-stage plans with other digests
-        self._plans.invalidate_plans_for_material_change(
-            runtime_identity_id=authority.runtime_identity.id,
-            action_digest=digest,
-            tool_id=tool_id,
-        )
+        routing = None
+        if requirement.requirement == ApprovalRequirement.REQUIRED or stages:
+            routing = resolve_approval_routing(self._db, requirement)
+            if (
+                stages
+                and routing.required_roles
+                and not stages_cover_required_roles(stages, routing.required_roles)
+            ):
+                raise ApprovalDeniedError(
+                    "APPROVAL_PLAN_WEAKENS_POLICY",
+                    "Supplied approval stages omit a required policy approver role",
+                )
         now = _utcnow()
         request = ApprovalRequest(
             ai_system_id=authority.ai_system.id,
@@ -151,11 +162,19 @@ class ApprovalService:
             correlation_id=correlation_id,
             created_by=created_by,
             runtime_idempotency_key=runtime_idempotency_key,
+            required_approver_role=(
+                routing.required_approver_role if routing is not None else None
+            ),
+            routing_snapshot=routing.to_snapshot() if routing is not None else None,
+            routing_error=routing.routing_error if routing is not None else None,
+            approval_mode="SINGLE_USE",
         )
         self._db.add(request)
         self._db.flush()
-        if stages:
-            self._plans.attach_plan(request, stages)
+        request.operation_id = runtime_idempotency_key or str(request.id)
+        plan_stages = stages or (routing.stages if routing is not None else None)
+        if plan_stages:
+            self._plans.attach_plan(request, plan_stages)
         from rai_gateway.events.outbox import enqueue_approval_event
 
         enqueue_approval_event(self._db, request, "approval.requested")
@@ -173,7 +192,13 @@ class ApprovalService:
                 "action_digest": digest,
                 "runtime_identity_id": str(request.runtime_identity_id),
                 "agent_version_id": str(request.agent_version_id),
-                "multi_stage": bool(stages),
+                "multi_stage": bool(plan_stages),
+                "required_approver_role": (
+                    routing.required_approver_role if routing is not None else None
+                ),
+                "routing_source": routing.routing_source
+                if routing is not None
+                else None,
             },
         )
         return request
@@ -259,6 +284,26 @@ class ApprovalService:
                 # Free the key so a fresh request can reuse it after terminal/expired.
                 keyed.runtime_idempotency_key = None
                 self._db.flush()
+            # A new idempotency key is a distinct logical operation, even when
+            # the action digest matches another pending or approved request.
+            return self.create_request(
+                authority,
+                integration_type=integration_type,
+                integration_id=integration_id,
+                tool_id=tool_id,
+                model_id=model_id,
+                data_source_id=data_source_id,
+                target_type=target_type,
+                target_identifier=target_identifier,
+                parameters=parameters,
+                business_reason=business_reason,
+                environment=environment,
+                created_by=created_by,
+                correlation_id=correlation_id,
+                ttl_minutes=ttl_minutes,
+                force=True,
+                runtime_idempotency_key=runtime_idempotency_key,
+            )
 
         candidates = (
             self._db.query(ApprovalRequest)
@@ -275,6 +320,7 @@ class ApprovalService:
             .order_by(ApprovalRequest.created_at.desc())
             .all()
         )
+        eligible: list[ApprovalRequest] = []
         for existing in candidates:
             self._expire_if_needed(existing)
             if (
@@ -285,7 +331,14 @@ class ApprovalService:
                 }
                 and existing.expires_at > now
             ):
-                return existing
+                eligible.append(existing)
+        if len(eligible) > 1:
+            raise ApprovalConflictError(
+                "Multiple held approvals match this action digest; "
+                "retry with the approval request id or idempotency key"
+            )
+        if len(eligible) == 1:
+            return eligible[0]
 
         return self.create_request(
             authority,
@@ -374,7 +427,7 @@ class ApprovalService:
             self._project_evidence(updated.id)
             return updated
 
-        self._approver_auth.authorize_approve(request, approver)
+        evaluate_approver_decision(self._db, request, approver, for_reject=False)
         self._transition(request, ApprovalStatus.APPROVED)
         now = _utcnow()
         request.decided_at = now
@@ -434,7 +487,7 @@ class ApprovalService:
             self._project_evidence(updated.id)
             return updated
 
-        self._approver_auth.authorize_reject(request, approver)
+        evaluate_approver_decision(self._db, request, approver, for_reject=True)
         self._transition(request, ApprovalStatus.REJECTED)
         now = _utcnow()
         request.decided_at = now

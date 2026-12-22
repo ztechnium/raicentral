@@ -51,4 +51,10 @@ def build_approval_status_response(request: ApprovalRequest) -> dict[str, Any]:
         "poll_url": approval_poll_url(request.id),
         # Compat aliases used by existing SDK clients
         "approval_request_id": str(request.id),
+        "execution_status": (
+            "AWAITING_CLIENT_RETRY"
+            if status == ApprovalStatus.APPROVED.value
+            else ("CONSUMED" if status == ApprovalStatus.CONSUMED.value else "HELD")
+        ),
+        "capability": "MANUAL_RETRY",
     }

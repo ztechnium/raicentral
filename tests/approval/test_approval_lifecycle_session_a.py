@@ -117,7 +117,7 @@ def test_approval_resume_and_status_payload(db_session, approval_stack):
 
     approved = svc.approve(
         req.id,
-        approver=ApproverContext(actor="manager", role="admin"),
+        approver=ApproverContext(actor="manager", role="business_approver"),
     )
     status2 = build_approval_status_response(approved)
     assert status2["can_retry"] is True
@@ -136,7 +136,7 @@ def test_outbox_emitted_on_approve(db_session, approval_stack):
     )
     svc.approve(
         req.id,
-        approver=ApproverContext(actor="manager", role="admin"),
+        approver=ApproverContext(actor="manager", role="business_approver"),
     )
     rows = (
         db_session.query(EventOutbox).filter(EventOutbox.aggregate_id == req.id).all()
@@ -230,7 +230,7 @@ def test_outbox_bridge_enqueues_webhook_delivery(
     )
     svc.approve(
         req.id,
-        approver=ApproverContext(actor="manager", role="admin"),
+        approver=ApproverContext(actor="manager", role="business_approver"),
     )
 
     processed = process_outbox_to_webhooks(db_session, limit=20)

@@ -143,11 +143,26 @@ def test_organization(db_session):
             organization_type="PRIVATE_ENTERPRISE",
             pilot_status="PLANNING",
             updated_by="tester",
+            approval_fallback_approver_role="business_approver",
         )
         db_session.add(profile)
         db_session.commit()
         db_session.refresh(profile)
+    elif not profile.approval_fallback_approver_role:
+        profile.approval_fallback_approver_role = "business_approver"
+        db_session.commit()
+        db_session.refresh(profile)
     return profile
+
+
+@pytest.fixture(autouse=True)
+def _approval_fallback_for_tests(monkeypatch):
+    """Platform holds without a policy role use the business approver fallback."""
+    from rai_gateway.core.config import settings
+
+    monkeypatch.setattr(
+        settings, "approval_fallback_approver_role", "business_approver"
+    )
 
 
 @pytest.fixture()

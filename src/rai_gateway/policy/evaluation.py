@@ -87,6 +87,18 @@ class PolicyEvaluationService:
         if winning_effect == PolicyEffect.MONITOR.value:
             monitoring = f"Monitor action per rule '{dominant_rule.title}'"
 
+        required_roles: list[str] = []
+        if winning_effect == PolicyEffect.REQUIRE_APPROVAL.value:
+            seen: set[str] = set()
+            for rule in matched_rules:
+                if rule.effect != PolicyEffect.REQUIRE_APPROVAL.value:
+                    continue
+                role = (rule.required_approver_role or "").strip()
+                if not role or role in seen:
+                    continue
+                seen.add(role)
+                required_roles.append(role)
+
         return PolicyDecision(
             effect=winning_effect,
             matched_policy_ids=[str(collection.id)],
@@ -95,9 +107,8 @@ class PolicyEvaluationService:
             reason_codes=[f"MATCHED:{r.id}" for r in matched_rules],
             human_explanation="; ".join(explanations),
             monitoring_instruction=monitoring,
-            required_approver_role=dominant_rule.required_approver_role
-            if winning_effect == PolicyEffect.REQUIRE_APPROVAL.value
-            else None,
+            required_approver_role=required_roles[0] if required_roles else None,
+            required_approver_roles=required_roles,
             condition_details=condition_details,
         )
 

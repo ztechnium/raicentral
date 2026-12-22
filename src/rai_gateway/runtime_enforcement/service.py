@@ -786,6 +786,7 @@ class RuntimeEnforcementService:
                 authority,
                 action,
                 correlation_id=correlation_id,
+                idempotency_key=request.idempotency_key,
             )
             if consumed is not None and consumed.allowed:
                 return self._allowed_without_execution(
@@ -801,6 +802,21 @@ class RuntimeEnforcementService:
                     or requirement.monitoring_instruction,
                     approval_request_id=consumed.approval_request_id,
                     approval_consumed=True,
+                )
+            if (
+                consumed is not None
+                and consumed.reason == ApprovalDenialCode.APPROVAL_AMBIGUOUS_MATCH
+            ):
+                return self._deny(
+                    request,
+                    authority=authority,
+                    reason_code=self._map_approval_reason(consumed.reason.value),
+                    human_explanation=consumed.message,
+                    correlation_id=correlation_id,
+                    trace_id=trace_id,
+                    policy_decision=policy_dict,
+                    action_digest=action_digest,
+                    action=action,
                 )
             return self._approval_required(
                 request,
@@ -838,6 +854,7 @@ class RuntimeEnforcementService:
                         authority,
                         action,
                         correlation_id=correlation_id,
+                        idempotency_key=request.idempotency_key,
                     )
             except Exception as exc:
                 from rai_gateway.core.config import settings
@@ -859,6 +876,22 @@ class RuntimeEnforcementService:
                         monitoring_instruction="Approval control unavailable",
                     )
                 raise
+            if (
+                consumption is not None
+                and consumption.reason == ApprovalDenialCode.APPROVAL_AMBIGUOUS_MATCH
+            ):
+                return self._deny(
+                    request,
+                    authority=authority,
+                    reason_code=self._map_approval_reason(consumption.reason.value),
+                    human_explanation=consumption.message,
+                    correlation_id=correlation_id,
+                    trace_id=trace_id,
+                    policy_decision=policy_dict,
+                    action_digest=action_digest,
+                    action=action,
+                    approval_request_id=consumption.approval_request_id,
+                )
             if not request.approval_request_id and (
                 consumption is None or not consumption.allowed
             ):
@@ -1468,17 +1501,48 @@ class RuntimeEnforcementService:
         action: ProposedAction,
         *,
         correlation_id: str,
+        idempotency_key: str | None = None,
     ):
         """Consume an already-approved exact action, if one is still valid.
 
-        Callers that resend an action without ``approval_request_id`` (hooks,
-        SDK, provider proxy) are matched on digest and runtime identity. A
-        missing match must not write an approval-denied audit.
+        Prefer the runtime idempotency key when present. Digest-only matching
+        is allowed only when exactly one eligible approved request exists.
+        A missing match must not write an approval-denied audit.
         """
+        from rai_gateway.approval.domain import ConsumptionResult
         from rai_gateway.models.approval import ApprovalRequest
 
         _, digest = canonicalize_action(action)
-        existing = (
+        if idempotency_key:
+            keyed = (
+                self._db.query(ApprovalRequest)
+                .filter(
+                    ApprovalRequest.runtime_identity_id == action.runtime_identity_id,
+                    ApprovalRequest.runtime_idempotency_key == idempotency_key,
+                    ApprovalRequest.status == ApprovalStatus.APPROVED.value,
+                    ApprovalRequest.expires_at > _utcnow(),
+                )
+                .first()
+            )
+            if keyed is not None:
+                if keyed.action_digest != digest:
+                    return ConsumptionResult(
+                        allowed=False,
+                        reason=ApprovalDenialCode.APPROVAL_ACTION_MISMATCH,
+                        message="Idempotency key is bound to a different action digest",
+                        approval_request_id=keyed.id,
+                    )
+                return self._consumption.consume(
+                    authority,
+                    action,
+                    approval_request_id=keyed.id,
+                    correlation_id=correlation_id,
+                )
+            # Legacy hook clients start a new turn/message key on retry while
+            # resending the exact same action. Fall through to the unambiguous
+            # digest-only match below; never guess when more than one exists.
+
+        matches = (
             self._db.query(ApprovalRequest)
             .filter(
                 ApprovalRequest.action_digest == digest,
@@ -1487,14 +1551,23 @@ class RuntimeEnforcementService:
                 ApprovalRequest.expires_at > _utcnow(),
             )
             .order_by(ApprovalRequest.created_at.desc())
-            .first()
+            .all()
         )
-        if existing is None:
+        if not matches:
             return None
+        if len(matches) > 1:
+            return ConsumptionResult(
+                allowed=False,
+                reason=ApprovalDenialCode.APPROVAL_AMBIGUOUS_MATCH,
+                message=(
+                    "Multiple approved requests match this action digest; "
+                    "retry with an explicit approval_request_id"
+                ),
+            )
         return self._consumption.consume(
             authority,
             action,
-            approval_request_id=existing.id,
+            approval_request_id=matches[0].id,
             correlation_id=correlation_id,
         )
 
@@ -1534,8 +1607,23 @@ class RuntimeEnforcementService:
                 )
                 approval_request_id = apr.id
             except Exception as exc:
+                from rai_gateway.approval.errors import ApprovalConflictError
                 from rai_gateway.core.config import settings
 
+                if isinstance(exc, ApprovalConflictError):
+                    return self._deny(
+                        request,
+                        authority=authority,
+                        reason_code=self._map_approval_reason(
+                            ApprovalDenialCode.APPROVAL_AMBIGUOUS_MATCH.value
+                        ),
+                        human_explanation=str(exc),
+                        correlation_id=correlation_id,
+                        trace_id=trace_id,
+                        policy_decision=policy_decision,
+                        action_digest=action_digest,
+                        action=action,
+                    )
                 if settings.fail_closed_on_rai_unavailable:
                     return self._deny(
                         request,
@@ -2262,6 +2350,7 @@ class RuntimeEnforcementService:
             ApprovalDenialCode.APPROVAL_REJECTED.value: RuntimeEnforcementReasonCode.APPROVAL_REJECTED.value,
             ApprovalDenialCode.APPROVAL_CANCELLED.value: RuntimeEnforcementReasonCode.APPROVAL_CANCELLED.value,
             ApprovalDenialCode.APPROVAL_AUTHORITY_CHANGED.value: RuntimeEnforcementReasonCode.RUNTIME_STATE_CHANGED.value,
+            ApprovalDenialCode.APPROVAL_AMBIGUOUS_MATCH.value: RuntimeEnforcementReasonCode.APPROVAL_REQUIRED.value,
         }
         return mapping.get(
             reason or "", RuntimeEnforcementReasonCode.RUNTIME_STATE_CHANGED.value

@@ -54,6 +54,7 @@ class OrganizationGovernanceProfile(Base):
     incident_owner = Column(String, nullable=True)
     default_review_frequency_days = Column(Integer, nullable=False, default=90)
     evidence_retention_policy = Column(JSON, nullable=True)
+    approval_fallback_approver_role = Column(String, nullable=True)
     pilot_status = Column(String, nullable=False, default="PLANNING", index=True)
     updated_by = Column(String, nullable=True)
     updated_at = Column(

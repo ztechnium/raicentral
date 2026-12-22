@@ -78,7 +78,7 @@ def _approved_high_value(db_session, stack):
     )
     ApprovalService(db_session).approve(
         approval.id,
-        approver=ApproverContext(actor="manager", role="admin"),
+        approver=ApproverContext(actor="manager", role="business_approver"),
     )
     return approval
 

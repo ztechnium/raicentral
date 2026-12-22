@@ -96,7 +96,13 @@ export default function ApprovalDetailPage() {
 
   useEffect(() => {
     load();
-  }, [load]);
+    const timer = window.setInterval(() => {
+      getApprovalRequest(requestId)
+        .then((res) => setRequest(res.data))
+        .catch(() => undefined);
+    }, 8000);
+    return () => window.clearInterval(timer);
+  }, [load, requestId]);
 
   const caps = request?.viewer_capabilities;
   const canApprove = Boolean(caps?.can_approve);
@@ -236,13 +242,42 @@ export default function ApprovalDetailPage() {
         }
       />
 
+      {request.routing_error ? (
+        <Panel title="Approval routing error">
+          <p className="text-sm text-destructive">{request.routing_error}</p>
+        </Panel>
+      ) : null}
+
       {awaitingExecution ? (
-        <Panel title="Approved — awaiting execution">
+        <Panel title="Approved — ready to resume">
           <p className="text-sm text-muted-foreground">
-            Human approval is complete. The AI system has not redeemed this approval yet. It must
-            retry the exact action through RaiCentral before expiry (
-            {formatTime(request.expires_at)}
-            ).
+            {request.execution?.instructions ??
+              "Human approval is complete. Return to the client and retry the same exact action. The console does not execute the action."}
+          </p>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Approval expires at {formatTime(request.expires_at)}. Approval is not execution:
+            consumption and the downstream result are recorded separately.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void navigator.clipboard.writeText(request.id)}
+            >
+              Copy approval ID
+            </Button>
+          </div>
+        </Panel>
+      ) : null}
+
+      {request.status === "PENDING" && !canApprove ? (
+        <Panel title="Waiting for a decision">
+          <p className="text-sm text-muted-foreground">
+            {caps?.waiting_for_roles?.length
+              ? `Waiting for ${caps.waiting_for_roles.join(", ")}.`
+              : caps?.decision_block_reason
+                ? `You cannot decide this request yet (${caps.decision_block_reason}).`
+                : "This request is waiting on another approver or stage."}
           </p>
         </Panel>
       ) : null}
@@ -446,7 +481,8 @@ export default function ApprovalDetailPage() {
           <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
             <StatusBadge status={request.plan.status} />
             <span className="text-muted-foreground">
-              Current stage #{request.plan.current_stage_index}
+              Current stage {(request.plan.current_stage_index ?? 0) + 1} of{" "}
+              {request.plan.stages?.length ?? 0}
             </span>
           </div>
           <ol className="space-y-3">
@@ -454,7 +490,7 @@ export default function ApprovalDetailPage() {
               <li key={stage.id} className="rounded-md border border-base-200 bg-base-50 p-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-xs font-semibold uppercase text-ink-400">
-                    Stage {stage.stage_index}
+                    Stage {stage.stage_index + 1}
                   </span>
                   <span className="text-sm font-medium">{stage.name ?? "—"}</span>
                   <StatusBadge status={stage.status} />
@@ -464,7 +500,20 @@ export default function ApprovalDetailPage() {
                   <p className="mt-1 text-xs text-muted-foreground">
                     Roles: {stage.required_roles?.join(", ")}
                     {stage.quorum_count != null ? ` · quorum ${stage.quorum_count}` : ""}
+                    {` · ${(stage.decisions ?? []).filter((d) => d.decision === "APPROVED").length}/${
+                      stage.mode === "PARALLEL"
+                        ? (stage.required_roles?.length ?? stage.quorum_count ?? 1)
+                        : (stage.quorum_count ?? 1)
+                    } approvals`}
                   </p>
+                ) : null}
+                {stage.status === "ACTIVE" && !canApprove ? (
+                  <p className="mt-1 text-xs text-ink-600">
+                    Waiting for {stage.required_roles?.join(", ") || "the assigned role"}.
+                  </p>
+                ) : null}
+                {stage.status === "PENDING" ? (
+                  <p className="mt-1 text-xs text-muted-foreground">Starts after the previous stage.</p>
                 ) : null}
                 {(stage.decisions?.length ?? 0) > 0 ? (
                   <ul className="mt-2 space-y-1 text-xs">
@@ -562,7 +611,7 @@ export default function ApprovalDetailPage() {
         </Panel>
       ) : null}
 
-      {canDecide ? (
+      {canDecide || (request.status === "PENDING" && canCancel) ? (
         <div className="sticky bottom-0 z-10 border-t border-base-200 bg-background/95 p-4 backdrop-blur">
           <Panel title="Decision Actions">
             {!showApproveConfirm && !showRejectForm ? (

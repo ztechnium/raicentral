@@ -51,6 +51,7 @@ class ActionPolicyControlProvider:
             human_explanation=decision.human_explanation,
             enforceability=PolicyEnforceability.INLINE.value,
             required_approver_role=decision.required_approver_role,
+            required_approver_roles=list(decision.required_approver_roles or []),
             monitoring_instruction=decision.monitoring_instruction,
             condition_details=list(decision.condition_details),
         )

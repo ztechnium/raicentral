@@ -137,7 +137,7 @@ def test_create_and_approve_request(db_session, approval_stack) -> None:
 
     approved = ApprovalService(db_session).approve(
         request.id,
-        approver=ApproverContext(actor="manager", role="admin"),
+        approver=ApproverContext(actor="manager", role="business_approver"),
     )
     assert approved.status == ApprovalStatus.APPROVED.value
     assert approved.decisions[-1].decided_by == "manager"
@@ -148,7 +148,7 @@ def test_self_approval_denied(db_session, approval_stack) -> None:
     with pytest.raises(ApprovalDeniedError) as exc:
         ApprovalService(db_session).approve(
             request.id,
-            approver=ApproverContext(actor="ahmed", role="admin"),
+            approver=ApproverContext(actor="ahmed", role="business_approver"),
         )
     assert exc.value.reason == ApprovalDenialCode.SELF_APPROVAL_DENIED.value
 
@@ -174,7 +174,7 @@ def test_tampering_denied_on_consume(db_session, approval_stack) -> None:
     request = _create_request(db_session, approval_stack)
     ApprovalService(db_session).approve(
         request.id,
-        approver=ApproverContext(actor="manager", role="admin"),
+        approver=ApproverContext(actor="manager", role="business_approver"),
     )
     consumption = ApprovalConsumptionService(db_session)
     authority = _authority(db_session, approval_stack)
@@ -220,7 +220,7 @@ def test_expired_approval_denied(db_session, approval_stack) -> None:
     request = _create_request(db_session, approval_stack)
     ApprovalService(db_session).approve(
         request.id,
-        approver=ApproverContext(actor="manager", role="admin"),
+        approver=ApproverContext(actor="manager", role="business_approver"),
     )
     request = db_session.get(ApprovalRequest, request.id)
     request.expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
@@ -252,7 +252,7 @@ def test_concurrent_consumption_only_one_wins(
     request = _create_request(db_session, approval_stack)
     ApprovalService(db_session).approve(
         request.id,
-        approver=ApproverContext(actor="manager", role="admin"),
+        approver=ApproverContext(actor="manager", role="business_approver"),
     )
 
     results: list[bool] = []
@@ -307,7 +307,7 @@ def test_suspended_agent_denies_consumption(
     request = _create_request(db_session, approval_stack)
     ApprovalService(db_session).approve(
         request.id,
-        approver=ApproverContext(actor="manager", role="admin"),
+        approver=ApproverContext(actor="manager", role="business_approver"),
     )
     registry.transition_agent(
         approval_stack["agent"].id,

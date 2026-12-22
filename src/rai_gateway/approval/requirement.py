@@ -21,6 +21,8 @@ class RequirementResult:
     policy_reference: str | None = None
     monitoring_instruction: str | None = None
     required_approver_role: str | None = None
+    required_approver_roles: list[str] | None = None
+    matched_rule_ids: list[str] | None = None
 
 
 class ApprovalRequirementService:
@@ -68,6 +70,15 @@ class ApprovalRequirementService:
                 policy_reference=",".join(decision.matched_rule_ids)
                 or "policy.require_approval",
                 required_approver_role=decision.required_approver_role,
+                required_approver_roles=list(
+                    decision.required_approver_roles
+                    or (
+                        [decision.required_approver_role]
+                        if decision.required_approver_role
+                        else []
+                    )
+                ),
+                matched_rule_ids=list(decision.matched_rule_ids or []),
             )
 
         if decision.effect == PolicyEffect.MONITOR.value:

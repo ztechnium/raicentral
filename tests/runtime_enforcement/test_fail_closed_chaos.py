@@ -176,7 +176,7 @@ def test_approval_consume_error_fail_closed_zero_downstream(
     )
     ApprovalService(db_session).approve(
         approval.id,
-        approver=ApproverContext(actor="manager", role="admin"),
+        approver=ApproverContext(actor="manager", role="business_approver"),
     )
 
     svc = _svc(db_session, fake_adapter)

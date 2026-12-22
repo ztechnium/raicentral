@@ -7,6 +7,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from rai_gateway.approval.routing import normalize_approver_role
 from rai_gateway.models.policy_engine import ContentRule, PolicyCollection, ToolRule
 from rai_gateway.models.policy_library import PolicySource, PolicySourceObligation
 from rai_gateway.models.registry import (
@@ -20,6 +21,13 @@ from rai_gateway.models.registry import (
 )
 from rai_gateway.models.risk_intelligence import RuntimeBudget
 from rai_gateway.policy.domain import PolicyEffect
+
+
+def _canonical_approver_role(role: Any) -> str | None:
+    if not role:
+        return None
+    return normalize_approver_role(str(role)) or str(role)
+
 
 _DRAFT_SYSTEM_FIELDS = frozenset(
     {
@@ -247,7 +255,7 @@ def create_tool_rule_disabled(
         match_mode="ALL",
         effect=effect,
         enabled=False,
-        required_approver_role=generated.get("approval_role"),
+        required_approver_role=_canonical_approver_role(generated.get("approval_role")),
     )
     db.add(rule)
     db.flush()
