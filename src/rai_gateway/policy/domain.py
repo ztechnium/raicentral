@@ -146,6 +146,7 @@ class PolicyDecision:
     human_explanation: str = ""
     monitoring_instruction: str | None = None
     required_approver_role: str | None = None
+    required_approver_roles: list[str] = field(default_factory=list)
     matched_content_rule_ids: list[str] = field(default_factory=list)
     matched_tool_rule_ids: list[str] = field(default_factory=list)
     condition_details: list[dict[str, Any]] = field(default_factory=list)
@@ -161,5 +162,6 @@ class PolicyDecision:
             "human_explanation": self.human_explanation,
             "monitoring_instruction": self.monitoring_instruction,
             "required_approver_role": self.required_approver_role,
+            "required_approver_roles": list(self.required_approver_roles),
             "condition_details": self.condition_details,
         }

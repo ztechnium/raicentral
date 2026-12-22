@@ -251,7 +251,7 @@ def test_gemini_hook_approved_retry(db_session, runtime_stack) -> None:
     )
     ApprovalService(db_session).approve(
         approval.id,
-        approver=ApproverContext(actor="manager", role="admin"),
+        approver=ApproverContext(actor="manager", role="business_approver"),
     )
 
     # Hook authorize returns allow (does not execute downstream)

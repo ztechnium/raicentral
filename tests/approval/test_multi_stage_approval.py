@@ -191,7 +191,9 @@ def test_sod_applies_on_every_stage(db_session, approval_stack):
     assert exc.value.reason == ApprovalDenialCode.SELF_APPROVAL_DENIED.value
 
 
-def test_material_change_invalidates_in_flight_plan(db_session, approval_stack):
+def test_material_change_does_not_cancel_unrelated_pending_plan(
+    db_session, approval_stack
+):
     first = _create_multistage(
         db_session,
         approval_stack,
@@ -218,7 +220,6 @@ def test_material_change_invalidates_in_flight_plan(db_session, approval_stack):
     db_session.refresh(first)
     assert first.status == ApprovalStatus.PENDING.value
 
-    # New action with different amount → new digest → invalidates prior plan
     second = _create_multistage(
         db_session,
         approval_stack,
@@ -235,8 +236,8 @@ def test_material_change_invalidates_in_flight_plan(db_session, approval_stack):
     assert second.action_digest != first.action_digest
     db_session.refresh(first)
     plan = ApprovalPlanService(db_session).get_plan_for_request(first.id)
-    assert plan.status == ApprovalPlanStatus.INVALIDATED.value
-    assert first.status == ApprovalStatus.CANCELLED.value
+    assert plan.status == ApprovalPlanStatus.IN_PROGRESS.value
+    assert first.status == ApprovalStatus.PENDING.value
 
 
 def test_cross_stage_sod_rejects_same_approver(db_session, approval_stack):
@@ -299,8 +300,8 @@ def test_duplicate_stage_approver_rejected(db_session, approval_stack):
     )
 
 
-def test_single_stage_without_plan_unchanged(db_session, approval_stack):
-    """Backward compatible: no stages → immediate APPROVED on one approve."""
+def test_automatic_fallback_plan_requires_configured_role(db_session, approval_stack):
+    """New requests attach a fallback stage instead of a generic approver."""
     svc = ApprovalService(db_session)
     authority = _authority(db_session, approval_stack)
     request = svc.create_request(
@@ -313,9 +314,16 @@ def test_single_stage_without_plan_unchanged(db_session, approval_stack):
         created_by="ahmed",
         force=True,
     )
-    assert ApprovalPlanService(db_session).get_plan_for_request(request.id) is None
+    plan = ApprovalPlanService(db_session).get_plan_for_request(request.id)
+    assert plan is not None
+    assert plan.stages[0].required_roles == ["business_approver"]
+    with pytest.raises(ApprovalDeniedError):
+        svc.approve(
+            request.id,
+            approver=ApproverContext(actor="manager", role="rai_officer"),
+        )
     approved = svc.approve(
         request.id,
-        approver=ApproverContext(actor="manager", role="admin"),
+        approver=ApproverContext(actor="manager", role="business_approver"),
     )
     assert approved.status == ApprovalStatus.APPROVED.value

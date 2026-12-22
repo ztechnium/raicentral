@@ -744,6 +744,19 @@ export interface ApprovalViewerCapabilities {
   can_cancel: boolean;
   can_create_standing_authorization: boolean;
   decision_block_reason?: string | null;
+  current_stage_index?: number | null;
+  current_stage_name?: string | null;
+  waiting_for_roles?: string[] | null;
+}
+
+export interface ApprovalExecutionStatus {
+  status: string;
+  capability: string;
+  can_resume: boolean;
+  why_not?: string | null;
+  approval_request_id: string;
+  instructions: string;
+  resume_mode?: string | null;
 }
 
 export interface ApprovalRequestSummary {
@@ -780,10 +793,14 @@ export interface ApprovalRequestSummary {
   correlation_id?: string | null;
   created_by?: string | null;
   runtime_idempotency_key?: string | null;
+  required_approver_role?: string | null;
+  routing_snapshot?: Record<string, unknown> | null;
+  routing_error?: string | null;
   human_summary?: string | null;
   viewer_capabilities?: ApprovalViewerCapabilities | null;
   decisions: ApprovalDecisionSummary[];
   plan?: ApprovalPlanSummary | null;
+  execution?: ApprovalExecutionStatus | null;
 }
 
 export interface ApprovalPlanStageDecision {
@@ -2152,6 +2169,7 @@ export interface OrganizationGovernanceProfile {
   incident_owner: string | null;
   default_review_frequency_days: number;
   evidence_retention_policy: Record<string, unknown> | null;
+  approval_fallback_approver_role?: string | null;
   pilot_status: string;
   updated_by: string | null;
   updated_at: string | null;

@@ -31,6 +31,7 @@ from rai_gateway.governance.domain import (
 from rai_gateway.governance.errors import (
     GovernanceConflictError,
     GovernanceDeniedError,
+    GovernanceError,
     GovernanceNotFoundError,
     SeparationOfDutiesError,
     TenantIsolationError,
@@ -200,9 +201,22 @@ class GovernanceService:
             "default_review_frequency_days",
             "evidence_retention_policy",
             "pilot_status",
+            "approval_fallback_approver_role",
         }
         for key, value in fields.items():
             if key in allowed and value is not None:
+                if key == "approval_fallback_approver_role":
+                    from rai_gateway.approval.routing import (
+                        is_valid_approver_role,
+                        normalize_approver_role,
+                    )
+
+                    canonical = normalize_approver_role(str(value))
+                    if not is_valid_approver_role(canonical):
+                        raise GovernanceError(
+                            "approval_fallback_approver_role is not an approval-capable role"
+                        )
+                    value = canonical
                 setattr(profile, key, value)
         profile.updated_by = updated_by
         self._db.commit()
@@ -2754,6 +2768,7 @@ class GovernanceService:
             "incident_owner": profile.incident_owner,
             "default_review_frequency_days": profile.default_review_frequency_days,
             "evidence_retention_policy": profile.evidence_retention_policy,
+            "approval_fallback_approver_role": profile.approval_fallback_approver_role,
             "pilot_status": profile.pilot_status,
             "updated_by": profile.updated_by,
             "updated_at": _ser_dt(profile.updated_at),

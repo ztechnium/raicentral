@@ -6,10 +6,8 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from rai_gateway.approval.authorization import (
-    ApproverAuthorizationService,
-    ApproverContext,
-)
+from rai_gateway.approval.authorization import ApproverContext
+from rai_gateway.approval.decision import probe_decision_capability
 from rai_gateway.approval.domain import ApprovalStatus
 from rai_gateway.approval.errors import ApprovalDeniedError
 from rai_gateway.approval.plan import ApprovalPlanService
@@ -89,48 +87,37 @@ def evaluate_viewer_capabilities(
         "can_create_standing_authorization": False,
         "decision_block_reason": None,
     }
-    if request.status != ApprovalStatus.PENDING.value:
-        if request.status == ApprovalStatus.APPROVED.value:
-            caps["decision_block_reason"] = "APPROVED_AWAITING_EXECUTION"
-        else:
-            caps["decision_block_reason"] = f"TERMINAL_{request.status}"
-        return caps
+    approver = None
+    if actor and role:
+        approver = _approver_context(actor=actor, role=role, principal=principal)
+    probed = probe_decision_capability(db, request, approver)
+    caps["can_approve"] = probed.can_approve
+    caps["can_reject"] = probed.can_reject
+    caps["decision_block_reason"] = probed.reason
 
-    if not actor or not role:
-        caps["decision_block_reason"] = "VIEWER_NOT_AUTHENTICATED"
-        return caps
+    if role:
+        role_id = _normalize_role(TENANT_ROLE_TO_RBAC_ROLE.get(role, role))
+        if role_id:
+            perms = _resolve_permissions(db, role_id)
+            if "*" in perms or "approvals:write" in perms:
+                if request.status == ApprovalStatus.PENDING.value:
+                    caps["can_cancel"] = True
 
-    approver = _approver_context(actor=actor, role=role, principal=principal)
-    auth = ApproverAuthorizationService(db)
-    plans = ApprovalPlanService(db)
-
-    try:
-        auth.authorize_approve(request, approver)
-        plan = plans.get_plan_for_request(request.id)
-        if plan is not None:
-            stage = plans._active_stage(plan)  # noqa: SLF001 — capability probe
-            plans._authorize_stage_role(stage, approver)  # noqa: SLF001
-            plans._check_cross_stage_sod(  # noqa: SLF001
-                plan, approver.actor, current_stage_id=stage.id
-            )
-        caps["can_approve"] = True
-        caps["can_reject"] = True
-    except ApprovalDeniedError as exc:
-        caps["decision_block_reason"] = exc.reason
+    plan = ApprovalPlanService(db).get_plan_for_request(request.id)
+    if plan is not None:
+        stage = None
         try:
-            auth.authorize_reject(request, approver)
-            plan = plans.get_plan_for_request(request.id)
-            if plan is not None:
-                stage = plans._active_stage(plan)  # noqa: SLF001
-                plans._authorize_stage_role(stage, approver)  # noqa: SLF001
-            caps["can_reject"] = True
+            stage = ApprovalPlanService(db).active_stage(plan)
         except ApprovalDeniedError:
-            pass
-
-    role_id = _normalize_role(TENANT_ROLE_TO_RBAC_ROLE.get(role, role))
-    if role_id:
-        perms = _resolve_permissions(db, role_id)
-        if "*" in perms or "approvals:write" in perms:
-            caps["can_cancel"] = True
-
+            stage = None
+        if stage is not None:
+            caps["current_stage_index"] = stage.stage_index
+            caps["waiting_for_roles"] = list(stage.required_roles or [])
+            caps["current_stage_name"] = stage.name
+    elif getattr(request, "required_approver_role", None):
+        caps["waiting_for_roles"] = [request.required_approver_role]
+    if getattr(request, "routing_error", None):
+        caps["decision_block_reason"] = "APPROVAL_ROUTING_UNRESOLVED"
+        caps["can_approve"] = False
+        caps["can_reject"] = False
     return caps

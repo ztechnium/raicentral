@@ -293,6 +293,9 @@ class Settings(BaseSettings):
     approval_minimum_acr: Optional[str] = None
     approval_required_amr: Optional[str] = None  # comma-separated
     approval_max_auth_age_seconds: Optional[int] = None
+    # Used when platform/risk/budget controls require approval without a policy role.
+    # Empty disables fallback and holds the request fail-closed.
+    approval_fallback_approver_role: Optional[str] = None
 
     @field_validator("approval_max_auth_age_seconds", mode="before")
     @classmethod

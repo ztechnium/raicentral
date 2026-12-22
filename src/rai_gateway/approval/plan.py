@@ -78,6 +78,33 @@ class ApprovalPlanService:
         )
         self._db.add(plan)
         self._db.flush()
+        from rai_gateway.approval.routing import (
+            is_valid_approver_role,
+            normalize_approver_role,
+        )
+
+        for spec in specs:
+            if not spec.required_roles:
+                raise ApprovalDeniedError(
+                    "APPROVAL_PLAN_INVALID",
+                    f"Stage '{spec.name}' requires at least one approver role",
+                )
+            normalized_roles: list[str] = []
+            for role in spec.required_roles:
+                normalized = normalize_approver_role(role)
+                if not is_valid_approver_role(normalized):
+                    raise ApprovalDeniedError(
+                        "APPROVAL_PLAN_INVALID",
+                        f"Stage '{spec.name}' role '{role}' cannot approve",
+                    )
+                if normalized and normalized not in normalized_roles:
+                    normalized_roles.append(normalized)
+            spec.required_roles = normalized_roles
+            if spec.quorum_count < 1:
+                raise ApprovalDeniedError(
+                    "APPROVAL_PLAN_INVALID",
+                    f"Stage '{spec.name}' quorum_count must be at least 1",
+                )
         for idx, spec in enumerate(specs):
             stage = ApprovalStage(
                 plan_id=plan.id,
@@ -98,12 +125,15 @@ class ApprovalPlanService:
         self._db.refresh(plan)
         return plan
 
-    def get_plan_for_request(self, request_id: UUID) -> ApprovalPlan | None:
-        return (
-            self._db.query(ApprovalPlan)
-            .filter(ApprovalPlan.approval_request_id == request_id)
-            .first()
+    def get_plan_for_request(
+        self, request_id: UUID, *, for_update: bool = False
+    ) -> ApprovalPlan | None:
+        query = self._db.query(ApprovalPlan).filter(
+            ApprovalPlan.approval_request_id == request_id
         )
+        if for_update:
+            query = query.with_for_update()
+        return query.first()
 
     def approve_stage(
         self,
@@ -114,7 +144,7 @@ class ApprovalPlanService:
         correlation_id: str | None = None,
     ) -> ApprovalRequest:
         """Record a stage approval. Promotes request to APPROVED only on final stage."""
-        plan = self.get_plan_for_request(request.id)
+        plan = self.get_plan_for_request(request.id, for_update=True)
         if plan is None:
             raise ApprovalDeniedError(
                 "APPROVAL_PLAN_NOT_FOUND",
@@ -136,10 +166,10 @@ class ApprovalPlanService:
                 "Plan action digest no longer matches request",
             )
 
-        self._approver_auth.authorize_approve(request, approver)
-        stage = self._active_stage(plan)
-        self._authorize_stage_role(stage, approver)
-        self._check_cross_stage_sod(plan, approver.actor, current_stage_id=stage.id)
+        from rai_gateway.approval.decision import evaluate_approver_decision
+
+        evaluate_approver_decision(self._db, request, approver, for_reject=False)
+        stage = self.active_stage(plan, for_update=True)
 
         existing = (
             self._db.query(ApprovalStageDecision)
@@ -235,7 +265,9 @@ class ApprovalPlanService:
         decision_reason: str | None = None,
         correlation_id: str | None = None,
     ) -> ApprovalRequest:
-        plan = self.get_plan_for_request(request.id)
+        from rai_gateway.approval.decision import evaluate_approver_decision
+
+        plan = self.get_plan_for_request(request.id, for_update=True)
         if plan is None:
             raise ApprovalDeniedError(
                 "APPROVAL_PLAN_NOT_FOUND",
@@ -245,9 +277,8 @@ class ApprovalPlanService:
             raise ApprovalConflictError(
                 f"Approval plan is not in progress: {plan.status}"
             )
-        self._approver_auth.authorize_reject(request, approver)
-        stage = self._active_stage(plan)
-        self._authorize_stage_role(stage, approver)
+        evaluate_approver_decision(self._db, request, approver, for_reject=True)
+        stage = self.active_stage(plan, for_update=True)
 
         now = _utcnow()
         self._db.add(
@@ -291,8 +322,17 @@ class ApprovalPlanService:
         runtime_identity_id: UUID,
         action_digest: str,
         tool_id: UUID | None = None,
+        approval_request_id: UUID | None = None,
+        runtime_idempotency_key: str | None = None,
     ) -> int:
-        """Invalidate in-progress plans whose digest no longer matches a new action."""
+        """Invalidate only the same logical operation when its digest changes.
+
+        Unrelated pending actions on the same tool are left alone. Callers must
+        identify the prior request or runtime idempotency key; otherwise this is
+        a no-op.
+        """
+        if approval_request_id is None and not runtime_idempotency_key:
+            return 0
         q = (
             self._db.query(ApprovalPlan)
             .join(ApprovalRequest)
@@ -303,6 +343,12 @@ class ApprovalPlanService:
                 ApprovalPlan.action_digest != action_digest,
             )
         )
+        if approval_request_id is not None:
+            q = q.filter(ApprovalRequest.id == approval_request_id)
+        if runtime_idempotency_key:
+            q = q.filter(
+                ApprovalRequest.runtime_idempotency_key == runtime_idempotency_key
+            )
         if tool_id is not None:
             q = q.filter(ApprovalRequest.tool_id == tool_id)
         count = 0
@@ -349,24 +395,36 @@ class ApprovalPlanService:
             ],
         }
 
-    def _active_stage(self, plan: ApprovalPlan) -> ApprovalStage:
+    def active_stage(
+        self, plan: ApprovalPlan, *, for_update: bool = False
+    ) -> ApprovalStage:
+        query = self._db.query(ApprovalStage).filter(
+            ApprovalStage.plan_id == plan.id,
+            ApprovalStage.status == ApprovalStageStatus.ACTIVE.value,
+        )
+        if for_update:
+            query = query.with_for_update()
+        stage = query.first()
+        if stage is not None:
+            return stage
         stages = sorted(plan.stages or [], key=lambda s: s.stage_index)
-        for stage in stages:
-            if stage.status == ApprovalStageStatus.ACTIVE.value:
-                return stage
+        for item in stages:
+            if item.status == ApprovalStageStatus.ACTIVE.value:
+                return item
         raise ApprovalDeniedError(
             ApprovalDenialCode.APPROVAL_STAGE_NOT_ACTIVE,
             "No active approval stage",
         )
 
+    def _active_stage(self, plan: ApprovalPlan) -> ApprovalStage:
+        return self.active_stage(plan)
+
     def _normalize_stage_role(self, role: str) -> str:
-        from rai_gateway.core.authorization import TENANT_ROLE_TO_RBAC_ROLE
-        from rai_gateway.services.admin_console import _normalize_role
+        from rai_gateway.approval.routing import normalize_approver_role
 
-        mapped = TENANT_ROLE_TO_RBAC_ROLE.get(role, role)
-        return _normalize_role(mapped) or mapped
+        return normalize_approver_role(role) or role
 
-    def _authorize_stage_role(
+    def authorize_stage_role(
         self, stage: ApprovalStage, approver: ApproverContext
     ) -> None:
         roles = [str(r) for r in (stage.required_roles or [])]
@@ -380,7 +438,12 @@ class ApprovalPlanService:
                 f"Stage '{stage.name}' requires one of roles {roles}",
             )
 
-    def _check_cross_stage_sod(
+    def _authorize_stage_role(
+        self, stage: ApprovalStage, approver: ApproverContext
+    ) -> None:
+        self.authorize_stage_role(stage, approver)
+
+    def check_cross_stage_sod(
         self, plan: ApprovalPlan, actor: str, *, current_stage_id: UUID
     ) -> None:
         """Same principal cannot approve more than one stage on a plan (SoD)."""
@@ -402,7 +465,12 @@ class ApprovalPlanService:
                 "(cross-stage separation of duties)",
             )
 
-    def _check_sequential_order(self, stage: ApprovalStage, role: str) -> None:
+    def _check_cross_stage_sod(
+        self, plan: ApprovalPlan, actor: str, *, current_stage_id: UUID
+    ) -> None:
+        self.check_cross_stage_sod(plan, actor, current_stage_id=current_stage_id)
+
+    def check_sequential_order(self, stage: ApprovalStage, role: str) -> None:
         roles = [str(r) for r in (stage.required_roles or [])]
         if not roles:
             return
@@ -422,6 +490,9 @@ class ApprovalPlanService:
                     f"Sequential stage '{stage.name}' next requires role '{expected}'",
                 )
             return
+
+    def _check_sequential_order(self, stage: ApprovalStage, role: str) -> None:
+        self.check_sequential_order(stage, role)
 
     def _stage_quorum_met(self, stage: ApprovalStage) -> bool:
         self._db.refresh(stage)

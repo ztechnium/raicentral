@@ -34,6 +34,7 @@ class ControlDecision:
     remediation: dict[str, Any] | None = None
     enforceability: str = PolicyEnforceability.INLINE.value
     required_approver_role: str | None = None
+    required_approver_roles: list[str] = field(default_factory=list)
     monitoring_instruction: str | None = None
     condition_details: list[dict[str, Any]] = field(default_factory=list)
 
@@ -51,6 +52,7 @@ class ControlDecision:
             "remediation": self.remediation,
             "enforceability": self.enforceability,
             "required_approver_role": self.required_approver_role,
+            "required_approver_roles": list(self.required_approver_roles),
             "monitoring_instruction": self.monitoring_instruction,
             "condition_details": self.condition_details,
         }
@@ -66,6 +68,7 @@ class PolicyDecisionEnvelope:
     matched_rule_ids: list[str] = field(default_factory=list)
     reason_codes: list[str] = field(default_factory=list)
     required_approver_role: str | None = None
+    required_approver_roles: list[str] = field(default_factory=list)
     content_security: dict[str, Any] | None = None
     remediation: dict[str, Any] | None = None
     enforcement_capability: str = PolicyEnforceability.INLINE.value
@@ -81,6 +84,7 @@ class PolicyDecisionEnvelope:
             "matched_rule_ids": self.matched_rule_ids,
             "reason_codes": self.reason_codes,
             "required_approver_role": self.required_approver_role,
+            "required_approver_roles": list(self.required_approver_roles),
             "content_security": self.content_security,
             "remediation": self.remediation,
             "enforcement_capability": self.enforcement_capability,
@@ -143,6 +147,7 @@ class PolicyOrchestrator:
         reasons: list[str] = []
         explanations: list[str] = []
         required_role: str | None = None
+        required_roles: list[str] = []
         monitoring: str | None = None
         for d in decisions:
             matched.extend(d.matched_rule_ids)
@@ -152,10 +157,15 @@ class PolicyOrchestrator:
             if (
                 winning == PolicyEffect.REQUIRE_APPROVAL.value
                 and d.effect == PolicyEffect.REQUIRE_APPROVAL.value
-                and d.required_approver_role
-                and required_role is None
             ):
-                required_role = d.required_approver_role
+                decision_roles = list(d.required_approver_roles or [])
+                if d.required_approver_role:
+                    decision_roles.append(d.required_approver_role)
+                for role in decision_roles:
+                    if required_role is None:
+                        required_role = role
+                    if role not in required_roles:
+                        required_roles.append(role)
             if (
                 winning == PolicyEffect.MONITOR.value
                 and d.monitoring_instruction
@@ -184,6 +194,7 @@ class PolicyOrchestrator:
             matched_rule_ids=matched,
             reason_codes=reasons if decisions else ["NO_APPLICABLE_CONTROL_PROVIDERS"],
             required_approver_role=required_role,
+            required_approver_roles=required_roles,
             enforcement_capability=enforceability,
             latency_ms=latency_ms,
             human_explanation="; ".join(explanations)

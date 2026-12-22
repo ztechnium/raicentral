@@ -433,7 +433,7 @@ def test_approval_used_when_retried_with_same_idempotency_key(
 
     approvals = ApprovalService(db_session)
     approval_id = UUID(first["approval_request_id"])
-    approver = ApproverContext(actor="manager", role="admin")
+    approver = ApproverContext(actor="manager", role="business_approver")
     approvals.approve(approval_id, approver=approver)
 
     # A failed attempt neither uses the approval nor takes over the key.

@@ -81,13 +81,22 @@ function formatCreated(value?: string | null) {
 
 function stageLabel(r: ApprovalRequestSummary) {
   const plan = r.plan;
-  if (!plan?.stages?.length) return null;
+  const waiting = r.viewer_capabilities?.waiting_for_roles?.filter(Boolean) ?? [];
+  if (!plan?.stages?.length) {
+    if (!waiting.length && !r.required_approver_role) return null;
+    return {
+      name: waiting[0] ?? r.required_approver_role ?? "Approver",
+      progress: "1/1",
+      waitingFor: waiting.join(", ") || r.required_approver_role || null,
+    };
+  }
   const current = plan.stages.find((s) => s.stage_index === plan.current_stage_index);
   const total = plan.stages.length;
   const index = (plan.current_stage_index ?? 0) + 1;
   return {
     name: current?.name ?? "Stage",
     progress: `${index}/${total}`,
+    waitingFor: waiting.join(", ") || current?.required_roles?.join(", ") || null,
   };
 }
 
@@ -136,8 +145,8 @@ export default function ApprovalsPage() {
     return () => window.clearTimeout(handle);
   }, [searchInput]);
 
-  const load = useCallback(() => {
-    setLoading(true);
+  const load = useCallback((opts?: { quiet?: boolean }) => {
+    if (!opts?.quiet) setLoading(true);
     setError(null);
     Promise.all([
       getApprovalRequests({
@@ -157,6 +166,10 @@ export default function ApprovalsPage() {
 
   useEffect(() => {
     load();
+    const timer = window.setInterval(() => {
+      load({ quiet: true });
+    }, 8000);
+    return () => window.clearInterval(timer);
   }, [load]);
 
   const stats = useMemo(() => {
@@ -199,7 +212,7 @@ export default function ApprovalsPage() {
         title="Approvals"
         subtitle="One-time human decisions for consequential agent actions — review risk, decide, then let runtime execute once."
         actions={
-          <Button variant="outline" onClick={load} disabled={loading}>
+          <Button variant="outline" onClick={() => load()} disabled={loading}>
             Refresh
           </Button>
         }
@@ -308,7 +321,7 @@ export default function ApprovalsPage() {
               },
             ]}
             action={
-              <Button variant="secondary" onClick={load} disabled={loading}>
+              <Button variant="secondary" onClick={() => load()} disabled={loading}>
                 Apply
               </Button>
             }
@@ -324,7 +337,7 @@ export default function ApprovalsPage() {
               <div className="rounded-lg border border-danger-500/30 bg-danger-100/40 px-4 py-6">
                 <p className="text-sm font-medium text-danger-700">Could not load approvals</p>
                 <p className="mt-1 text-sm text-danger-700/80">{error}</p>
-                <Button className="mt-3" variant="outline" size="sm" onClick={load}>
+                <Button className="mt-3" variant="outline" size="sm" onClick={() => load()}>
                   Retry
                 </Button>
               </div>
@@ -379,6 +392,9 @@ export default function ApprovalsPage() {
                         <div className="font-mono text-[10px] uppercase tracking-wide text-ink-400">
                           Stage {stage.progress}
                         </div>
+                        {stage.waitingFor ? (
+                          <div className="text-[11px] text-ink-500">Waiting for {stage.waitingFor}</div>
+                        ) : null}
                       </div>
                     ) : (
                       <span key={`stage-${r.id}`} className="text-ink-400">

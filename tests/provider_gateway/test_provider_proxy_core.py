@@ -193,7 +193,7 @@ async def test_approved_request_forwarded_once_when_resent(
         uuid.UUID(approval_id),
         approver=ApproverContext(
             actor="manager",
-            role="admin",
+            role="business_approver",
             authentication_assurance=STEP_UP_VERIFIED,
         ),
     )

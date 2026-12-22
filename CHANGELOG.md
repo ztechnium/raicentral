@@ -21,6 +21,7 @@ and a vulnerability report as release assets. See the
 
 ### Added
 
+- Approval requests now attach the policy-configured approver stage on automatic holds, persist routing snapshots, fail closed when no capable fallback role exists, and reject digest-only matching when more than one eligible request exists.
 - Virtual API Key management now requires tenant permissions (`virtual_keys:read` / `issue` / `revoke`); the control plane can issue, inspect, and revoke keys on a runtime identity, and provider connections can be registered, granted, validated, and revoked without returning raw upstream secrets.
 - RAI-WP53 standard identity federation: Entra/Okta OIDC presets, SAML-via-OIDC
   federation guidance, product `POST /v1/auth/oidc` (fail-closed, no auto-provision),

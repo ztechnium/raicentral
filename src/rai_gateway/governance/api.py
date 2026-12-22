@@ -157,6 +157,7 @@ class GovernanceProfilePatch(BaseModel):
     incident_owner: str | None = None
     default_review_frequency_days: int | None = None
     evidence_retention_policy: dict[str, Any] | None = None
+    approval_fallback_approver_role: str | None = None
     pilot_status: str | None = None
 
 

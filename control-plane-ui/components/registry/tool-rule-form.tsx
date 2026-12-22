@@ -79,7 +79,9 @@ export const OPERATORS_BY_VALUE_TYPE: Record<string, Array<{ value: string; labe
 
 export const APPROVER_ROLES = [
   { value: "business_approver", label: "Business Approver" },
+  { value: "business_owner", label: "Business Owner" },
   { value: "rai_officer", label: "RAI Officer" },
+  { value: "organization_admin", label: "Organization Admin" },
   { value: "admin", label: "Admin" },
 ];
 
@@ -406,6 +408,19 @@ export function ToolRuleForm({
           </FormField>
         )}
       </div>
+
+      {value.effect === "REQUIRE_APPROVAL" ? (
+        <p className="text-xs text-muted-foreground">
+          This rule creates a one-stage approval for{" "}
+          <strong>
+            {APPROVER_ROLES.find((role) => role.value === value.required_approver_role)?.label ??
+              value.required_approver_role}
+          </strong>
+          . Runtime holds stay pending until that role decides. A generic approver cannot bypass
+          the configured role. If more than one approval rule matches, every required role must
+          decide in sequence.
+        </p>
+      ) : null}
 
       <div className="grid gap-4 md:grid-cols-2">
         <FormField label="Severity">

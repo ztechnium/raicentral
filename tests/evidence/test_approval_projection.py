@@ -76,7 +76,7 @@ class TestApprovalProjection:
 
         ApprovalService(db_session).approve(
             request.id,
-            approver=ApproverContext(actor="manager", role="admin"),
+            approver=ApproverContext(actor="manager", role="business_approver"),
             decision_reason="Looks good",
         )
         events = evidence.list_events(trajectory.id)
@@ -115,7 +115,7 @@ class TestApprovalProjection:
         request = _create_request(db_session, approval_stack)
         ApprovalService(db_session).reject(
             request.id,
-            approver=ApproverContext(actor="manager", role="admin"),
+            approver=ApproverContext(actor="manager", role="business_approver"),
             decision_reason="Too risky",
         )
         rows = evidence.list_trajectories(
@@ -142,7 +142,7 @@ class TestApprovalProjection:
         )
         ApprovalService(db_session).approve(
             request.id,
-            approver=ApproverContext(actor="manager", role="admin"),
+            approver=ApproverContext(actor="manager", role="business_approver"),
         )
 
         # Re-project explicitly — should not duplicate REQUESTED.

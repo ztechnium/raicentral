@@ -36,6 +36,25 @@ from rai_gateway.policy.errors import PolicyNotFoundError, PolicyValidationError
 _VALID_INTERVENTION_POINTS = {p.value for p in PolicyInterventionPoint}
 
 
+def _validate_required_approver_role(role: str | None, *, effect: str) -> str | None:
+    if effect != PolicyEffect.REQUIRE_APPROVAL.value:
+        return role
+    if not role:
+        raise PolicyValidationError(
+            "required_approver_role is required when effect is REQUIRE_APPROVAL"
+        )
+    from rai_gateway.approval.routing import (
+        is_valid_approver_role,
+        normalize_approver_role,
+    )
+
+    if not is_valid_approver_role(role):
+        raise PolicyValidationError(
+            f"required_approver_role '{role}' is not an approval-capable role"
+        )
+    return normalize_approver_role(role)
+
+
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -355,10 +374,9 @@ class PolicyCollectionService:
         actor: str,
     ) -> ContentRule:
         self._validate_effect(effect)
-        if effect == PolicyEffect.REQUIRE_APPROVAL.value and not required_approver_role:
-            raise PolicyValidationError(
-                "required_approver_role is required when effect is REQUIRE_APPROVAL"
-            )
+        required_approver_role = _validate_required_approver_role(
+            required_approver_role, effect=effect
+        )
         if applies_to not in {"INPUT", "OUTPUT", "BOTH"}:
             raise PolicyValidationError(f"Invalid applies_to: {applies_to}")
         resolved_points = (
@@ -467,6 +485,12 @@ class PolicyCollectionService:
             rule.content = content.strip()
         if required_approver_role is not None:
             rule.required_approver_role = required_approver_role
+        if rule.effect == PolicyEffect.REQUIRE_APPROVAL.value or (
+            effect == PolicyEffect.REQUIRE_APPROVAL.value
+        ):
+            rule.required_approver_role = _validate_required_approver_role(
+                rule.required_approver_role, effect=PolicyEffect.REQUIRE_APPROVAL.value
+            )
         if intervention_points is not None:
             resolved_points = self._normalize_intervention_points(intervention_points)
             if (
@@ -591,10 +615,9 @@ class PolicyCollectionService:
         self._validate_effect(effect)
         if match_mode not in {m.value for m in MatchMode}:
             raise PolicyValidationError(f"Invalid match_mode: {match_mode}")
-        if effect == PolicyEffect.REQUIRE_APPROVAL.value and not required_approver_role:
-            raise PolicyValidationError(
-                "required_approver_role is required when effect is REQUIRE_APPROVAL"
-            )
+        required_approver_role = _validate_required_approver_role(
+            required_approver_role, effect=effect
+        )
         self._validate_tool_reference(
             tool_id=tool_id,
             mcp_server_id=mcp_server_id,
@@ -712,6 +735,10 @@ class PolicyCollectionService:
             rule.description = description
         if required_approver_role is not None:
             rule.required_approver_role = required_approver_role
+        if rule.effect == PolicyEffect.REQUIRE_APPROVAL.value:
+            rule.required_approver_role = _validate_required_approver_role(
+                rule.required_approver_role, effect=rule.effect
+            )
         if severity is not None:
             rule.severity = severity
         if category is not None:
@@ -735,13 +762,6 @@ class PolicyCollectionService:
                         "policy_collection_id": str(collection.id),
                     },
                 )
-        final_effect = rule.effect
-        if final_effect == PolicyEffect.REQUIRE_APPROVAL.value and not (
-            rule.required_approver_role or required_approver_role
-        ):
-            raise PolicyValidationError(
-                "required_approver_role is required when effect is REQUIRE_APPROVAL"
-            )
         if conditions is not None:
             for existing in list(rule.conditions or []):
                 self._db.delete(existing)

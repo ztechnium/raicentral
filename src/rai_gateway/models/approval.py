@@ -70,6 +70,11 @@ class ApprovalRequest(Base):
     risk_score = Column(Float, nullable=True)
     approval_policy_reference = Column(String, nullable=True)
     requirement_reason = Column(String, nullable=True)
+    required_approver_role = Column(String, nullable=True)
+    routing_snapshot = Column(JSON, nullable=True)
+    routing_error = Column(String, nullable=True)
+    operation_id = Column(String, nullable=True, index=True)
+    approval_mode = Column(String, nullable=False, default="SINGLE_USE")
 
     status = Column(String, nullable=False, default="PENDING", index=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), index=True)

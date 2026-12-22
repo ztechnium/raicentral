@@ -26,7 +26,7 @@ No certification has been granted. Words such as certified, compliant, or produc
 | Registry | AI systems, agents, immutable versions, dependencies, resource catalog |
 | Identity | Runtime identities and credentials |
 | Policy | Policy library and RAI rules |
-| Approval | Action-bound human approval before a held action runs |
+| Approval | Action-bound human approval before a held action runs. Automatic holds attach the configured approver role; wrong roles cannot vote; digest-only matching is allowed only when unique |
 | Runtime enforcement | Authorize or deny a tool, MCP, or model action before it runs, with decision receipts |
 | Unified AI gateway | OpenAI-compatible `/providers/openai/v1` (and other provider mounts): govern-then-forward, receipts, cost attribution metadata (RAI-WP17) |
 | Cross-provider models | Provider/model catalog, credential allowlists, residency fields, health probes (RAI-WP18) |
