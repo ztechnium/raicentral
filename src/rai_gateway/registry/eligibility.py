@@ -24,6 +24,23 @@ class EligibilityResult:
     system_id: UUID | None = None
     agent_id: UUID | None = None
     version_id: UUID | None = None
+    # Additive: non-blocking caveats, e.g. legacy "assurance not verified".
+    notes: tuple[str, ...] = ()
+
+
+_KNOWN_ENVIRONMENTS = frozenset({"DEVELOPMENT", "TEST", "STAGING", "PRODUCTION"})
+
+
+def runtime_environment(identity_environment: str | None) -> str:
+    """Evaluation environment for a runtime identity.
+
+    One mapping shared by runtime authorization and approval resume so both apply
+    the same checks. A test/staging identity is judged against its own
+    environment's policy (no need to open production); a missing or unrecognised
+    value fails closed to PRODUCTION.
+    """
+    value = (identity_environment or "").strip().upper()
+    return value if value in _KNOWN_ENVIRONMENTS else "PRODUCTION"
 
 
 class EligibilityService:
@@ -154,6 +171,7 @@ class EligibilityService:
                     )
 
         # WP7 assurance / deployment gate contribution
+        assurance_reason = ""
         if not skip_assurance and environment:
             assurance_ok, assurance_reason = self._check_assurance(
                 version.id, environment=environment
@@ -167,46 +185,43 @@ class EligibilityService:
                     version_id=version.id,
                 )
 
+        notes: tuple[str, ...] = ()
+        if not skip_assurance and environment and assurance_reason != "Assurance valid":
+            notes = (assurance_reason,)
         return EligibilityResult(
             True,
             "Governance-eligible",
             system_id=system.id,
             agent_id=agent.id,
             version_id=version.id,
+            notes=notes,
         )
 
     def _check_assurance(
         self, version_id: UUID, *, environment: str
     ) -> tuple[bool, str]:
-        """Return (ok, reason) for WP7 environment assurance."""
+        """Return (ok, reason) from the canonical readiness evaluator (fail closed)."""
         try:
             from rai_gateway.evaluations.service import EvaluationService
 
-            svc = EvaluationService(self._db)
-            if svc.is_environment_eligible(version_id, environment):
+            result = EvaluationService(self._db).evaluate_readiness(
+                version_id, environment, include_lifecycle=False
+            )
+            if result.eligible:
+                legacy = [
+                    c for c in result.checks
+                    if c.failing and not c.blocking and c.code == "REQUIREMENTS"
+                ]
+                if legacy:
+                    return True, (
+                        "No required evaluation requirements "
+                        "(NOT_CONFIGURED; compatibility mode, assurance not verified)"
+                    )
                 return True, "Assurance valid"
-            # Distinguish "no requirements" (already True) vs failed assurance
-            from rai_gateway.models.registry import Agent, AgentVersion
-
-            version = (
-                self._db.query(AgentVersion)
-                .filter(AgentVersion.id == version_id)
-                .first()
-            )
-            if version is None:
-                return False, "Agent version not found for assurance check"
-            agent = self._db.query(Agent).filter(Agent.id == version.agent_id).first()
-            if agent is None:
-                return False, "Agent not found for assurance check"
-            requirements = svc.resolve_requirements(
-                ai_system_id=agent.ai_system_id, environment=environment
-            )
-            required = [r for r in requirements if r.required]
-            if not required:
-                return True, "No required evaluation requirements"
-            return (
-                False,
-                f"WP7 {environment} assurance missing, expired, invalidated, or reassessment required",
+            first = result.blocking_failures[0]
+            return False, (
+                f"WP7 {environment} assurance readiness failed "
+                f"[{first.reason_code}]: {first.detail}"
             )
         except Exception as exc:  # noqa: BLE001 — fail closed on assurance errors
             return False, f"Assurance check failed closed: {exc}"

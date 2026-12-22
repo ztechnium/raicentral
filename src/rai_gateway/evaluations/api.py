@@ -32,6 +32,35 @@ def _actor(principal: Principal) -> str:
     return principal.user_id or principal.email
 
 
+def _guard_system(db: Session, tenant: TenantContext, system_id: UUID) -> None:
+    """Owner-scoped callers may touch only the AI systems they own (404 otherwise)."""
+    from rai_gateway.registry import ownership
+    from rai_gateway.registry.errors import NotFoundError
+
+    try:
+        ownership.assert_system_access(db, tenant, system_id)
+    except NotFoundError as exc:
+        raise HTTPException(
+            status_code=404, detail={"error": exc.error_code, "message": exc.message}
+        ) from exc
+
+
+def _guard_version(db: Session, tenant: TenantContext, version_id: UUID) -> None:
+    """Resolve the version's AI system and apply owner scope; unknown ids fall
+    through so the service reports its own not-found."""
+    from rai_gateway.models.registry import Agent, AgentVersion
+
+    row = (
+        db.query(Agent.ai_system_id)
+        .join(AgentVersion, AgentVersion.agent_id == Agent.id)
+        .filter(AgentVersion.id == version_id)
+        .first()
+    )
+    if row is None:
+        return
+    _guard_system(db, tenant, row[0])
+
+
 def _handle(exc: EvaluationError) -> HTTPException:
     return HTTPException(
         status_code=exc.status_code,
@@ -409,6 +438,7 @@ def evaluate_gate(
     tenant: TenantContext = Depends(require_permission("deployment_gate:manage")),
     svc: EvaluationService = Depends(_svc),
 ):
+    _guard_version(svc._db, tenant, version_id)  # noqa: SLF001
     try:
         return svc.evaluate_deployment_gate(
             agent_version_id=version_id,
@@ -429,6 +459,7 @@ def get_gate_evidence(
     tenant: TenantContext = Depends(require_permission("deployment_gate:read")),
     svc: EvaluationService = Depends(_svc),
 ):
+    _guard_version(svc._db, tenant, version_id)  # noqa: SLF001
     try:
         return svc.get_gate_evidence(
             version_id,
@@ -449,6 +480,8 @@ def compare_gate_versions(
     svc: EvaluationService = Depends(_svc),
 ):
     """Compare candidate ``version_id`` against ``baseline_version_id`` (RAI-WP32)."""
+    _guard_version(svc._db, tenant, version_id)  # noqa: SLF001
+    _guard_version(svc._db, tenant, baseline_version_id)  # noqa: SLF001
     try:
         return svc.compare_gate_versions(
             candidate_version_id=version_id,
@@ -468,6 +501,7 @@ def reevaluate_gate(
     svc: EvaluationService = Depends(_svc),
 ):
     """Re-evaluate gate after material change; complete reassessment on pass."""
+    _guard_version(svc._db, tenant, version_id)  # noqa: SLF001
     try:
         return svc.reevaluate_after_material_change(
             version_id,
@@ -489,6 +523,7 @@ def list_gate_evaluations(
     tenant: TenantContext = Depends(require_permission("deployment_gate:read")),
     svc: EvaluationService = Depends(_svc),
 ):
+    _guard_version(svc._db, tenant, version_id)  # noqa: SLF001
     return {
         "items": svc.list_gate_evaluations(
             version_id,
@@ -506,11 +541,76 @@ def get_assurance(
     tenant: TenantContext = Depends(require_permission("assurance:read")),
     svc: EvaluationService = Depends(_svc),
 ):
+    _guard_version(svc._db, tenant, version_id)  # noqa: SLF001
     return svc.get_assurance(
         version_id,
         environment=environment,
         include_history=include_history,
     )
+
+
+class ReadinessPolicyBody(BaseModel):
+    mode: str
+    reason: str
+    environment: str = "PRODUCTION"
+
+
+@router.get("/ai-systems/{system_id}/readiness-policy")
+def get_readiness_policy(
+    system_id: UUID,
+    environment: str = "PRODUCTION",
+    tenant: TenantContext = Depends(require_permission("evaluation:read")),
+    svc: EvaluationService = Depends(_svc),
+):
+    from rai_gateway.evaluations.readiness import effective_policy
+
+    _guard_system(svc._db, tenant, system_id)  # noqa: SLF001
+    try:
+        svc._validate_ai_system_ownership(system_id)  # noqa: SLF001
+    except EvaluationError as exc:
+        raise _handle(exc) from exc
+    mode, revision = effective_policy(svc._db, system_id, environment)  # noqa: SLF001
+    return {
+        "ai_system_id": str(system_id),
+        "environment": environment,
+        "mode": mode.value,
+        "revision": revision,
+    }
+
+
+@router.put("/ai-systems/{system_id}/readiness-policy")
+def set_readiness_policy(
+    system_id: UUID,
+    body: ReadinessPolicyBody,
+    tenant: TenantContext = Depends(require_permission("evaluation:manage")),
+    svc: EvaluationService = Depends(_svc),
+):
+    """Append a new audited policy revision (never edits history)."""
+    from rai_gateway.evaluations.readiness import set_policy
+
+    _guard_system(svc._db, tenant, system_id)  # noqa: SLF001
+    try:
+        svc._validate_ai_system_ownership(system_id)  # noqa: SLF001
+        row = set_policy(
+            svc._db,  # noqa: SLF001
+            ai_system_id=system_id,
+            environment=body.environment,
+            mode=body.mode,
+            reason=body.reason,
+            actor=_actor(tenant.principal),
+        )
+    except EvaluationError as exc:
+        raise _handle(exc) from exc
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422, detail={"error": "INVALID_POLICY", "message": str(exc)}
+        ) from exc
+    return {
+        "ai_system_id": str(system_id),
+        "environment": row.environment,
+        "mode": row.mode,
+        "revision": row.revision,
+    }
 
 
 @router.get("/agent-versions/{version_id}/deployment-readiness")
@@ -520,6 +620,7 @@ def deployment_readiness(
     tenant: TenantContext = Depends(require_permission("assurance:read")),
     svc: EvaluationService = Depends(_svc),
 ):
+    _guard_version(svc._db, tenant, version_id)  # noqa: SLF001
     try:
         return svc.deployment_readiness(
             version_id,
@@ -535,6 +636,7 @@ def list_reassessment_triggers(
     tenant: TenantContext = Depends(require_permission("assurance:read")),
     svc: EvaluationService = Depends(_svc),
 ):
+    _guard_version(svc._db, tenant, version_id)  # noqa: SLF001
     return {
         "items": svc.list_reassessment_triggers(
             version_id,

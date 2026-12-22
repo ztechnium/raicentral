@@ -93,6 +93,15 @@ def process_siem_export_outbox(db: Session, *, limit: int = 50) -> int:
     return int(stats.get("delivered", 0))
 
 
+def process_risk_review_outbox(db: Session, *, limit: int = 100) -> int:
+    """Reconcile the risk -> reassessment bridge (retries rows that failed inline)."""
+    from rai_gateway.risk_intelligence.review_bridge import RiskReviewBridge
+
+    stats = RiskReviewBridge(db).process_pending(limit=limit)
+    db.commit()
+    return int(stats.get("processed", 0))
+
+
 def run_once(db: Session | None = None) -> dict[str, int]:
     own_session = db is None
     session = db or SessionLocal()
@@ -100,10 +109,12 @@ def run_once(db: Session | None = None) -> dict[str, int]:
         expired = ApprovalService(session).expire_due_approvals(limit=100)
         outbox = process_outbox_to_webhooks(session, limit=50)
         siem = process_siem_export_outbox(session, limit=50)
+        risk_review = process_risk_review_outbox(session, limit=100)
         return {
             "expired": expired,
             "outbox_processed": outbox,
             "siem_exported": siem,
+            "risk_review_processed": risk_review,
         }
     finally:
         if own_session:

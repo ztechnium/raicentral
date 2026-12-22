@@ -146,6 +146,12 @@ class RiskIntelligenceRepository:
         row = RiskSignal(**fields)
         self._db.add(row)
         self._db.flush()
+        from rai_gateway.risk_intelligence.review_bridge import enqueue
+
+        enqueue(
+            self._db, event_type="SIGNAL", source_id=row.id,
+            ai_system_id=row.ai_system_id, agent_version_id=row.agent_version_id,
+        )
         return row
 
     def list_signals(
@@ -242,8 +248,13 @@ class RiskIntelligenceRepository:
         self._db.add(row)
         self._db.flush()
         from rai_gateway.events.outbox import enqueue_finding_alert
+        from rai_gateway.risk_intelligence.review_bridge import enqueue
 
         enqueue_finding_alert(self._db, row)
+        enqueue(
+            self._db, event_type="FINDING", source_id=row.id,
+            ai_system_id=row.ai_system_id, agent_version_id=row.agent_version_id,
+        )
         return row
 
     def get_finding(

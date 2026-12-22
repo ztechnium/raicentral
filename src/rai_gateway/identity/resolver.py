@@ -28,7 +28,11 @@ from rai_gateway.models.identity import (
     RuntimeCredential,
 )
 from rai_gateway.models.registry import Agent, AgentVersion, AISystem
-from rai_gateway.registry.eligibility import EligibilityResult, EligibilityService
+from rai_gateway.registry.eligibility import (
+    EligibilityResult,
+    EligibilityService,
+    runtime_environment,
+)
 
 
 @dataclass
@@ -127,6 +131,7 @@ class RuntimeAuthorityResolver:
             system_id=system.id,
             agent_id=agent.id,
             version_id=version.id,
+            environment=runtime_environment(identity.environment),
         )
         if not eligibility.eligible:
             reason = self._map_eligibility_reason(eligibility.reason)

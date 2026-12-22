@@ -259,13 +259,17 @@ def test_risk_assessment_status_transition(
         assessed_by="rai_officer",
         risk_tier="MEDIUM",
         overall_score=40,
+        rationale="Moderate exposure",
     )
     with pytest.raises(InvalidTransitionError):
-        registry.transition_risk_assessment(assessment.id, "APPROVED")
+        registry.transition_risk_assessment(assessment.id, "APPROVED", actor="rev")
 
     submitted = registry.transition_risk_assessment(assessment.id, "SUBMITTED")
-    approved = registry.transition_risk_assessment(submitted.id, "APPROVED")
+    approved = registry.transition_risk_assessment(
+        submitted.id, "APPROVED", actor="reviewer"
+    )
     assert approved.status == "APPROVED"
+    assert approved.approved_by == "reviewer"
 
 
 def test_update_model_resource(registry: RegistryService) -> None:

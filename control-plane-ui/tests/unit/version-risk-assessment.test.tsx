@@ -36,6 +36,8 @@ vi.mock("@/lib/api", () => ({
   getRuntimeIdentities: vi.fn().mockResolvedValue({ data: [] }),
   getVersionAssurance: vi.fn().mockResolvedValue(null),
   getVersionDependencies: vi.fn().mockResolvedValue({ data: [] }),
+  getVersionRiskGovernance: vi.fn().mockResolvedValue(null),
+  startReassessment: vi.fn(),
   getVersionRiskAssessments: vi.fn().mockResolvedValue({
     data: [{ id: "ra-1", status: "DRAFT", risk_tier: "MEDIUM", overall_score: 50 }],
   }),

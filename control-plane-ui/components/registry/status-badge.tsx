@@ -49,7 +49,11 @@ function toneFor(status: string): "neutral" | "accent" | "warn" | "danger" {
     upper === "RESOLVED" ||
     upper === "LOW" ||
     upper === "OBSERVED" ||
-    upper === "ALLOW"
+    upper === "ELIGIBLE" ||
+    upper === "PASS" ||
+    upper === "VALID" ||
+    upper === "CURRENT" ||
+    upper === "COMPLETE"
   ) {
     return "accent";
   }
@@ -65,7 +69,13 @@ function toneFor(status: string): "neutral" | "accent" | "warn" | "danger" {
     upper === "REVOKED" ||
     upper === "FAILED" ||
     upper === "EXCEEDED" ||
-    upper === "BLOCKED"
+    upper === "BLOCKED" ||
+    upper === "INELIGIBLE" ||
+    upper === "FAIL" ||
+    upper === "EXPIRED" ||
+    upper === "INVALIDATED" ||
+    upper === "MISSING" ||
+    upper === "BLOCKING"
   ) {
     return "danger";
   }
@@ -79,7 +89,16 @@ function toneFor(status: string): "neutral" | "accent" | "warn" | "danger" {
     upper === "APPROVAL REQUIRED" ||
     upper === "REQUIRE_APPROVAL" ||
     upper === "REQUIRE APPROVAL" ||
-    upper === "INCOMPLETE"
+    upper === "INCOMPLETE" ||
+    upper === "UNKNOWN" ||
+    upper === "NOT EVIDENCED" ||
+    upper === "NOT CONFIGURED" ||
+    upper === "CONDITIONAL" ||
+    upper === "STALE" ||
+    upper === "PARTIAL" ||
+    upper === "LEGACY UNVERIFIED" ||
+    upper === "SUBMITTED" ||
+    upper === "REVIEW"
   ) {
     return "warn";
   }

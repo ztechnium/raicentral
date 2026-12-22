@@ -25,6 +25,19 @@ from rai_gateway.registry.domain import AgentVersionStatus
 from rai_gateway.registry.service import RegistryService
 
 
+def _approved_assessment(registry, system_id, version_id, tier, score):
+    a = registry.create_risk_assessment(
+        ai_system_id=system_id,
+        agent_version_id=version_id,
+        assessed_by="tester",
+        risk_tier=tier,
+        overall_score=score,
+        rationale="test rationale",
+    )
+    registry.transition_risk_assessment(a.id, "SUBMITTED")
+    return registry.transition_risk_assessment(a.id, "APPROVED", actor="approver")
+
+
 @pytest.fixture()
 def registry(db_session) -> RegistryService:
     return RegistryService(db_session)
@@ -58,13 +71,7 @@ def _approved_version(registry: RegistryService, stack: dict, *, snapshot: dict)
     registry.transition_agent_version(
         version.id, AgentVersionStatus.APPROVED.value, updated_by="tester"
     )
-    registry.create_risk_assessment(
-        ai_system_id=stack["system"].id,
-        agent_version_id=version.id,
-        assessed_by="tester",
-        risk_tier="MEDIUM",
-        overall_score=40,
-    )
+    _approved_assessment(registry, stack["system"].id, version.id, "MEDIUM", 40)
     return version
 
 
@@ -331,13 +338,7 @@ def test_material_change_reevaluate_pass_and_fail(
             require_reassessment=True,
         )
 
-    registry.create_risk_assessment(
-        ai_system_id=stack["system"].id,
-        agent_version_id=v2.id,
-        assessed_by="tester",
-        risk_tier="MEDIUM",
-        overall_score=40,
-    )
+    _approved_assessment(registry, stack["system"].id, v2.id, "MEDIUM", 40)
     # Move to UNDER_REVIEW so plan/runs are allowed operationally
     if v2.lifecycle_status == "REASSESSMENT_REQUIRED":
         registry.transition_agent_version(

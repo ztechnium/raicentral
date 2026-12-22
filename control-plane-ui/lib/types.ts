@@ -385,6 +385,10 @@ export interface AgentVersionSummary {
   lifecycle_status: string;
   risk_tier?: string | null;
   material_change_status: string;
+  /** PINNED | LEGACY_LIVE | FIRST_VERSION | BASELINE_MISSING (null on legacy rows). */
+  baseline_state?: string | null;
+  baseline_version_id?: string | null;
+  governance_fingerprint?: string | null;
   approved_at?: string | null;
   configuration_digest?: string | null;
   evidence_content_policy?: { prompt?: string; model_response?: string } | null;
@@ -408,6 +412,13 @@ export interface MaterialChange {
   reason?: string | null;
   previous_value?: string | null;
   current_value?: string | null;
+  baseline_version_id?: string | null;
+  baseline_fingerprint?: string | null;
+  target_fingerprint?: string | null;
+  affected_categories?: string[] | null;
+  impacted_evaluation_categories?: string[];
+  detected_at?: string | null;
+  superseded?: boolean;
 }
 
 export interface ToolResourceSummary {
@@ -481,11 +492,95 @@ export interface ExternalServiceSummary {
   status?: string;
 }
 
+export type AssessmentValidity =
+  | "CURRENT"
+  | "NOT_APPROVED"
+  | "SUPERSEDED"
+  | "EXPIRED"
+  | "STALE"
+  | "LEGACY_UNVERIFIED"
+  | "WRONG_SCOPE";
+
 export interface RiskAssessmentSummary {
   id: string;
   status: string;
   risk_tier?: string | null;
   overall_score?: number | null;
+  // Additive server fields (absent from older servers).
+  assessment_version?: number;
+  rationale?: string | null;
+  assessed_by?: string | null;
+  approved_by?: string | null;
+  approved_at?: string | null;
+  valid_until?: string | null;
+  superseded_by_id?: string | null;
+  methodology_revision?: string | null;
+  review_trigger_ids?: string[] | null;
+  validity?: AssessmentValidity;
+}
+
+export interface CurrentAssessmentResponse {
+  agent_version_id: string;
+  current: {
+    id: string;
+    assessment_version: number;
+    risk_tier?: string | null;
+    overall_score?: number | null;
+    approved_by?: string | null;
+    approved_at?: string | null;
+    valid_until?: string | null;
+    methodology_revision?: string | null;
+  } | null;
+  /** CURRENT or the reason there is none (MISSING when no assessment exists). */
+  validity: AssessmentValidity | "MISSING";
+  reason: string;
+}
+
+export interface ReassessmentTriggerSummary {
+  id: string;
+  trigger_type: string;
+  status: string;
+  severity?: string | null;
+  blocking: boolean;
+  reason?: string | null;
+  evidence_refs: string[];
+}
+
+export interface VersionRiskGovernance {
+  agent_version_id: string;
+  assessment_baseline: {
+    validity: AssessmentValidity | "MISSING";
+    id: string | null;
+    risk_tier: string | null;
+    overall_score: number | null;
+    methodology_revision: string | null;
+    valid_until: string | null;
+  };
+  observed_cumulative: {
+    score_type: "OBSERVED_CUMULATIVE";
+    score: number | null;
+    level: string | null;
+    signal_count: number;
+    score_cap: number;
+  };
+  observed_recent: {
+    score_type: "OBSERVED_RECENT";
+    score: number | null;
+    level: string | null;
+    signal_count: number;
+    high_severity_count: number;
+    window_start: string;
+    window_end: string;
+    window_days: number;
+    as_of: string;
+    coverage: "COMPLETE" | "PARTIAL" | "UNKNOWN";
+    formula_revision: string;
+    top_drivers: Array<{ driver: string; points: number }>;
+  };
+  baseline_vs_observed: "OBSERVED_ABOVE_BASELINE" | "NO_DISCREPANCY";
+  open_findings: Array<{ id: string; severity: string; title: string; status: string }>;
+  open_reassessment_triggers: ReassessmentTriggerSummary[];
+  rules_revision: number;
 }
 
 export interface HierarchyVersionNode {
@@ -1961,14 +2056,41 @@ export interface VersionAssurance {
   deployment_eligible: boolean;
 }
 
+export interface ReadinessCheck {
+  name: string;
+  /** Legacy PASS/FAIL view; prefer `status` when present. */
+  result: string;
+  detail: string;
+  code?: string;
+  status?: "PASS" | "FAIL" | "NOT_APPLICABLE" | "NOT_EVIDENCED";
+  blocking?: boolean;
+  reason_code?: string;
+  evidence_refs?: string[];
+}
+
 export interface DeploymentReadiness {
   agent_version_id: string;
   environment: string;
-  checks: Array<{ name: string; result: string; detail: string }>;
+  checks: ReadinessCheck[];
   eligible: boolean;
   assurance?: AssuranceRecord | null;
   reassessment_required?: boolean;
-  open_failures: Array<{ name: string; result: string; detail: string }>;
+  open_failures: ReadinessCheck[];
+  // Additive canonical-readiness fields.
+  mode?: "STRICT" | "COMPATIBILITY";
+  policy_revision?: number;
+  blocking_failures?: ReadinessCheck[];
+  assurance_status?: string;
+  assessment?: {
+    id: string;
+    revision: number;
+    risk_tier?: string | null;
+    overall_score?: number | null;
+    valid_until?: string | null;
+    methodology_revision?: string | null;
+  } | null;
+  effective_valid_until?: string | null;
+  evaluated_at?: string;
 }
 
 export interface EvaluationWaiver {
