@@ -197,6 +197,17 @@ def get_api_key_context(
             details={"required_scope": "execute"},
         )
 
+    try:
+        from rai_gateway.core.observability import logger
+
+        logger.info(
+            "legacy_client_api_key_used",
+            api_key_id=str(record.api_key_id),
+            system_id=record.system_id,
+        )
+    except Exception:
+        pass
+
     return ApiKeyContext(
         api_key_id=str(record.api_key_id),
         system_id=record.system_id,

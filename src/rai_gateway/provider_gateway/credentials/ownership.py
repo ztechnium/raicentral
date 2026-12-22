@@ -56,8 +56,13 @@ def select_grant(
         )
 
     wanted_provider = normalize_provider_name(provider)
+    matches: list[tuple[ProviderCredentialGrant, ProviderCredentialRef]] = []
     for grant in grants:
         ref = grant.credential_ref
+        if (grant.tenant_id is not None or ref.tenant_id is not None) and str(
+            grant.tenant_id
+        ) != str(ref.tenant_id):
+            continue
         if not provider_matches(list(grant.allowed_providers or []), wanted_provider):
             continue
         if not provider_matches([ref.provider], wanted_provider):
@@ -69,8 +74,18 @@ def select_grant(
         allowed_models = grant.allowed_models
         if allowed_models and model and model not in allowed_models:
             continue
-        return grant, ref
+        if allowed_models and not model:
+            continue
+        matches.append((grant, ref))
 
-    raise ProviderCredentialScopeDenied(
-        "Runtime identity is not authorized for this provider credential scope"
-    )
+    if not matches:
+        raise ProviderCredentialScopeDenied(
+            "Runtime identity is not authorized for this provider credential scope"
+        )
+
+    unique_refs = {str(ref.id) for _grant, ref in matches}
+    if len(unique_refs) > 1:
+        raise ProviderCredentialScopeDenied(
+            "Ambiguous provider credential grants for this runtime identity"
+        )
+    return matches[0]

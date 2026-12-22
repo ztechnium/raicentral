@@ -68,6 +68,8 @@ Deeper FinOps product surfaces (budgets UI, reconciliation) continue under later
 
 Scoped **virtual keys** with RPM/TPM limits and revocation are documented in [VIRTUAL_KEYS_AND_RATE_LIMITS.md](./VIRTUAL_KEYS_AND_RATE_LIMITS.md) (RAI-WP20).
 
+Customer-owned upstream credentials (BYOK) are documented in [PROVIDER_CONNECTIONS_BYOK.md](./PROVIDER_CONNECTIONS_BYOK.md). When `PROVIDER_GATEWAY_ISOLATED_CREDENTIALS=true`, the gateway injects the granted connection secret and fails closed if the grant or secret is missing.
+
 **Exact and semantic response caching** (tenant-safe keys, TTL, policy revalidation) is documented in [GATEWAY_RESPONSE_CACHING.md](./GATEWAY_RESPONSE_CACHING.md) (RAI-WP21).
 
 **Streaming and multimodal** (safe cancel, modality allowlist, usage settlement) is documented in [STREAMING_AND_MULTIMODAL.md](./STREAMING_AND_MULTIMODAL.md) (RAI-WP22).

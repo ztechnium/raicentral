@@ -12,10 +12,16 @@ and a vulnerability report as release assets. See the
 
 ## [Unreleased]
 - Alembic: merge remaining P0 parallel heads (`r6s7t8u9v0w1`) after WP08/WP09/WP10/WP11/WP12/WP39/WP48 landings.
+- Isolated provider credential resolution no longer keeps a request database session on the process-wide proxy, and isolated mode fails closed instead of falling back to settings keys.
+
+### Security
+
+- Virtual key list/issue/get/revoke/usage now require authenticated human permissions. Request bodies cannot spoof the actor.
 
 
 ### Added
 
+- Virtual API Key management now requires tenant permissions (`virtual_keys:read` / `issue` / `revoke`); the control plane can issue, inspect, and revoke keys on a runtime identity, and provider connections can be registered, granted, validated, and revoked without returning raw upstream secrets.
 - RAI-WP53 standard identity federation: Entra/Okta OIDC presets, SAML-via-OIDC
   federation guidance, product `POST /v1/auth/oidc` (fail-closed, no auto-provision),
   optional group→role / department claim mapping, and identity federation tests

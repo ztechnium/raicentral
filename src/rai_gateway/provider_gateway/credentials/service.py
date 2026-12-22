@@ -41,9 +41,11 @@ class ProviderCredentialService:
         scope: dict[str, Any] | None = None,
         base_url_override: str | None = None,
         transport_config: dict[str, Any] | None = None,
+        tenant_id: UUID | None = None,
     ) -> ProviderCredentialRef:
         ref = ProviderCredentialRef(
             credential_key=credential_key,
+            tenant_id=tenant_id,
             provider=provider,
             credential_type=credential_type,
             secret_backend=secret_backend,
@@ -68,9 +70,11 @@ class ProviderCredentialService:
         created_by: str,
         allowed_models: list[str] | None = None,
         environment: str | None = None,
+        tenant_id: UUID | None = None,
     ) -> ProviderCredentialGrant:
         grant = ProviderCredentialGrant(
             runtime_identity_id=runtime_identity_id,
+            tenant_id=tenant_id,
             provider_credential_id=provider_credential_id,
             allowed_providers=allowed_providers,
             allowed_models=allowed_models,
