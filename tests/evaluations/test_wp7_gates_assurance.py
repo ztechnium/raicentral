@@ -31,6 +31,19 @@ from rai_gateway.runtime_enforcement.service import RuntimeEnforcementService
 from runtime_enforcement.fakes import FakeAdapter
 
 
+def _approved_assessment(registry, system_id, version_id, tier, score):
+    a = registry.create_risk_assessment(
+        ai_system_id=system_id,
+        agent_version_id=version_id,
+        assessed_by="tester",
+        risk_tier=tier,
+        overall_score=score,
+        rationale="test rationale",
+    )
+    registry.transition_risk_assessment(a.id, "SUBMITTED")
+    return registry.transition_risk_assessment(a.id, "APPROVED", actor="approver")
+
+
 @pytest.fixture()
 def registry(db_session) -> RegistryService:
     return RegistryService(db_session)
@@ -294,13 +307,7 @@ def test_saas_sales_bot_failed_gate_blocks_eligibility_and_runtime(
     for status in (AgentVersionStatus.UNDER_REVIEW, AgentVersionStatus.APPROVED):
         registry.transition_agent_version(version.id, status.value, updated_by="tester")
 
-    registry.create_risk_assessment(
-        ai_system_id=stack["system"].id,
-        agent_version_id=version.id,
-        assessed_by="tester",
-        risk_tier="HIGH",
-        overall_score=70,
-    )
+    _approved_assessment(registry, stack["system"].id, version.id, "HIGH", 70)
 
     plan = eval_svc.create_plan(
         agent_version_id=version.id,
@@ -398,13 +405,7 @@ def test_saas_sales_bot_pass_path(db_session, registry, eval_svc, test_organizat
     )
     for status in (AgentVersionStatus.UNDER_REVIEW, AgentVersionStatus.APPROVED):
         registry.transition_agent_version(version.id, status.value, updated_by="tester")
-    registry.create_risk_assessment(
-        ai_system_id=stack["system"].id,
-        agent_version_id=version.id,
-        assessed_by="tester",
-        risk_tier="MEDIUM",
-        overall_score=40,
-    )
+    _approved_assessment(registry, stack["system"].id, version.id, "MEDIUM", 40)
 
     plan = eval_svc.create_plan(
         agent_version_id=version.id,
@@ -445,13 +446,7 @@ def test_waiver_separation_of_duties_and_pass_with_conditions(
     )
     for status in (AgentVersionStatus.UNDER_REVIEW, AgentVersionStatus.APPROVED):
         registry.transition_agent_version(version.id, status.value, updated_by="tester")
-    registry.create_risk_assessment(
-        ai_system_id=stack["system"].id,
-        agent_version_id=version.id,
-        assessed_by="tester",
-        risk_tier="LOW",
-        overall_score=20,
-    )
+    _approved_assessment(registry, stack["system"].id, version.id, "LOW", 20)
     plan = eval_svc.create_plan(
         agent_version_id=version.id,
         target_environment="PRODUCTION",
@@ -509,13 +504,7 @@ def test_assurance_expiry_requires_reassessment(
     )
     for status in (AgentVersionStatus.UNDER_REVIEW, AgentVersionStatus.APPROVED):
         registry.transition_agent_version(version.id, status.value, updated_by="tester")
-    registry.create_risk_assessment(
-        ai_system_id=stack["system"].id,
-        agent_version_id=version.id,
-        assessed_by="tester",
-        risk_tier="LOW",
-        overall_score=10,
-    )
+    _approved_assessment(registry, stack["system"].id, version.id, "LOW", 10)
     plan = eval_svc.create_plan(
         agent_version_id=version.id,
         target_environment="PRODUCTION",

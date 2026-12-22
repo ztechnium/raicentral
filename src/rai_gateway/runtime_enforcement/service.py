@@ -32,7 +32,7 @@ from rai_gateway.identity.resolver import (
 from rai_gateway.models.registry import MCPServer, ModelResource, ToolResource
 from rai_gateway.policy.domain import PolicyEffect
 from rai_gateway.policy.evaluation import PolicyEvaluationService
-from rai_gateway.registry.eligibility import EligibilityService
+from rai_gateway.registry.eligibility import EligibilityService, runtime_environment
 from rai_gateway.runtime_enforcement.adapters.base import RuntimeAdapterRegistry
 from rai_gateway.runtime_enforcement.adapters.mcp import MCPToolExecutionAdapter
 from rai_gateway.runtime_enforcement.canonical_receipt import (
@@ -1216,6 +1216,7 @@ class RuntimeEnforcementService:
             system_id=authority.ai_system.id,
             agent_id=authority.agent.id,
             version_id=authority.agent_version.id,
+            environment=runtime_environment(identity.environment),
         )
         if not eligibility.eligible:
             return RuntimeEnforcementReasonCode.RUNTIME_STATE_CHANGED.value

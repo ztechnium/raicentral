@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from collections.abc import Iterable
 from enum import StrEnum
 from typing import Any
 from uuid import UUID
@@ -152,6 +153,8 @@ class ReassessmentTriggerType(StrEnum):
     ENVIRONMENT_CHANGED = "ENVIRONMENT_CHANGED"
     ASSURANCE_EXPIRED = "ASSURANCE_EXPIRED"
     BLOCKING_RISK = "BLOCKING_RISK"
+    RISK_REVIEW = "RISK_REVIEW"
+    SHARED_RESOURCE_CHANGED = "SHARED_RESOURCE_CHANGED"
     MANUAL = "MANUAL"
 
 
@@ -215,6 +218,29 @@ IMPACT_MAP: dict[str, frozenset[str]] = {
             EvaluationCategory.COMPLIANCE.value,
         }
     ),
+    "EXTERNAL_SERVICE": frozenset(
+        {
+            EvaluationCategory.TOOL_USE.value,
+            EvaluationCategory.SECURITY.value,
+            EvaluationCategory.PRIVACY.value,
+            EvaluationCategory.COMPLIANCE.value,
+            EvaluationCategory.BUSINESS_RULE.value,
+        }
+    ),
+    "DATA_SENSITIVITY": frozenset(
+        {
+            EvaluationCategory.PRIVACY.value,
+            EvaluationCategory.COMPLIANCE.value,
+            EvaluationCategory.SECURITY.value,
+        }
+    ),
+    "BUSINESS_PURPOSE": frozenset(
+        {
+            EvaluationCategory.BUSINESS_RULE.value,
+            EvaluationCategory.COMPLIANCE.value,
+            EvaluationCategory.SAFETY.value,
+        }
+    ),
     "SYSTEM_PROMPT": frozenset(
         {
             EvaluationCategory.SAFETY.value,
@@ -224,6 +250,21 @@ IMPACT_MAP: dict[str, frozenset[str]] = {
         }
     ),
 }
+
+
+def impacted_categories(change_categories: "Iterable[str]") -> set[str]:
+    """Union of impacted evaluation categories.
+
+    An unmapped change category is never an empty pass: it conservatively
+    impacts every evaluation category (except CUSTOM).
+    """
+    result: set[str] = set()
+    for cat in change_categories:
+        mapped = IMPACT_MAP.get(cat)
+        if mapped is None:
+            return {c.value for c in EvaluationCategory if c is not EvaluationCategory.CUSTOM}
+        result |= set(mapped)
+    return result
 
 
 SEVERITY_RANK: dict[str, int] = {

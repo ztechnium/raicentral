@@ -39,6 +39,15 @@ class RiskEngine:
         self._interventions = InterventionService(db)
         self._anomalies = AnomalyDetector(db)
 
+    def _drain_review_bridge(self) -> None:
+        """Best-effort inline drain; failed rows stay PENDING for the reconciler."""
+        try:
+            from rai_gateway.risk_intelligence.review_bridge import RiskReviewBridge
+
+            RiskReviewBridge(self._db).process_pending()
+        except Exception:  # noqa: BLE001 - bridge must never break enforcement
+            logger.exception("risk review bridge drain failed")
+
     def process_trajectory(self, trajectory_id: UUID) -> dict[str, Any]:
         signals = self._signals.extract_from_trajectory(trajectory_id)
         for signal in signals:
@@ -75,6 +84,7 @@ class RiskEngine:
                         auto_suspend=False,
                     )
 
+        self._drain_review_bridge()
         return {
             "signals_created": len(signals),
             "monitor_triggers": len(monitor_results),
@@ -171,6 +181,7 @@ class RiskEngine:
                 else []
             ),
         )
+        self._drain_review_bridge()
         return {
             "signals_created": len(signals),
             "monitor_triggers": len(monitor_results),
@@ -232,6 +243,7 @@ class RiskEngine:
             hints=hints,
             signal_ids=signal_ids,
         )
+        self._drain_review_bridge()
         return {
             "signals_created": len(signal_ids),
             "findings": len(decisions),

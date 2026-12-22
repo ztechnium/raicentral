@@ -11,10 +11,12 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.sql import func
@@ -517,3 +519,67 @@ class EmergingRiskCandidate(Base):
     updated_at = Column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+class RiskReviewOutbox(Base):
+    """Transactional outbox for the risk -> reassessment bridge.
+
+    Rows are inserted in the same transaction as the persisted signal / finding /
+    executed intervention they reference. ``(event_type, source_id)`` is unique, so
+    duplicate delivery can never enqueue (or later process) the same event twice.
+    """
+
+    __tablename__ = "risk_review_outbox"
+    __table_args__ = (
+        UniqueConstraint("event_type", "source_id", name="uq_risk_review_outbox_event"),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    event_type = Column(String, nullable=False, index=True)  # SIGNAL|FINDING|INTERVENTION_EXECUTED
+    source_id = Column(UUID(as_uuid=True), nullable=False)
+    ai_system_id = Column(
+        UUID(as_uuid=True), ForeignKey("ai_systems.id"), nullable=False, index=True
+    )
+    agent_version_id = Column(UUID(as_uuid=True), nullable=True, index=True)
+    status = Column(String, nullable=False, default="PENDING", server_default="PENDING", index=True)
+    attempts = Column(Integer, nullable=False, default=0, server_default="0")
+    outcome = Column(String, nullable=True)
+    detail = Column(JSON, nullable=True)
+    last_error = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    processed_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class RiskReviewRuleSet(Base):
+    """Append-only, revisioned risk-review rule overrides.
+
+    ``ai_system_id`` NULL = instance (organization) default. The effective rules for
+    a system are the highest revision for that system, else the instance default,
+    else the built-in defaults (revision ``RULES_REVISION``). Rows are never edited.
+    """
+
+    __tablename__ = "risk_review_rule_sets"
+    __table_args__ = (
+        Index(
+            "uq_risk_review_rules_system_rev", "ai_system_id", "revision",
+            unique=True,
+            postgresql_where=text("ai_system_id IS NOT NULL"),
+            sqlite_where=text("ai_system_id IS NOT NULL"),
+        ),
+        Index(
+            "uq_risk_review_rules_default_rev", "revision",
+            unique=True,
+            postgresql_where=text("ai_system_id IS NULL"),
+            sqlite_where=text("ai_system_id IS NULL"),
+        ),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    ai_system_id = Column(
+        UUID(as_uuid=True), ForeignKey("ai_systems.id"), nullable=True, index=True
+    )
+    revision = Column(Integer, nullable=False)
+    rules = Column(JSON, nullable=False)
+    reason = Column(Text, nullable=False)
+    created_by = Column(String, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())

@@ -25,6 +25,18 @@ from rai_gateway.models.registry import (
     RiskFindingEnterpriseRiskLink,
     ToolResource,
 )
+from rai_gateway.registry.assessment import (
+    METHODOLOGY_REVISION,
+    AssessmentApprovalError,
+    CurrentAssessment,
+    parse_review_date,
+    resolve_current,
+    validate_for_approval,
+)
+from rai_gateway.registry.resource_change import (
+    flag_dependent_versions,
+    snapshot_resource,
+)
 from rai_gateway.registry.domain import (
     AGENT_TRANSITIONS,
     AGENT_VERSION_TRANSITIONS,
@@ -48,7 +60,9 @@ from rai_gateway.registry.errors import (
     RelationshipError,
 )
 from rai_gateway.registry.material_change import (
+    Baseline,
     apply_material_change_analysis,
+    freeze_accepted_snapshot,
     compute_configuration_digest,
 )
 
@@ -327,24 +341,10 @@ class RegistryService:
         self._db.commit()
         self._db.refresh(version)
         # Compare with previous approved version if any
-        prev = self._previous_version(agent_id, next_number)
-        apply_material_change_analysis(self._db, version, prev)
+        apply_material_change_analysis(self._db, version)
         self._db.commit()
         self._db.refresh(version)
         return version
-
-    def _previous_version(
-        self, agent_id: UUID, current_number: int
-    ) -> AgentVersion | None:
-        return (
-            self._db.query(AgentVersion)
-            .filter(
-                AgentVersion.agent_id == agent_id,
-                AgentVersion.version_number < current_number,
-            )
-            .order_by(AgentVersion.version_number.desc())
-            .first()
-        )
 
     def list_agent_versions(self, agent_id: UUID) -> list[AgentVersion]:
         self.get_agent(agent_id)
@@ -394,6 +394,7 @@ class RegistryService:
             version.submitted_at = now
         if target_status == AgentVersionStatus.APPROVED.value:
             version.approved_at = now
+            freeze_accepted_snapshot(self._db, version)
             agent = self.get_agent(version.agent_id)
             agent.current_version_id = version.id
         if target_status == AgentVersionStatus.RETIRED.value:
@@ -442,8 +443,7 @@ class RegistryService:
             version.risk_tier = risk_tier
         if evaluation_endpoint_url is not None:
             version.evaluation_endpoint_url = evaluation_endpoint_url
-        prev = self._previous_version(version.agent_id, version.version_number)
-        apply_material_change_analysis(self._db, version, prev)
+        apply_material_change_analysis(self._db, version)
         self._db.commit()
         self._db.refresh(version)
         return version
@@ -506,13 +506,41 @@ class RegistryService:
         self._db.refresh(version)
         return version
 
-    def get_material_changes(self, version_id: UUID) -> list[MaterialChangeRecord]:
+    def get_material_changes(
+        self, version_id: UUID, *, include_history: bool = False
+    ) -> list[MaterialChangeRecord]:
+        """Current comparison by default; ``include_history`` adds superseded rows."""
         self.get_agent_version(version_id)
-        return (
-            self._db.query(MaterialChangeRecord)
-            .filter(MaterialChangeRecord.to_version_id == version_id)
-            .all()
+        q = self._db.query(MaterialChangeRecord).filter(
+            MaterialChangeRecord.to_version_id == version_id
         )
+        if not include_history:
+            q = q.filter(MaterialChangeRecord.superseded_at.is_(None))
+        return q.order_by(MaterialChangeRecord.created_at).all()
+
+    def pin_baseline(
+        self, version_id: UUID, baseline_version_id: UUID, *, reason: str
+    ) -> AgentVersion:
+        """Explicitly select the accepted baseline (same agent, frozen snapshot)."""
+        if not (reason or "").strip():
+            raise InvalidTransitionError("A reason is required to pin a baseline")
+        version = self.get_agent_version(version_id)
+        base = self.get_agent_version(baseline_version_id)
+        if base.agent_id != version.agent_id or base.id == version.id:
+            raise RelationshipError("Baseline must be another version of the same agent")
+        if not base.accepted_snapshot:
+            raise InvalidTransitionError("Baseline version has no accepted snapshot")
+        version.baseline_version_id = base.id
+        version.baseline_reason = reason
+        # The explicit pin replaces a stale own snapshot only for fresh drafts.
+        apply_material_change_analysis(
+            self._db,
+            version,
+            Baseline(base.id, base.accepted_fingerprint, base.accepted_snapshot, "PINNED"),
+        )
+        self._db.commit()
+        self._db.refresh(version)
+        return version
 
     # --- Dependency resources (catalog scope is a label) ---
     def _resolve_catalog_scope(self, scope: str | None) -> str:
@@ -612,9 +640,14 @@ class RegistryService:
         }
         if "metadata" in fields:
             fields["metadata_"] = fields.pop("metadata")
+        before = snapshot_resource("model", resource)
         for key, value in fields.items():
             if key in mutable and value is not None:
                 setattr(resource, key, value)
+        flag_dependent_versions(
+            self._db, resource_type="model", resource_id=resource.id,
+            before=before, after=snapshot_resource("model", resource),
+        )
         self._db.commit()
         self._db.refresh(resource)
         return resource
@@ -688,6 +721,7 @@ class RegistryService:
             resource,
             allow_platform_mutation=allow_platform_mutation,
         )
+        before = snapshot_resource("tool", resource)
         metadata_keys = {
             "capability_type",
             "side_effect",
@@ -714,6 +748,10 @@ class RegistryService:
         for key, value in fields.items():
             if key in mutable and value is not None:
                 setattr(resource, key, value)
+        flag_dependent_versions(
+            self._db, resource_type="tool", resource_id=resource.id,
+            before=before, after=snapshot_resource("tool", resource),
+        )
         self._db.commit()
         self._db.refresh(resource)
         return resource
@@ -784,9 +822,14 @@ class RegistryService:
         }
         if "metadata" in fields:
             fields["metadata_"] = fields.pop("metadata")
+        before = snapshot_resource("mcp_server", server)
         for key, value in fields.items():
             if key in mutable and value is not None:
                 setattr(server, key, value)
+        flag_dependent_versions(
+            self._db, resource_type="mcp_server", resource_id=server.id,
+            before=before, after=snapshot_resource("mcp_server", server),
+        )
         self._db.commit()
         self._db.refresh(server)
         return server
@@ -1025,8 +1068,7 @@ class RegistryService:
         )
         self._db.add(dep)
         self._db.commit()
-        prev = self._previous_version(version.agent_id, version.version_number)
-        apply_material_change_analysis(self._db, version, prev)
+        apply_material_change_analysis(self._db, version)
         self._db.commit()
         self._db.refresh(dep)
         return dep
@@ -1066,8 +1108,7 @@ class RegistryService:
         for row in to_remove:
             self._db.delete(row)
         self._db.commit()
-        prev = self._previous_version(version.agent_id, version.version_number)
-        apply_material_change_analysis(self._db, version, prev)
+        apply_material_change_analysis(self._db, version)
         self._db.commit()
 
     def list_version_dependencies(
@@ -1122,12 +1163,27 @@ class RegistryService:
         ):
             if score_field in fields:
                 validate_score(fields[score_field], score_field)
+        for protected in (
+            "status",
+            "approved_by",
+            "approved_at",
+            "superseded_at",
+            "superseded_by_id",
+            "assessment_version",
+        ):
+            fields.pop(protected, None)
+        if isinstance(fields.get("next_review_at"), str):
+            fields["next_review_at"] = parse_review_date(fields["next_review_at"])
         assessment = RiskAssessment(
             ai_system_id=ai_system_id,
             agent_version_id=agent_version_id,
             status=AssessmentStatus.DRAFT.value,
             assessed_by=assessed_by,
             assessed_at=_utcnow(),
+            assessment_version=self._next_assessment_revision(
+                ai_system_id, agent_version_id
+            ),
+            methodology_revision=METHODOLOGY_REVISION,
             **fields,
         )
         self._db.add(assessment)
@@ -1135,10 +1191,39 @@ class RegistryService:
         self._db.refresh(assessment)
         return assessment
 
+    def _next_assessment_revision(
+        self, ai_system_id: UUID, agent_version_id: UUID | None
+    ) -> int:
+        q = self._db.query(func.max(RiskAssessment.assessment_version)).filter(
+            RiskAssessment.ai_system_id == ai_system_id
+        )
+        if agent_version_id is None:
+            q = q.filter(RiskAssessment.agent_version_id.is_(None))
+        else:
+            q = q.filter(RiskAssessment.agent_version_id == agent_version_id)
+        return (q.scalar() or 0) + 1
+
     def transition_risk_assessment(
-        self, assessment_id: UUID, target_status: str
+        self,
+        assessment_id: UUID,
+        target_status: str,
+        *,
+        actor: str | None = None,
+        reason: str | None = None,
+        expected_revision: int | None = None,
+        enforce_separation_of_duties: bool | None = None,
     ) -> RiskAssessment:
-        assessment = self.get_risk_assessment(assessment_id)
+        """Lifecycle transition. APPROVED is validated and atomically supersedes
+        the previous approved record for the exact scope (one commit)."""
+        assessment = self._lock_risk_assessment(assessment_id)
+        if (
+            expected_revision is not None
+            and assessment.assessment_version != expected_revision
+        ):
+            raise InvalidTransitionError(
+                f"Assessment revision is {assessment.assessment_version}, "
+                f"expected {expected_revision}"
+            )
         try:
             validate_lifecycle_transition(
                 assessment.status,
@@ -1148,10 +1233,183 @@ class RegistryService:
             )
         except ValueError as exc:
             raise InvalidTransitionError(str(exc)) from exc
+        now = _utcnow()
+        if target_status == AssessmentStatus.APPROVED.value:
+            if enforce_separation_of_duties is None:
+                enforce_separation_of_duties = self.separation_of_duties_required(
+                    assessment.ai_system_id
+                )
+            try:
+                valid_until = validate_for_approval(
+                    assessment,
+                    approver=actor or "",
+                    reason=reason,
+                    now=now,
+                    enforce_separation_of_duties=enforce_separation_of_duties,
+                )
+            except AssessmentApprovalError as exc:
+                raise InvalidTransitionError(str(exc)) from exc
+            previous = (
+                self._db.query(RiskAssessment)
+                .filter(
+                    RiskAssessment.ai_system_id == assessment.ai_system_id,
+                    RiskAssessment.status == AssessmentStatus.APPROVED.value,
+                    RiskAssessment.id != assessment.id,
+                )
+                .with_for_update()
+            )
+            if assessment.agent_version_id is None:
+                previous = previous.filter(RiskAssessment.agent_version_id.is_(None))
+            else:
+                previous = previous.filter(
+                    RiskAssessment.agent_version_id == assessment.agent_version_id
+                )
+            for old in previous.all():
+                old.status = AssessmentStatus.SUPERSEDED.value
+                old.superseded_at = now
+                old.superseded_by_id = assessment.id
+            # Flush supersede first so the partial unique index never sees two.
+            self._db.flush()
+            assessment.approved_by = actor
+            assessment.approved_at = now
+            assessment.approval_reason = reason
+            assessment.next_review_at = valid_until
+            if assessment.agent_version_id is not None:
+                bound = self.get_agent_version(assessment.agent_version_id)
+                assessment.configuration_fingerprint = bound.governance_fingerprint
+        elif target_status == AssessmentStatus.SUPERSEDED.value:
+            assessment.superseded_at = now
         assessment.status = target_status
-        self._db.commit()
+        try:
+            self._db.commit()
+        except Exception:
+            self._db.rollback()
+            raise
         self._db.refresh(assessment)
         return assessment
+
+    def start_reassessment(
+        self, agent_version_id: UUID, trigger_ids: list[UUID], *, actor: str
+    ) -> RiskAssessment:
+        """Create (idempotently) a DRAFT assessment linked to open triggers.
+
+        Prefilled from the latest prior assessment and the triggers' evidence. Never
+        approves, never edits an approved record or the version's risk tier.
+        """
+        from rai_gateway.evaluations.domain import ReassessmentStatus
+        from rai_gateway.models.evaluations import ReassessmentTrigger
+
+        version = self.get_agent_version(agent_version_id)
+        system_id = self.get_agent(version.agent_id).ai_system_id
+        wanted = {str(t) for t in trigger_ids}
+        if not wanted:
+            raise RelationshipError("At least one reassessment trigger is required")
+        triggers = (
+            self._db.query(ReassessmentTrigger)
+            .filter(ReassessmentTrigger.id.in_(list(trigger_ids)))
+            .all()
+        )
+        if len(triggers) != len(wanted) or any(
+            t.agent_version_id != agent_version_id
+            or t.status
+            not in (ReassessmentStatus.REQUIRED.value, ReassessmentStatus.IN_PROGRESS.value)
+            for t in triggers
+        ):
+            raise RelationshipError(
+                "Triggers must be open and belong to the specified agent version"
+            )
+        existing = (
+            self._db.query(RiskAssessment)
+            .filter(
+                RiskAssessment.agent_version_id == agent_version_id,
+                RiskAssessment.status.in_(["DRAFT", "SUBMITTED"]),
+            )
+            .order_by(RiskAssessment.assessment_version.desc())
+            .all()
+        )
+        for a in existing:
+            if wanted <= {str(x) for x in (a.review_trigger_ids or [])}:
+                return a  # idempotent
+        prior = (
+            self._db.query(RiskAssessment)
+            .filter(
+                RiskAssessment.agent_version_id == agent_version_id,
+                RiskAssessment.status.in_(["APPROVED", "SUPERSEDED"]),
+            )
+            .order_by(RiskAssessment.assessment_version.desc())
+            .first()
+        )
+        evidence: list[str] = []
+        for t in triggers:
+            for ref in t.evidence_refs or []:
+                if ref not in evidence:
+                    evidence.append(ref)
+            evidence.append(f"reassessment_trigger:{t.id}")
+        if prior is not None:
+            evidence.append(f"prior_assessment:{prior.id}")
+        draft = self.create_risk_assessment(
+            ai_system_id=system_id,
+            agent_version_id=agent_version_id,
+            assessed_by=actor,
+            risk_tier=prior.risk_tier if prior else None,
+            overall_score=prior.overall_score if prior else None,
+            impact_score=prior.impact_score if prior else None,
+            likelihood_score=prior.likelihood_score if prior else None,
+            exposure_score=prior.exposure_score if prior else None,
+            confidence_score=prior.confidence_score if prior else None,
+            rationale=(
+                "Reassessment required: "
+                + "; ".join(sorted({t.reason or t.trigger_type for t in triggers}))
+            ),
+        )
+        draft.evidence_refs = evidence
+        draft.review_trigger_ids = sorted(wanted)
+        self._db.commit()
+        self._db.refresh(draft)
+        return draft
+
+    def _lock_risk_assessment(self, assessment_id: UUID) -> RiskAssessment:
+        row = (
+            self._db.query(RiskAssessment)
+            .filter(RiskAssessment.id == assessment_id)
+            .with_for_update()
+            .first()
+        )
+        if not row:
+            raise NotFoundError("Risk assessment", str(assessment_id))
+        return row
+
+    def separation_of_duties_required(self, ai_system_id: UUID) -> bool:
+        """Effective policy: self-approval of an assessment is refused whenever the
+        system's PRODUCTION readiness policy is STRICT (COMPATIBILITY keeps the
+        legacy behaviour so existing small teams are not locked out)."""
+        from rai_gateway.evaluations.readiness import ReadinessMode, effective_policy
+
+        mode, _ = effective_policy(self._db, ai_system_id, "PRODUCTION")
+        return mode is ReadinessMode.STRICT
+
+    def resolve_current_assessment(
+        self,
+        ai_system_id: UUID,
+        agent_version_id: UUID | None,
+        *,
+        current_fingerprint: str | None = None,
+        now: datetime | None = None,
+    ) -> CurrentAssessment:
+        q = self._db.query(RiskAssessment).filter(
+            RiskAssessment.ai_system_id == ai_system_id
+        )
+        if agent_version_id is None:
+            q = q.filter(RiskAssessment.agent_version_id.is_(None))
+        else:
+            q = q.filter(RiskAssessment.agent_version_id == agent_version_id)
+        return resolve_current(
+            q.all(),
+            now=now or _utcnow(),
+            ai_system_id=ai_system_id,
+            agent_version_id=agent_version_id,
+            current_fingerprint=current_fingerprint,
+        )
 
     def get_risk_assessment(self, assessment_id: UUID) -> RiskAssessment:
         query = self._db.query(RiskAssessment).filter(

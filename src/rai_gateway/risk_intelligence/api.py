@@ -968,3 +968,121 @@ def test_evaluate_content(
         )
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.get("/agent-versions/{version_id}/risk-governance")
+def version_risk_governance(
+    version_id: UUID,
+    db: Session = Depends(get_db),
+    tenant: TenantContext = Depends(require_permission("risk:read")),
+):
+    """Approved-assessment baseline beside observed (cumulative + recent) risk."""
+    from rai_gateway.models.registry import Agent, AgentVersion
+    from rai_gateway.risk_intelligence.review_bridge import version_risk_summary
+
+    version = db.query(AgentVersion).filter(AgentVersion.id == version_id).first()
+    agent = (
+        db.query(Agent).filter(Agent.id == version.agent_id).first() if version else None
+    )
+    if agent is None:
+        raise HTTPException(status_code=404, detail="Agent version not found")
+    _scope(db, tenant, agent.ai_system_id)
+    return version_risk_summary(
+        db, ai_system_id=agent.ai_system_id, agent_version_id=version_id
+    )
+
+
+def _scope(db: Session, tenant: TenantContext, system_id: UUID) -> None:
+    """Owner scope as an HTTP 404 (never a 500, never disclosing other systems)."""
+    from rai_gateway.registry.errors import NotFoundError
+
+    try:
+        ownership.assert_system_access(db, tenant, system_id)
+    except NotFoundError as exc:
+        raise HTTPException(
+            status_code=404, detail={"error": exc.error_code, "message": exc.message}
+        ) from exc
+
+
+class ReviewRulesBody(BaseModel):
+    rules: dict[str, Any]
+    reason: str
+
+
+def _rules_view(db: Session, system_id: UUID | None) -> dict[str, Any]:
+    from rai_gateway.risk_intelligence.review_bridge import RULES_REVISION
+    from rai_gateway.risk_intelligence.review_rules import effective_rules
+
+    rules, revision = effective_rules(db, system_id)
+    return {
+        "ai_system_id": str(system_id) if system_id else None,
+        "defaults_revision": RULES_REVISION,
+        "override_revision": revision,
+        "rules": {
+            "level_crossing": list(rules.level_crossing),
+            "finding_min_severity": rules.finding_min_severity,
+            "repeat_min_severity": rules.repeat_min_severity,
+            "repeat_threshold": rules.repeat_threshold,
+            "repeat_window_days": rules.repeat_window_days,
+            "intervention_effects": sorted(rules.intervention_effects),
+        },
+    }
+
+
+def _put_rules(db, tenant, system_id, body):
+    from rai_gateway.risk_intelligence.review_rules import InvalidRulesError, set_rules
+
+    try:
+        set_rules(
+            db, ai_system_id=system_id, overrides=body.rules, reason=body.reason,
+            actor=tenant.principal.user_id or tenant.principal.email,
+        )
+    except InvalidRulesError as exc:
+        raise HTTPException(
+            status_code=422, detail={"error": "INVALID_REVIEW_RULES", "message": str(exc)}
+        ) from exc
+    return _rules_view(db, system_id)
+
+
+@router.get("/ai-systems/{system_id}/risk-review-rules")
+def get_system_review_rules(
+    system_id: UUID,
+    db: Session = Depends(get_db),
+    tenant: TenantContext = Depends(require_permission("risk:read")),
+):
+    _scope(db, tenant, system_id)
+    return _rules_view(db, system_id)
+
+
+@router.put("/ai-systems/{system_id}/risk-review-rules")
+def put_system_review_rules(
+    system_id: UUID,
+    body: ReviewRulesBody,
+    db: Session = Depends(get_db),
+    tenant: TenantContext = Depends(require_permission("risk:manage")),
+):
+    """Append an audited rules revision for one system (never edits history)."""
+    _scope(db, tenant, system_id)
+    return _put_rules(db, tenant, system_id, body)
+
+
+@router.get("/risk-review-rules")
+def get_default_review_rules(
+    db: Session = Depends(get_db),
+    tenant: TenantContext = Depends(require_permission("risk:read")),
+):
+    return _rules_view(db, None)
+
+
+@router.put("/risk-review-rules")
+def put_default_review_rules(
+    body: ReviewRulesBody,
+    db: Session = Depends(get_db),
+    tenant: TenantContext = Depends(require_permission("risk:manage")),
+):
+    """Organization-wide default; owner-scoped callers may not change it."""
+    if ownership.is_owner_scoped(tenant):
+        raise HTTPException(
+            status_code=404, detail={"error": "NOT_FOUND", "message": "Not found"}
+        )
+    return _put_rules(db, tenant, None, body)

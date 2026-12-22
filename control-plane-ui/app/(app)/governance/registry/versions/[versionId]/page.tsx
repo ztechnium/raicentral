@@ -1,11 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { SectionHeader } from "@/components/section-header";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Tabs } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
@@ -16,9 +15,11 @@ import { LifecycleActions } from "@/components/registry/lifecycle-actions";
 import { Panel } from "@/components/registry/panel";
 import { StatusBadge } from "@/components/registry/status-badge";
 import { VersionDependencies } from "@/components/registry/version-dependencies";
+import { VersionAssurancePanel } from "@/components/registry/version-assurance-panel";
+import { VersionMaterialChangesPanel } from "@/components/registry/version-material-changes-panel";
+import { VersionRiskAssessmentPanel } from "@/components/registry/version-risk-assessment-panel";
+import { VersionRiskIntelligencePanel } from "@/components/registry/version-risk-intelligence-panel";
 import {
-  createRiskAssessment,
-  updateRiskAssessmentStatus,
   getAgent,
   getAgentVersion,
   getDeploymentReadiness,
@@ -27,6 +28,7 @@ import {
   getVersionAssurance,
   getVersionDependencies,
   getVersionRiskAssessments,
+  getVersionRiskGovernance,
   setVersionContentCapture,
   setVersionContentRuleMode,
   transitionAgentVersion,
@@ -42,6 +44,7 @@ import type {
   RuntimeIdentitySummary,
   VersionAssurance,
   VersionDependency,
+  VersionRiskGovernance,
 } from "@/lib/types";
 
 /** Evidence content modes; keep aligned with backend ContentHandlingMode. */
@@ -59,14 +62,6 @@ const CONTENT_RULE_MODES = [
   { value: "OFF", label: "Off: ignore Content Rules for this version" },
 ] as const;
 
-/** Must stay aligned with backend ASSESSMENT_TRANSITIONS. */
-const ASSESSMENT_TRANSITIONS: Record<string, string[]> = {
-  DRAFT: ["SUBMITTED", "SUPERSEDED"],
-  SUBMITTED: ["APPROVED", "DRAFT", "SUPERSEDED"],
-  APPROVED: ["SUPERSEDED"],
-  SUPERSEDED: [],
-};
-
 export default function VersionDetailPage() {
   const params = useParams();
   const versionId = params.versionId as string;
@@ -80,83 +75,77 @@ export default function VersionDetailPage() {
   const [readiness, setReadiness] = useState<DeploymentReadiness | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [riskForm, setRiskForm] = useState({
-    risk_tier: "MEDIUM",
-    overall_score: 50,
-    rationale: "",
-  });
-  const [riskError, setRiskError] = useState<string | null>(null);
-  const [updatingAssessmentId, setUpdatingAssessmentId] = useState<string | null>(null);
+  const [environment, setEnvironment] = useState("PRODUCTION");
+  const [governance, setGovernance] = useState<VersionRiskGovernance | null>(null);
+  const [history, setHistory] = useState<MaterialChange[] | null>(null);
+  // Per-source failure flags: a failed fetch is UNKNOWN, never "eligible" or "zero".
+  const [readinessFailed, setReadinessFailed] = useState(false);
+  const [governanceFailed, setGovernanceFailed] = useState(false);
   const [screen, setScreen] = useState("Overview");
 
   const isDraft =
     version?.lifecycle_status === "DRAFT" || version?.lifecycle_status === "REASSESSMENT_REQUIRED";
 
+  const environmentRef = useRef(environment);
+  environmentRef.current = environment;
+
+  const loadLinked = useCallback(
+    async (env: string) => {
+      const [assuranceRes, readinessRes, governanceRes] = await Promise.all([
+        getVersionAssurance(versionId, { environment: env }).catch(() => null),
+        getDeploymentReadiness(versionId, env).catch(() => null),
+        getVersionRiskGovernance(versionId).catch(() => null),
+      ]);
+      setAssurance(assuranceRes?.data ?? null);
+      setReadiness(readinessRes?.data ?? null);
+      setReadinessFailed(readinessRes === null);
+      setGovernance(governanceRes?.data ?? null);
+      setGovernanceFailed(governanceRes === null);
+    },
+    [versionId],
+  );
+
+  // Initial load shows the spinner; later refreshes keep the page (and panel state) mounted.
   const load = useCallback(() => {
-    setLoading(true);
+    setHistory(null);
     getAgentVersion(versionId)
       .then(async (versionRes) => {
         const v = versionRes.data;
         setVersion(v);
         const agentRes = await getAgent(v.agent_id);
         setAgent(agentRes.data);
-        const [deps, mats, risks, identities, assuranceRes, readinessRes] = await Promise.all([
+        const [deps, mats, risks, identities] = await Promise.all([
           getVersionDependencies(versionId),
           getMaterialChanges(versionId),
           getVersionRiskAssessments(versionId),
           getRuntimeIdentities({ agent_version_id: versionId }),
-          getVersionAssurance(versionId, { environment: "PRODUCTION" }).catch(() => null),
-          getDeploymentReadiness(versionId).catch(() => null),
         ]);
         setDependencies(deps.data);
         setChanges(mats.data);
         setAssessments(risks.data);
         setRuntimeIdentities(Array.isArray(identities.data) ? identities.data : []);
-        setAssurance(assuranceRes?.data ?? null);
-        setReadiness(readinessRes?.data ?? null);
+        await loadLinked(environmentRef.current);
         setError(null);
       })
       .catch((err: Error) => setError(err.message))
       .finally(() => setLoading(false));
-  }, [versionId]);
+  }, [versionId, loadLinked]);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  const handleCreateRisk = async () => {
-    if (!agent) return;
-    setRiskError(null);
-    try {
-      await createRiskAssessment({
-        ai_system_id: agent.ai_system_id,
-        agent_version_id: versionId,
-        risk_tier: riskForm.risk_tier,
-        overall_score: riskForm.overall_score,
-        rationale: riskForm.rationale || undefined,
-      });
-      load();
-    } catch (err) {
-      setRiskError(err instanceof Error ? err.message : "Failed to record assessment");
+  const firstEnvRender = useRef(true);
+  useEffect(() => {
+    if (firstEnvRender.current) {
+      firstEnvRender.current = false;
+      return;
     }
-  };
-
-  const handleAssessmentStatus = async (assessmentId: string, status: string) => {
-    setRiskError(null);
-    setUpdatingAssessmentId(assessmentId);
-    try {
-      await updateRiskAssessmentStatus(assessmentId, status);
-      setAssessments((current) =>
-        current.map((assessment) =>
-          assessment.id === assessmentId ? { ...assessment, status } : assessment,
-        ),
-      );
-    } catch (err) {
-      setRiskError(err instanceof Error ? err.message : "Failed to update assessment status");
-    } finally {
-      setUpdatingAssessmentId(null);
-    }
-  };
+    // Environment switch refetches only readiness/assurance, not the whole page.
+    setReadiness(null);
+    setReadinessFailed(false);
+    void loadLinked(environment);
+  }, [environment, loadLinked]);
 
   if (loading) {
     return <div className="p-8 text-center text-sm text-ink-500">Loading version...</div>;
@@ -370,171 +359,41 @@ export default function VersionDetailPage() {
             )}
           </Panel>
 
-          <Panel
-            title="Assurance"
-            description="Deployment eligibility for this exact agent version."
-          >
-            <dl className="mb-4 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
-              <div>
-                <dt className="text-xs uppercase text-ink-400">Target Environment</dt>
-                <dd>PRODUCTION</dd>
-              </div>
-              <div>
-                <dt className="text-xs uppercase text-ink-400">Deployment Eligibility</dt>
-                <dd>
-                  <StatusBadge
-                    status={
-                      assurance?.deployment_eligible || readiness?.eligible
-                        ? "ELIGIBLE"
-                        : "INELIGIBLE"
-                    }
-                  />
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs uppercase text-ink-400">Gate / Assurance Status</dt>
-                <dd>
-                  <StatusBadge status={assurance?.current?.status ?? "MISSING"} />
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs uppercase text-ink-400">Valid Until</dt>
-                <dd>
-                  {assurance?.current?.valid_until
-                    ? new Date(assurance.current.valid_until).toLocaleString()
-                    : "—"}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs uppercase text-ink-400">Reassessment Required</dt>
-                <dd>{assurance?.reassessment_required ? "Yes" : "No"}</dd>
-              </div>
-              <div>
-                <dt className="text-xs uppercase text-ink-400">Config Digest</dt>
-                <dd className="truncate font-mono text-xs">
-                  {assurance?.current?.config_digest ?? version.configuration_digest ?? "—"}
-                </dd>
-              </div>
-            </dl>
-            {readiness && readiness.open_failures.length > 0 && (
-              <div className="space-y-2">
-                <p className="text-xs uppercase text-ink-400">Open Failures</p>
-                {readiness.open_failures.map((f) => (
-                  <div
-                    key={f.name}
-                    className="rounded-lg border border-danger-100 bg-danger-50 px-3 py-2 text-sm text-danger-700"
-                  >
-                    <span className="font-medium">{f.name}</span>: {f.detail}
-                  </div>
-                ))}
-              </div>
-            )}
-            {readiness && (
-              <div className="mt-4 divide-y divide-base-100">
-                {readiness.checks.map((c) => (
-                  <div
-                    key={c.name}
-                    className="flex items-center justify-between gap-3 py-2 text-sm"
-                  >
-                    <span>{c.name}</span>
-                    <StatusBadge status={c.result} />
-                  </div>
-                ))}
-              </div>
-            )}
-          </Panel>
+          <VersionAssurancePanel
+            version={version}
+            environment={environment}
+            onEnvironmentChange={setEnvironment}
+            readiness={readiness}
+            assurance={assurance}
+            fetchFailed={readinessFailed}
+          />
 
           <div className="grid gap-4 lg:grid-cols-2">
-            <Panel
-              title="Material Changes"
-              description="Compared to the previous governed version."
-            >
-              {changes.length === 0 ? (
-                <p className="text-sm text-ink-500">No material changes detected.</p>
-              ) : (
-                <div className="space-y-3">
-                  {changes.map((c, i) => (
-                    <div
-                      key={i}
-                      className="rounded-lg border border-base-100 bg-base-50 p-3 text-sm"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-ink-800">{c.change_description}</span>
-                        {c.is_material && <StatusBadge status="MATERIAL" />}
-                      </div>
-                      <p className="mt-1 text-ink-500">{c.reason}</p>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </Panel>
-
-            <Panel title="Risk Assessment">
-              <div className="mb-4 space-y-3">
-                <FormField label="Risk Tier">
-                  <Select
-                    value={riskForm.risk_tier}
-                    onChange={(e) => setRiskForm({ ...riskForm, risk_tier: e.target.value })}
-                  >
-                    {RISK_TIERS.map((t) => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
-                  </Select>
-                </FormField>
-                <FormField label="Overall Score (0–100)">
-                  <Input
-                    type="number"
-                    min={0}
-                    max={100}
-                    value={riskForm.overall_score}
-                    onChange={(e) =>
-                      setRiskForm({ ...riskForm, overall_score: Number(e.target.value) })
-                    }
-                  />
-                </FormField>
-                <FormField label="Rationale">
-                  <Textarea
-                    rows={2}
-                    value={riskForm.rationale}
-                    onChange={(e) => setRiskForm({ ...riskForm, rationale: e.target.value })}
-                  />
-                </FormField>
-                <Button variant="secondary" onClick={() => void handleCreateRisk()}>
-                  Record Assessment
-                </Button>
-                {riskError ? <p className="text-sm text-danger-600">{riskError}</p> : null}
-              </div>
-              {assessments.length > 0 && (
-                <Table
-                  columns={["Status", "Risk Tier", "Score"]}
-                  rows={assessments.map((a) => {
-                    const nextStatuses = ASSESSMENT_TRANSITIONS[a.status] ?? [];
-                    return [
-                      <Select
-                        key={a.id}
-                        aria-label={`Risk assessment ${a.id}`}
-                        className="h-8 min-w-36 text-xs"
-                        value={a.status}
-                        disabled={updatingAssessmentId === a.id || nextStatuses.length === 0}
-                        onChange={(e) => void handleAssessmentStatus(a.id, e.target.value)}
-                      >
-                        <option value={a.status}>{a.status}</option>
-                        {nextStatuses.map((status) => (
-                          <option key={status} value={status}>
-                            {status}
-                          </option>
-                        ))}
-                      </Select>,
-                      a.risk_tier ?? "—",
-                      a.overall_score?.toString() ?? "—",
-                    ];
-                  })}
-                />
-              )}
-            </Panel>
+            <VersionMaterialChangesPanel
+              version={version}
+              changes={changes}
+              history={history}
+              onLoadHistory={async () => {
+                const res = await getMaterialChanges(versionId, { includeHistory: true });
+                setHistory(res.data);
+              }}
+            />
+            <VersionRiskAssessmentPanel
+              versionId={versionId}
+              aiSystemId={agent.ai_system_id}
+              assessments={assessments}
+              onAssessmentsChange={setAssessments}
+              onFullRefresh={load}
+              onLinkedRefresh={() => void loadLinked(environmentRef.current)}
+            />
           </div>
+
+          <VersionRiskIntelligencePanel
+            versionId={versionId}
+            governance={governance}
+            fetchFailed={governanceFailed}
+            onChanged={load}
+          />
         </div>
       )}
     </div>

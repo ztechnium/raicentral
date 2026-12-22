@@ -200,7 +200,10 @@ class ApprovalConsumptionService:
         self._db.commit()
 
     def _revalidate_governance_state(self, authority: RuntimeAuthorityContext) -> None:
-        from rai_gateway.registry.eligibility import EligibilityService
+        from rai_gateway.registry.eligibility import (
+            EligibilityService,
+            runtime_environment,
+        )
 
         identity = authority.runtime_identity
         if identity.status != RuntimeIdentityStatus.ACTIVE.value:
@@ -212,6 +215,7 @@ class ApprovalConsumptionService:
             system_id=authority.ai_system.id,
             agent_id=authority.agent.id,
             version_id=authority.agent_version.id,
+            environment=runtime_environment(identity.environment),
         )
         if not eligibility.eligible:
             raise ApprovalDeniedError(

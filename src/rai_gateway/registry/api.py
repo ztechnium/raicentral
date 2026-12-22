@@ -23,6 +23,7 @@ from rai_gateway.core.tenant_context import TenantContext
 from rai_gateway.registry.catalog_query import ResourceCatalogQueryService
 from rai_gateway.registry.eligibility import EligibilityService
 from rai_gateway.registry.errors import RegistryError
+from rai_gateway.evaluations.domain import impacted_categories
 from rai_gateway.registry import ownership
 from rai_gateway.registry.mcp_discovery import MCPDiscoveryService
 from rai_gateway.registry.seed_mcp_catalog import MCPSeedCatalogService
@@ -54,6 +55,14 @@ def _guard_system(svc: RegistryService, tenant: TenantContext, system_id: UUID) 
 def _guard_agent(svc: RegistryService, tenant: TenantContext, agent_id: UUID) -> None:
     agent = svc.get_agent(agent_id)
     ownership.assert_system_access(svc._db, tenant, agent.ai_system_id)
+
+
+def _guard_assessment(
+    svc: RegistryService, tenant: TenantContext, assessment_id: UUID
+) -> None:
+    """Assessments inherit the scope of the AI system they belong to."""
+    a = svc.get_risk_assessment(assessment_id)
+    ownership.assert_system_access(svc._db, tenant, a.ai_system_id)
 
 
 def _guard_version(
@@ -333,6 +342,11 @@ def _serialize_version(version) -> dict[str, Any]:
         "content_rule_mode": version.content_rule_mode,
         "risk_tier": version.risk_tier,
         "material_change_status": version.material_change_status,
+        "baseline_state": version.baseline_state,
+        "baseline_version_id": (
+            str(version.baseline_version_id) if version.baseline_version_id else None
+        ),
+        "governance_fingerprint": version.governance_fingerprint,
         "created_at": version.created_at.isoformat() if version.created_at else None,
         "created_by": version.created_by,
         "submitted_at": (
@@ -803,12 +817,15 @@ def remove_version_dependency(
 @router.get("/agent-versions/{version_id}/material-changes")
 def get_material_changes(
     version_id: UUID,
+    include_history: bool = False,
     svc: RegistryService = Depends(_svc),
     tenant: TenantContext = Depends(require_permission("registry:read")),
 ):
     try:
         _guard_version(svc, tenant, version_id)
-        changes = svc.get_material_changes(version_id)
+        changes = svc.get_material_changes(
+            version_id, include_history=include_history
+        )
     except RegistryError as exc:
         raise _handle_registry_error(exc) from exc
     return [
@@ -819,6 +836,15 @@ def get_material_changes(
             "reason": c.reason,
             "previous_value": c.previous_value,
             "current_value": c.current_value,
+            "baseline_version_id": str(c.from_version_id) if c.from_version_id else None,
+            "baseline_fingerprint": c.baseline_fingerprint,
+            "target_fingerprint": c.target_fingerprint,
+            "affected_categories": c.affected_categories,
+            "impacted_evaluation_categories": (
+                sorted(impacted_categories([c.change_category])) if c.is_material else []
+            ),
+            "detected_at": c.created_at.isoformat() if c.created_at else None,
+            "superseded": c.superseded_at is not None,
         }
         for c in changes
     ]
@@ -1292,6 +1318,7 @@ def create_assessment(
     tenant: TenantContext = Depends(require_permission("registry:write")),
 ):
     try:
+        _guard_system(svc, tenant, body.ai_system_id)
         assessment = svc.create_risk_assessment(
             assessed_by=tenant.user_id,
             **body.model_dump(),
@@ -1309,17 +1336,28 @@ def create_assessment(
     }
 
 
+class AssessmentTransition(LifecycleTransition):
+    """Lifecycle request; approver and timestamp are always server-derived."""
+
+    reason: str | None = None
+    expected_revision: int | None = None
+
+
 @router.post("/risk-assessments/{assessment_id}/lifecycle")
 def transition_assessment(
     assessment_id: UUID,
-    body: LifecycleTransition,
+    body: AssessmentTransition,
     svc: RegistryService = Depends(_svc),
     tenant: TenantContext = Depends(require_permission("registry:write")),
 ):
     try:
+        _guard_assessment(svc, tenant, assessment_id)
         assessment = svc.transition_risk_assessment(
             assessment_id,
             body.status,
+            actor=tenant.user_id,
+            reason=body.reason,
+            expected_revision=body.expected_revision,
         )
     except RegistryError as exc:
         raise _handle_registry_error(exc) from exc
@@ -1328,6 +1366,73 @@ def transition_assessment(
         "status": assessment.status,
         "risk_tier": assessment.risk_tier,
         "overall_score": assessment.overall_score,
+        "assessment_version": assessment.assessment_version,
+        "approved_by": assessment.approved_by,
+        "approved_at": assessment.approved_at.isoformat()
+        if assessment.approved_at
+        else None,
+        "valid_until": assessment.next_review_at.isoformat()
+        if assessment.next_review_at
+        else None,
+    }
+
+
+@router.get("/agent-versions/{version_id}/risk-assessments/current")
+def get_current_version_assessment(
+    version_id: UUID,
+    svc: RegistryService = Depends(_svc),
+    tenant: TenantContext = Depends(require_permission("registry:read")),
+):
+    try:
+        _guard_version(svc, tenant, version_id)
+        version = svc.get_agent_version(version_id)
+        system_id = svc.get_agent(version.agent_id).ai_system_id
+        cur = svc.resolve_current_assessment(system_id, version_id)
+    except RegistryError as exc:
+        raise _handle_registry_error(exc) from exc
+    a = cur.assessment
+    return {
+        "agent_version_id": str(version_id),
+        "current": None
+        if a is None
+        else {
+            "id": str(a.id),
+            "assessment_version": a.assessment_version,
+            "risk_tier": a.risk_tier,
+            "overall_score": a.overall_score,
+            "approved_by": a.approved_by,
+            "approved_at": a.approved_at.isoformat() if a.approved_at else None,
+            "valid_until": a.next_review_at.isoformat() if a.next_review_at else None,
+            "methodology_revision": a.methodology_revision,
+        },
+        "validity": cur.validity.value if cur.validity else "MISSING",
+        "reason": cur.reason,
+    }
+
+
+class StartReassessmentBody(BaseModel):
+    trigger_ids: list[UUID]
+
+
+@router.post("/agent-versions/{version_id}/risk-assessments/start-reassessment")
+def start_reassessment(
+    version_id: UUID,
+    body: StartReassessmentBody,
+    svc: RegistryService = Depends(_svc),
+    tenant: TenantContext = Depends(require_permission("registry:write")),
+):
+    """Create a DRAFT linked to open triggers. Approval/eligibility stay server-side."""
+    try:
+        _guard_version(svc, tenant, version_id)
+        draft = svc.start_reassessment(version_id, body.trigger_ids, actor=tenant.user_id)
+    except RegistryError as exc:
+        raise _handle_registry_error(exc) from exc
+    return {
+        "id": str(draft.id),
+        "status": draft.status,
+        "assessment_version": draft.assessment_version,
+        "review_trigger_ids": draft.review_trigger_ids,
+        "evidence_refs": draft.evidence_refs,
     }
 
 
@@ -1338,6 +1443,7 @@ def get_assessment(
     tenant: TenantContext = Depends(require_permission("registry:read")),
 ):
     try:
+        _guard_assessment(svc, tenant, assessment_id)
         a = svc.get_risk_assessment(assessment_id)
     except RegistryError as exc:
         raise _handle_registry_error(exc) from exc
@@ -1360,6 +1466,7 @@ def create_finding(
     tenant: TenantContext = Depends(require_permission("registry:write")),
 ):
     try:
+        _guard_assessment(svc, tenant, assessment_id)
         finding = svc.create_risk_finding(
             assessment_id,
             **body.model_dump(),
@@ -1415,14 +1522,38 @@ def list_version_assessments(
         assessments = svc.list_assessments_for_version(version_id)
     except RegistryError as exc:
         raise _handle_registry_error(exc) from exc
+    from datetime import datetime, timezone
+
+    from rai_gateway.registry.assessment import derive_validity
+
+    now = datetime.now(timezone.utc)
+    version = svc.get_agent_version(version_id)
+    system_id = svc.get_agent(version.agent_id).ai_system_id
     return [
         {
             "id": str(a.id),
             "status": a.status,
             "risk_tier": a.risk_tier,
             "overall_score": a.overall_score,
+            # additive fields (legacy keys above unchanged)
+            "assessment_version": a.assessment_version,
+            "rationale": a.rationale,
+            "assessed_by": a.assessed_by,
+            "approved_by": a.approved_by,
+            "approved_at": a.approved_at.isoformat() if a.approved_at else None,
+            "valid_until": a.next_review_at.isoformat() if a.next_review_at else None,
+            "superseded_by_id": str(a.superseded_by_id) if a.superseded_by_id else None,
+            "methodology_revision": a.methodology_revision,
+            "review_trigger_ids": a.review_trigger_ids,
+            "validity": derive_validity(
+                a,
+                now=now,
+                ai_system_id=system_id,
+                agent_version_id=version_id,
+                current_fingerprint=version.governance_fingerprint,
+            ).value,
         }
-        for a in assessments
+        for a in sorted(assessments, key=lambda x: x.assessment_version or 0, reverse=True)
     ]
 
 

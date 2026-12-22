@@ -335,26 +335,48 @@ def _eval_one(
         )
 
     if ctype == GateConditionType.RISK_ASSESSMENT_CURRENT.value:
-        assessment = (
+        from rai_gateway.registry.assessment import resolve_current
+
+        candidates = (
             db.query(RiskAssessment)
             .filter(RiskAssessment.agent_version_id == agent_version_id)
-            .order_by(RiskAssessment.created_at.desc())
-            .first()
+            .all()
         )
-        ok = assessment is not None
+        if cond.get("compatibility") is True:
+            # Explicit legacy mode: presence only, never reported as verified.
+            latest = max(
+                candidates, key=lambda a: a.assessment_version or 0, default=None
+            )
+            return ConditionEvaluation(
+                condition_type=ctype,
+                name=name,
+                required_value="present (compatibility mode)",
+                actual_value=str(latest.id) if latest else None,
+                result=ConditionResult.PASS if latest else ConditionResult.FAIL,
+                reason=(
+                    "COMPATIBILITY MODE: assessment present, approval not verified"
+                    if latest
+                    else "No risk assessment for agent version"
+                ),
+                waivable=waivable,
+                evidence_refs=[str(latest.id)] if latest else [],
+            )
+        cur = resolve_current(
+            candidates,
+            now=datetime.now(timezone.utc),
+            ai_system_id=ai_system_id,
+            agent_version_id=agent_version_id,
+        )
+        ok = cur.assessment is not None
         return ConditionEvaluation(
             condition_type=ctype,
             name=name,
-            required_value="present",
-            actual_value=str(assessment.id) if assessment else None,
+            required_value="current approved",
+            actual_value=str(cur.assessment.id) if cur.assessment else None,
             result=ConditionResult.PASS if ok else ConditionResult.FAIL,
-            reason=(
-                "Risk assessment present for agent version"
-                if ok
-                else "No risk assessment for agent version"
-            ),
+            reason=cur.reason,
             waivable=waivable,
-            evidence_refs=[str(assessment.id)] if assessment else [],
+            evidence_refs=[str(cur.assessment.id)] if cur.assessment else [],
         )
 
     if ctype == GateConditionType.MAX_OPEN_RISK_SEVERITY.value:

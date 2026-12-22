@@ -609,6 +609,12 @@ class InterventionService:
         intervention.executed_by = executed_by
         intervention.automatic = automatic
         self._db.flush()
+        from rai_gateway.risk_intelligence.review_bridge import enqueue
+
+        enqueue(
+            self._db, event_type="INTERVENTION_EXECUTED", source_id=intervention.id,
+            ai_system_id=intervention.ai_system_id, agent_version_id=None,
+        )
         try:
             from rai_gateway.evidence.domain import (
                 EvidenceEventType,

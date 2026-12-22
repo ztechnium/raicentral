@@ -10,12 +10,14 @@ from sqlalchemy import (
     Column,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
     UniqueConstraint,
 )
 from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy import text
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 
@@ -111,6 +113,14 @@ class AgentVersion(Base):
     content_rule_mode = Column(String, nullable=True)
     risk_tier = Column(String)
     material_change_status = Column(String, nullable=False, default="NONE")
+    # Governance baseline provenance (additive). accepted_* is frozen at approval.
+    governance_fingerprint = Column(String)
+    accepted_fingerprint = Column(String)
+    accepted_snapshot = Column(JSON)
+    baseline_version_id = Column(UUID(as_uuid=True), ForeignKey("agent_versions.id"))
+    baseline_fingerprint = Column(String)
+    baseline_state = Column(String)  # PINNED | FIRST_VERSION | BASELINE_MISSING
+    baseline_reason = Column(Text)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     created_by = Column(String, nullable=False)
     submitted_at = Column(DateTime(timezone=True))
@@ -244,8 +254,40 @@ class AgentVersionDependency(Base):
     agent_version = relationship("AgentVersion", back_populates="dependencies")
 
 
+def _partial(name: str, cols: list[str], where: str) -> Index:
+    return Index(
+        name,
+        *cols,
+        unique=True,
+        sqlite_where=text(where),
+        postgresql_where=text(where),
+    )
+
+
 class RiskAssessment(Base):
     __tablename__ = "risk_assessments"
+    __table_args__ = (
+        _partial(
+            "uq_risk_assessment_one_approved_version",
+            ["agent_version_id"],
+            "status = 'APPROVED' AND agent_version_id IS NOT NULL",
+        ),
+        _partial(
+            "uq_risk_assessment_one_approved_system",
+            ["ai_system_id"],
+            "status = 'APPROVED' AND agent_version_id IS NULL",
+        ),
+        _partial(
+            "uq_risk_assessment_revision_version",
+            ["agent_version_id", "assessment_version"],
+            "agent_version_id IS NOT NULL",
+        ),
+        _partial(
+            "uq_risk_assessment_revision_system",
+            ["ai_system_id", "assessment_version"],
+            "agent_version_id IS NULL",
+        ),
+    )
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     ai_system_id = Column(
@@ -267,6 +309,16 @@ class RiskAssessment(Base):
     assessed_at = Column(DateTime(timezone=True))
     next_review_at = Column(DateTime(timezone=True))
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+    # Approval provenance / history (additive; NULL on legacy rows = unknown).
+    approved_by = Column(String)
+    approved_at = Column(DateTime(timezone=True))
+    approval_reason = Column(Text)
+    superseded_at = Column(DateTime(timezone=True))
+    superseded_by_id = Column(UUID(as_uuid=True), ForeignKey("risk_assessments.id"))
+    configuration_fingerprint = Column(String)
+    methodology_revision = Column(String)
+    evidence_refs = Column(JSON)
+    review_trigger_ids = Column(JSON)
 
     agent_version = relationship("AgentVersion", back_populates="risk_assessments")
     findings = relationship("RiskFinding", back_populates="risk_assessment")
@@ -348,3 +400,10 @@ class MaterialChangeRecord(Base):
     previous_value = Column(String)
     current_value = Column(String)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+    # Comparison history (additive): rows are superseded, never deleted.
+    comparison_key = Column(String, index=True)
+    baseline_fingerprint = Column(String)
+    target_fingerprint = Column(String)
+    affected_categories = Column(JSON)
+    source = Column(String)
+    superseded_at = Column(DateTime(timezone=True))

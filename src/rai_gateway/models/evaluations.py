@@ -11,14 +11,16 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
-from sqlalchemy.sql import func
+from sqlalchemy.sql import func, true
 
 from rai_gateway.models.database import Base
 
@@ -354,6 +356,51 @@ class AssuranceRecord(Base):
     updated_at = Column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+    # Decision-package binding (additive; NULL on legacy records).
+    assessment_id = Column(UUID(as_uuid=True), nullable=True)
+    governance_fingerprint = Column(String, nullable=True)
+    policy_revision = Column(Integer, nullable=True)
+    decision_package = Column(JSON, nullable=True)
+
+
+class ReadinessPolicy(Base):
+    """Append-only, revisioned readiness policy.
+
+    ``ai_system_id`` NULL = instance default. Effective policy for a scope is the
+    highest revision for (system, environment), else the instance default, else the
+    built-in COMPATIBILITY default (revision 0).
+    """
+
+    __tablename__ = "readiness_policies"
+    __table_args__ = (
+        # Concurrent policy changes can never mint the same revision twice
+        # (a tie would make the effective mode ambiguous).
+        Index(
+            "uq_readiness_policy_rev_system",
+            "ai_system_id", "environment", "revision",
+            unique=True,
+            postgresql_where=text("ai_system_id IS NOT NULL"),
+            sqlite_where=text("ai_system_id IS NOT NULL"),
+        ),
+        Index(
+            "uq_readiness_policy_rev_default",
+            "environment", "revision",
+            unique=True,
+            postgresql_where=text("ai_system_id IS NULL"),
+            sqlite_where=text("ai_system_id IS NULL"),
+        ),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    ai_system_id = Column(
+        UUID(as_uuid=True), ForeignKey("ai_systems.id"), nullable=True, index=True
+    )
+    environment = Column(String, nullable=False)
+    mode = Column(String, nullable=False)  # STRICT | COMPATIBILITY
+    revision = Column(Integer, nullable=False)
+    reason = Column(Text, nullable=True)
+    created_by = Column(String, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
 class EvaluationWaiver(Base):
@@ -390,6 +437,19 @@ class EvaluationWaiver(Base):
 
 class ReassessmentTrigger(Base):
     __tablename__ = "reassessment_triggers"
+    __table_args__ = (
+        Index(
+            "uq_reassessment_open_dedupe",
+            "dedupe_key",
+            unique=True,
+            sqlite_where=text(
+                "status IN ('REQUIRED','IN_PROGRESS') AND dedupe_key IS NOT NULL"
+            ),
+            postgresql_where=text(
+                "status IN ('REQUIRED','IN_PROGRESS') AND dedupe_key IS NOT NULL"
+            ),
+        ),
+    )
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     ai_system_id = Column(
@@ -410,3 +470,12 @@ class ReassessmentTrigger(Base):
     created_by = Column(String, nullable=False, default="system")
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     completed_at = Column(DateTime(timezone=True), nullable=True)
+    # Review-workflow context (additive). Legacy rows: blocking=True (they always blocked).
+    blocking = Column(Boolean, nullable=False, default=True, server_default=true())
+    source_type = Column(String, nullable=True)
+    dedupe_key = Column(String, nullable=True, index=True)
+    assessment_id = Column(UUID(as_uuid=True), nullable=True)
+    severity = Column(String, nullable=True)
+    evidence_refs = Column(JSON, nullable=True)
+    policy_revision = Column(Integer, nullable=True)
+    source_time = Column(DateTime(timezone=True), nullable=True)

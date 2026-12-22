@@ -35,6 +35,8 @@ import type {
   ModelResourceSummary,
   ExternalServiceSummary,
   RiskAssessmentSummary,
+  CurrentAssessmentResponse,
+  VersionRiskGovernance,
   AISystemHierarchy,
   RuntimeIdentitySummary,
   RuntimeCredentialSummary,
@@ -693,8 +695,9 @@ export function getVersionDependencies(versionId: string) {
   return apiGet<VersionDependency[]>(`/v1/agent-versions/${versionId}/dependencies`);
 }
 
-export function getMaterialChanges(versionId: string) {
-  return apiGet<MaterialChange[]>(`/v1/agent-versions/${versionId}/material-changes`);
+export function getMaterialChanges(versionId: string, opts?: { includeHistory?: boolean }) {
+  const suffix = opts?.includeHistory ? "?include_history=true" : "";
+  return apiGet<MaterialChange[]>(`/v1/agent-versions/${versionId}/material-changes${suffix}`);
 }
 
 export function updateAISystem(
@@ -1047,9 +1050,40 @@ export function getVersionRiskAssessments(versionId: string) {
   return apiGet<RiskAssessmentSummary[]>(`/v1/agent-versions/${versionId}/risk-assessments`);
 }
 
-export function updateRiskAssessmentStatus(assessmentId: string, status: string) {
+/**
+ * Lifecycle transition. The approver and timestamp are always derived by the
+ * server; `reason` / `expected_revision` are optional audit inputs.
+ */
+export function updateRiskAssessmentStatus(
+  assessmentId: string,
+  status: string,
+  opts?: { reason?: string; expected_revision?: number },
+) {
   return apiPost<RiskAssessmentSummary>(`/v1/risk-assessments/${assessmentId}/lifecycle`, {
     status,
+    ...(opts ?? {}),
+  });
+}
+
+export function getCurrentVersionAssessment(versionId: string) {
+  return apiGet<CurrentAssessmentResponse>(
+    `/v1/agent-versions/${versionId}/risk-assessments/current`,
+  );
+}
+
+export function getVersionRiskGovernance(versionId: string) {
+  return apiGet<VersionRiskGovernance>(`/v1/agent-versions/${versionId}/risk-governance`);
+}
+
+export function startReassessment(versionId: string, triggerIds: string[]) {
+  return apiPost<{
+    id: string;
+    status: string;
+    assessment_version: number;
+    review_trigger_ids: string[] | null;
+    evidence_refs: string[] | null;
+  }>(`/v1/agent-versions/${versionId}/risk-assessments/start-reassessment`, {
+    trigger_ids: triggerIds,
   });
 }
 

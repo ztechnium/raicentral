@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import UUID
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from rai_gateway.core.observability import log_siem_event, logger
@@ -66,6 +67,7 @@ from rai_gateway.models.registry import (
     AgentVersion,
     AgentVersionDependency,
     AISystem,
+    RiskAssessment,
 )
 
 
@@ -966,6 +968,20 @@ class EvaluationService:
             runs=runs,
             waivers=waivers,
         )
+        # Strict policy: a gate can never mark assurance VALID while a mandatory
+        # readiness check (assessment, lifecycle, blocking finding) fails.
+        pre = self.evaluate_readiness(
+            agent_version_id, environment, include_lifecycle=False, for_gate=True
+        )
+        if pre.mode.value == "STRICT" and pre.blocking_failures:
+            if result.decision in (
+                GateDecision.PASS,
+                GateDecision.PASS_WITH_CONDITIONS,
+            ):
+                result.decision = GateDecision.FAIL
+                result.reason = "Strict readiness blocking checks failed: " + "; ".join(
+                    f"{c.code}:{c.reason_code}" for c in pre.blocking_failures
+                )
 
         condition_results = [
             {
@@ -1013,6 +1029,24 @@ class EvaluationService:
         )
         self._db.add(evaluation)
         self._db.flush()
+        evaluation._decision_package = {  # bound onto the assurance record below
+            "agent_version_id": str(agent_version_id),
+            "environment": environment,
+            "assessment_id": (pre.assessment or {}).get("id"),
+            "governance_fingerprint": version.governance_fingerprint,
+            "config_digest": version.configuration_digest,
+            "policy_mode": pre.mode.value,
+            "policy_revision": pre.policy_revision,
+            "requirement_ids": sorted(str(r.id) for r in requirements if r.required),
+            "run_ids": sorted(str(r.id) for r in runs),
+            "waiver_ids": sorted(
+                c["waiver_id"] for c in condition_results if c.get("waiver_id")
+            ),
+            "decision": result.decision.value,
+            "evaluated_at": _utcnow().isoformat(),
+        }
+        evaluation._bound_assessment_id = (pre.assessment or {}).get("id")
+        evaluation._policy_revision = pre.policy_revision
 
         assurance = self._upsert_assurance_from_gate(
             evaluation=evaluation,
@@ -1092,6 +1126,7 @@ class EvaluationService:
                 gate_evaluation_id=evaluation.id,
                 evaluation_plan_id=plan.id if plan else None,
                 config_digest=version.configuration_digest,
+                **self._binding(evaluation, version),
                 evidence_refs=evaluation.evidence_refs,
                 reason=evaluation.reason,
                 created_by=created_by,
@@ -1111,6 +1146,7 @@ class EvaluationService:
                 gate_evaluation_id=evaluation.id,
                 evaluation_plan_id=plan.id if plan else None,
                 config_digest=version.configuration_digest,
+                **self._binding(evaluation, version),
                 evidence_refs=evaluation.evidence_refs,
                 reason=evaluation.reason,
                 created_by=created_by,
@@ -1146,6 +1182,7 @@ class EvaluationService:
             gate_evaluation_id=evaluation.id,
             evaluation_plan_id=plan.id if plan else None,
             config_digest=version.configuration_digest,
+            **self._binding(evaluation, version),
             evidence_refs=evaluation.evidence_refs,
             reason=evaluation.reason,
             created_by=created_by,
@@ -1162,6 +1199,16 @@ class EvaluationService:
             },
         )
         return record
+
+    @staticmethod
+    def _binding(evaluation: Any, version: AgentVersion) -> dict[str, Any]:
+        aid = getattr(evaluation, "_bound_assessment_id", None)
+        return {
+            "assessment_id": UUID(aid) if aid else None,
+            "governance_fingerprint": version.governance_fingerprint,
+            "policy_revision": getattr(evaluation, "_policy_revision", None),
+            "decision_package": getattr(evaluation, "_decision_package", None),
+        }
 
     # ------------------------------------------------------------------
     # Assurance
@@ -1202,55 +1249,34 @@ class EvaluationService:
         agent_version_id: UUID,
         environment: str = EvaluationEnvironment.PRODUCTION.value,
     ) -> bool:
-        """Authoritative WP7 eligibility contribution for an environment."""
-        version = (
-            self._db.query(AgentVersion)
-            .filter(AgentVersion.id == agent_version_id)
-            .first()
-        )
-        if version is None:
-            return False
-        agent = self._db.query(Agent).filter(Agent.id == version.agent_id).first()
-        if agent is None:
-            return False
-
-        requirements = self.resolve_requirements(
-            ai_system_id=agent.ai_system_id, environment=environment
-        )
-        required = [r for r in requirements if r.required]
-        # Backwards compatible: no required evaluations configured → do not block
-        if not required:
-            return True
-
-        if self._has_open_reassessment(agent_version_id):
+        """Authoritative eligibility contribution (assessment/requirements/gate/
+        findings/reassessment). Base lifecycle is checked separately by
+        EligibilityService; fails closed on any evaluator error."""
+        try:
+            return self.evaluate_readiness(
+                agent_version_id, environment, include_lifecycle=False
+            ).eligible
+        except Exception:  # noqa: BLE001 - fail closed
+            logger.exception("readiness evaluation failed; denying")
             return False
 
-        self.refresh_assurance_expiry(agent_version_id, environment=environment)
-        current = (
-            self._db.query(AssuranceRecord)
-            .filter(
-                AssuranceRecord.agent_version_id == agent_version_id,
-                AssuranceRecord.environment == environment,
-                AssuranceRecord.superseded_at.is_(None),
-                AssuranceRecord.status.in_(
-                    [AssuranceStatus.VALID.value, AssuranceStatus.CONDITIONAL.value]
-                ),
-            )
-            .order_by(AssuranceRecord.created_at.desc())
-            .first()
+    def evaluate_readiness(
+        self,
+        agent_version_id: UUID,
+        environment: str = EvaluationEnvironment.PRODUCTION.value,
+        *,
+        include_lifecycle: bool = True,
+        for_gate: bool = False,
+    ):
+        from rai_gateway.evaluations.readiness import evaluate_readiness
+
+        return evaluate_readiness(
+            self,
+            agent_version_id,
+            environment,
+            include_lifecycle=include_lifecycle,
+            for_gate=for_gate,
         )
-        if current is None:
-            return False
-        if current.valid_until and current.valid_until <= _utcnow():
-            return False
-        # Config digest must still match exact version
-        if (
-            current.config_digest
-            and version.configuration_digest
-            and current.config_digest != version.configuration_digest
-        ):
-            return False
-        return True
 
     def refresh_assurance_expiry(
         self,
@@ -1284,6 +1310,10 @@ class EvaluationService:
                     status=ReassessmentStatus.REQUIRED.value,
                     reason="Assurance expired",
                     source_ref=str(row.id),
+                    source_type="ASSURANCE_EXPIRY",
+                    dedupe_key=f"EXPIRED:{row.id}",
+                    assessment_id=row.assessment_id,
+                    source_time=now,
                     created_by="system",
                 )
             )
@@ -1294,7 +1324,11 @@ class EvaluationService:
                 metadata={"assurance_id": str(row.id)},
             )
         if rows:
-            self._db.commit()
+            try:
+                self._db.commit()
+            except IntegrityError:
+                # A concurrent refresh already recorded this expiry (dedupe_key).
+                self._db.rollback()
 
     def invalidate_assurance(
         self,
@@ -1332,6 +1366,10 @@ class EvaluationService:
                 status=ReassessmentStatus.REQUIRED.value,
                 reason=reason,
                 source_ref=str(row.id),
+                source_type="ASSURANCE_INVALIDATION",
+                dedupe_key=f"INVALIDATED:{row.id}",
+                assessment_id=row.assessment_id,
+                source_time=now,
                 created_by=created_by,
             )
             self._db.add(trigger)
@@ -1362,103 +1400,12 @@ class EvaluationService:
         *,
         environment: str = EvaluationEnvironment.PRODUCTION.value,
     ) -> dict[str, Any]:
-        version = self._validate_agent_version_ownership(agent_version_id)
-        agent = self._db.query(Agent).filter(Agent.id == version.agent_id).first()
-        assert agent is not None
-        from rai_gateway.registry.eligibility import EligibilityService
+        """One authoritative readiness result (additive superset of the legacy DTO)."""
+        from rai_gateway.evaluations.readiness import readiness_to_dict
 
-        lifecycle = EligibilityService(self._db).evaluate(
-            system_id=agent.ai_system_id,
-            agent_id=agent.id,
-            version_id=version.id,
-            skip_assurance=True,
-        )
-        assurance = self.get_assurance(agent_version_id, environment=environment)
-        requirements = self.list_requirements(
-            ai_system_id=agent.ai_system_id, environment=environment
-        )
-        runs = self.list_runs(agent_version_id=agent_version_id, limit=100)
-        checks = [
-            {
-                "name": "Lifecycle",
-                "result": "PASS" if lifecycle.eligible else "FAIL",
-                "detail": lifecycle.reason,
-            },
-        ]
-        from rai_gateway.models.registry import RiskAssessment
-
-        has_risk = (
-            self._db.query(RiskAssessment)
-            .filter(RiskAssessment.agent_version_id == agent_version_id)
-            .first()
-            is not None
-        )
-        checks.append(
-            {
-                "name": "Risk Assessment",
-                "result": "PASS" if has_risk else "FAIL",
-                "detail": "present" if has_risk else "missing",
-            }
-        )
-        for req in requirements:
-            if not req.get("required"):
-                continue
-            run = next(
-                (
-                    r
-                    for r in runs
-                    if r.get("requirement_id") == req["id"]
-                    and r.get("status") in {"PASSED", "FAILED"}
-                ),
-                None,
-            )
-            if run is None:
-                result = "FAIL"
-                detail = "not run"
-            elif float(run.get("score") or 0) >= float(req["minimum_score"]) and int(
-                run.get("critical_failures") or 0
-            ) <= int(req["maximum_failed_critical_cases"]):
-                result = "PASS"
-                detail = f"score={run.get('score')}"
-            else:
-                result = "FAIL"
-                detail = (
-                    f"score={run.get('score')} critical={run.get('critical_failures')}"
-                )
-            checks.append({"name": req["name"], "result": result, "detail": detail})
-
-        current = assurance.get("current")
-        gate_status = (current or {}).get("status") or "MISSING"
-        gate_pass = gate_status in {
-            AssuranceStatus.VALID.value,
-            AssuranceStatus.CONDITIONAL.value,
-        }
-        checks.append(
-            {
-                "name": "Deployment Gate",
-                "result": "PASS" if gate_pass else "FAIL",
-                "detail": (current or {}).get("reason") or gate_status,
-            }
-        )
-        eligible = bool(lifecycle.eligible) and self.is_environment_eligible(
-            agent_version_id, environment
-        )
-        checks.append(
-            {
-                "name": f"{environment.title()} Eligible",
-                "result": "PASS" if eligible else "FAIL",
-                "detail": "YES" if eligible else "NO",
-            }
-        )
-        return {
-            "agent_version_id": str(agent_version_id),
-            "environment": environment,
-            "checks": checks,
-            "eligible": eligible,
-            "assurance": current,
-            "reassessment_required": assurance.get("reassessment_required"),
-            "open_failures": [c for c in checks if c["result"] == "FAIL"],
-        }
+        self._validate_agent_version_ownership(agent_version_id)
+        result = self.evaluate_readiness(agent_version_id, environment)
+        return readiness_to_dict(result, agent_version_id, self._serialize_assurance)
 
     # ------------------------------------------------------------------
     # Waivers
@@ -1838,6 +1785,14 @@ class EvaluationService:
             GateDecision.PASS_WITH_CONDITIONS.value,
         }
         completed: list[dict[str, Any]] = []
+        if passed and not self._reassessment_evidence_satisfied(
+            agent_version_id, environment
+        ):
+            passed = False
+            gate_result["reassessment_blocked_reason"] = (
+                "Strict policy: a current approved assessment approved after the "
+                "trigger is required before reassessment can complete"
+            )
         if passed:
             completed = self._complete_open_reassessments(
                 agent_version_id,
@@ -1891,6 +1846,52 @@ class EvaluationService:
             created_by=created_by,
         )
 
+    def _reassessment_evidence_satisfied(
+        self, agent_version_id: UUID, environment: str
+    ) -> bool:
+        """Triggers complete only after reviewed evidence (strict: a fresh approval)."""
+        from rai_gateway.evaluations.readiness import ReadinessMode, effective_policy
+        from rai_gateway.registry.assessment import resolve_current
+
+        version = self._validate_agent_version_ownership(agent_version_id)
+        agent = self._db.query(Agent).filter(Agent.id == version.agent_id).first()
+        mode, _ = effective_policy(self._db, agent.ai_system_id, environment)
+        if mode is not ReadinessMode.STRICT:
+            return True
+        cur = resolve_current(
+            self._db.query(RiskAssessment)
+            .filter(RiskAssessment.agent_version_id == agent_version_id)
+            .all(),
+            now=_utcnow(),
+            ai_system_id=agent.ai_system_id,
+            agent_version_id=agent_version_id,
+            current_fingerprint=version.governance_fingerprint,
+        )
+        if cur.assessment is None or cur.assessment.approved_at is None:
+            return False
+        approved = cur.assessment.approved_at
+        approved = approved if approved.tzinfo else approved.replace(tzinfo=timezone.utc)
+        open_rows = (
+            self._db.query(ReassessmentTrigger)
+            .filter(
+                ReassessmentTrigger.agent_version_id == agent_version_id,
+                ReassessmentTrigger.status.in_(
+                    [
+                        ReassessmentStatus.REQUIRED.value,
+                        ReassessmentStatus.IN_PROGRESS.value,
+                    ]
+                ),
+            )
+            .all()
+        )
+        for t in open_rows:
+            created = t.created_at
+            if created is not None:
+                created = created if created.tzinfo else created.replace(tzinfo=timezone.utc)
+                if approved < created:
+                    return False
+        return True
+
     def _complete_open_reassessments(
         self, agent_version_id: UUID, *, reason: str
     ) -> list[dict[str, Any]]:
@@ -1908,8 +1909,21 @@ class EvaluationService:
             )
             .all()
         )
+        from rai_gateway.risk_intelligence.review_bridge import (
+            SOURCE_PREFIX,
+            finding_still_blocking,
+        )
+
         out = []
         for row in rows:
+            # A gate pass can never clear a runtime-risk trigger while its linked
+            # finding is still open or its stop/suspension is still executed.
+            if str(row.source_type or "").startswith(SOURCE_PREFIX) and (
+                finding_still_blocking(self._db, row.evidence_refs)
+            ):
+                if row.status == ReassessmentStatus.IN_PROGRESS.value:
+                    row.status = ReassessmentStatus.REQUIRED.value
+                continue
             row.status = ReassessmentStatus.COMPLETED.value
             row.completed_at = now
             row.reason = reason
