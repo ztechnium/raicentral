@@ -407,6 +407,43 @@ def require_any_permission(*permissions: str) -> Callable[..., TenantContext]:
     return _dependency
 
 
+def require_runtime_or_permission(permission: str) -> Callable[..., None]:
+    """Allow an agent with a valid runtime credential, or a user with ``permission``.
+
+    When ``X-Rai-Runtime-Credential`` is sent it is the only credential considered,
+    so a bad one never falls back to a user session.
+    """
+
+    def _dependency(
+        request: Request,
+        runtime_credential: Optional[str] = Header(
+            default=None, alias="X-Rai-Runtime-Credential"
+        ),
+        x_admin_token: Optional[str] = Header(default=None, alias="X-Admin-Token"),
+        authorization: Optional[str] = Header(default=None, alias="Authorization"),
+        x_tenant_id: Optional[str] = Header(default=None, alias="X-Tenant-ID"),
+        db: Session = Depends(get_db),
+    ) -> None:
+        if runtime_credential is None:
+            principal = require_user(request, x_admin_token, authorization, db)
+            tenant = require_tenant(request, principal, db, x_tenant_id)
+            require_permission(permission)(tenant, db)
+            return
+
+        from rai_gateway.identity.errors import AuthorityDeniedError
+        from rai_gateway.identity.resolver import RuntimeAuthorityResolver
+
+        try:
+            RuntimeAuthorityResolver(db).resolve_from_credential(runtime_credential)
+        except AuthorityDeniedError as exc:
+            raise RaiException(
+                error_code=ErrorCode.UNAUTHENTICATED,
+                message="Runtime credential is not valid",
+            ) from exc
+
+    return _dependency
+
+
 def _is_mutating_permission(permission: str) -> bool:
     if permission.endswith(":read") or permission in {
         "audit:read",

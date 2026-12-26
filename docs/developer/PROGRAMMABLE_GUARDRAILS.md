@@ -127,6 +127,8 @@ Use `GuardrailMessagePolicyEvaluator` as the `MessageInterceptionService` evalua
 - `GET /v1/guardrails/providers` — list registered providers
 - `POST /v1/guardrails/evaluate` — evaluate a payload
 
+Both need a valid `X-Rai-Runtime-Credential` header, or a signed-in user with `policies:read`.
+
 Example:
 
 ```json

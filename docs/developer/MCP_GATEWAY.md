@@ -16,7 +16,11 @@ RaiCentral Community Edition provides a **governed MCP gateway** so tool discove
 - `POST /v1/mcp-gateway/servers/{mcp_server_id}/discover` — governed discover + sync
 - `POST /v1/mcp-gateway/servers/{mcp_server_id}/tools/call` — governed call
 
-Pass the runtime credential as header `X-Rai-Runtime-Credential`.
+| Endpoint | Who can call it |
+|---|---|
+| `tools` | An agent with a valid `X-Rai-Runtime-Credential`, or a signed-in user with `registry:read` |
+| `discover` | A signed-in user with `registry:write` (it writes to the registry) |
+| `tools/call` | An agent with a valid `X-Rai-Runtime-Credential` |
 
 ## Identity and receipts
 

@@ -315,3 +315,46 @@ def test_api_authorization_and_validation(client, login) -> None:
         json={"mode": "OFF"},
     )
     assert missing.status_code == 404
+
+
+def test_formerly_open_endpoints_require_a_caller(
+    client, login, runtime_stack, db_session, monkeypatch
+) -> None:
+    server = f"/v1/mcp-gateway/servers/{runtime_stack['mcp'].id}"
+    evaluate = {"surface": "INPUT", "content": "hi"}
+    calls = {
+        "tools": lambda h: client.get(f"{server}/tools", headers=h),
+        "providers": lambda h: client.get("/v1/guardrails/providers", headers=h),
+        "evaluate": lambda h: client.post(
+            "/v1/guardrails/evaluate", headers=h, json=evaluate
+        ),
+        "discover": lambda h: client.post(f"{server}/discover", headers=h),
+    }
+
+    class _Discovered:
+        def to_dict(self):
+            return {"ok": True}
+
+    monkeypatch.setattr(McpGatewayService, "discover", lambda self, _id: _Discovered())
+
+    def statuses(headers):
+        return {name: call(headers).status_code for name, call in calls.items()}
+
+    everything = dict.fromkeys(calls, 200)
+    closed = dict.fromkeys(calls, 401)
+    assert statuses({}) == closed
+    admin = login(GovernanceRole.ORGANIZATION_ADMIN)
+    assert statuses(admin) == everything
+    auditor = login(GovernanceRole.AUDITOR)
+    assert calls["discover"](auditor).status_code == 403
+
+    agent = {"X-Rai-Runtime-Credential": runtime_stack["credential_secret"]}
+    assert statuses(agent) == {**everything, "discover": 401}
+    # A bad agent credential is not rescued by a valid user session.
+    for bad in ("", "wrong"):
+        mixed = statuses({**admin, "X-Rai-Runtime-Credential": bad})
+        assert mixed == {**closed, "discover": 200}
+
+    runtime_stack["identity"].status = "SUSPENDED"
+    db_session.commit()
+    assert statuses(agent) == closed

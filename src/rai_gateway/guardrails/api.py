@@ -9,7 +9,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from rai_gateway.core.authorization import TenantContext, require_permission
+from rai_gateway.core.authorization import (
+    TenantContext,
+    require_permission,
+    require_runtime_or_permission,
+)
 from rai_gateway.core.database import get_db
 from rai_gateway.guardrails.configuration import (
     GuardrailConfigError,
@@ -34,12 +38,17 @@ class GuardrailEvaluateBody(BaseModel):
 
 
 @router.get("/providers")
-def list_providers() -> dict[str, Any]:
+def list_providers(
+    _caller: None = Depends(require_runtime_or_permission("policies:read")),
+) -> dict[str, Any]:
     return {"providers": describe_providers()}
 
 
 @router.post("/evaluate")
-def evaluate_guardrails(body: GuardrailEvaluateBody) -> dict[str, Any]:
+def evaluate_guardrails(
+    body: GuardrailEvaluateBody,
+    _caller: None = Depends(require_runtime_or_permission("policies:read")),
+) -> dict[str, Any]:
     surface = (body.surface or "").upper()
     if surface not in {s.value for s in GuardrailSurface}:
         raise HTTPException(

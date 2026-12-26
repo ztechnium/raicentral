@@ -8,15 +8,22 @@ import httpx
 BASE = "http://127.0.0.1:8000"
 MCP_SERVER_ID = "<mcp-server-uuid>"
 RUNTIME_CREDENTIAL = "<runtime-credential-secret>"
+OPERATOR_TOKEN = "<access token of a user with registry:write>"
 
 with httpx.Client(base_url=BASE, timeout=30.0) as client:
     # 1) Governed discovery (operator) — never auto-activates tools
-    discovered = client.post(f"/v1/mcp-gateway/servers/{MCP_SERVER_ID}/discover")
+    discovered = client.post(
+        f"/v1/mcp-gateway/servers/{MCP_SERVER_ID}/discover",
+        headers={"Authorization": f"Bearer {OPERATOR_TOKEN}"},
+    )
     discovered.raise_for_status()
     print("denied ads:", discovered.json().get("denied_advertisements"))
 
     # 2) Client-visible ACTIVE catalog
-    catalog = client.get(f"/v1/mcp-gateway/servers/{MCP_SERVER_ID}/tools")
+    catalog = client.get(
+        f"/v1/mcp-gateway/servers/{MCP_SERVER_ID}/tools",
+        headers={"X-Rai-Runtime-Credential": RUNTIME_CREDENTIAL},
+    )
     catalog.raise_for_status()
     tools = catalog.json()["tools"]
     assert tools, "activate at least one trusted tool in the registry"
