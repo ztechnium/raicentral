@@ -49,6 +49,6 @@ with httpx.Client(base_url=BASE, timeout=30.0) as client:
 
 Negative paths to verify in your environment:
 
-- Omit `X-Rai-Runtime-Credential` → deny
+- Omit `X-Rai-Runtime-Credential` → `401`
 - Call a `DISCOVERED` (non-ACTIVE) tool → deny
 - Pass arguments that violate the tool input schema → deny

@@ -444,6 +444,33 @@ def require_runtime_or_permission(permission: str) -> Callable[..., None]:
     return _dependency
 
 
+def require_runtime_credential(
+    runtime_credential: Optional[str] = Header(
+        default=None, alias="X-Rai-Runtime-Credential"
+    ),
+    db: Session = Depends(get_db),
+) -> str:
+    """Return the runtime credential, refusing one that identifies nobody.
+
+    A known agent that is suspended, expired or ineligible passes: enforcement denies
+    it, logs the requested action and returns its usual denial.
+    """
+    from rai_gateway.identity.domain import AuthorityDenialReason
+    from rai_gateway.identity.errors import AuthorityDeniedError
+    from rai_gateway.identity.resolver import RuntimeAuthorityResolver
+
+    secret = runtime_credential or ""
+    try:
+        RuntimeAuthorityResolver(db).resolve_from_credential(secret)
+    except AuthorityDeniedError as exc:
+        if exc.reason == AuthorityDenialReason.INVALID_CREDENTIAL.value:
+            raise RaiException(
+                error_code=ErrorCode.UNAUTHENTICATED,
+                message="Runtime credential is not valid",
+            ) from exc
+    return secret
+
+
 def _is_mutating_permission(permission: str) -> bool:
     if permission.endswith(":read") or permission in {
         "audit:read",

@@ -358,3 +358,33 @@ def test_formerly_open_endpoints_require_a_caller(
     runtime_stack["identity"].status = "SUSPENDED"
     db_session.commit()
     assert statuses(agent) == closed
+
+
+def test_tool_call_checks_the_credential_first(
+    client, runtime_stack, db_session
+) -> None:
+    url = f"/v1/mcp-gateway/servers/{runtime_stack['mcp'].id}/tools/call"
+
+    def call(secret, body):
+        headers = {} if secret is None else {"X-Rai-Runtime-Credential": secret}
+        return client.post(url, headers=headers, json=body)
+
+    known = {"tool_id": str(runtime_stack["submit_tool"].id), "execute": False}
+    # Existing, unknown and missing tools all look the same from outside.
+    for secret in (None, "", "wrong"):
+        replies = [call(secret, b) for b in (known, {"tool_key": "nope"}, {})]
+        assert {r.status_code for r in replies} == {401}
+        assert "nope" not in "".join(r.text for r in replies)
+
+    good = runtime_stack["credential_secret"]
+    body = {**known, "delegation_id": str(runtime_stack["delegation"].id)}
+    assert call(good, {"tool_key": "nope"}).status_code == 404
+    allowed = call(good, body)
+    assert allowed.status_code == 200 and allowed.json()["allowed"] is True
+
+    # A suspended agent is known: still denied by enforcement, as before.
+    runtime_stack["identity"].status = "SUSPENDED"
+    db_session.commit()
+    denied = call(good, body)
+    assert denied.status_code == 200 and denied.json()["allowed"] is False
+    assert denied.json()["reason_codes"] == ["RUNTIME_AUTHENTICATION_FAILED"]

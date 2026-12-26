@@ -16,7 +16,7 @@ and a vulnerability report as release assets. See the
 
 ### Security
 
-- **Breaking:** these endpoints now require authentication. `GET /v1/mcp-gateway/servers/{id}/tools`, `GET /v1/guardrails/providers` and `POST /v1/guardrails/evaluate` need a runtime credential or a signed-in user; `POST /v1/mcp-gateway/servers/{id}/discover` needs a user with `registry:write`.
+- **Breaking:** these endpoints now require authentication. `GET /v1/mcp-gateway/servers/{id}/tools`, `GET /v1/guardrails/providers` and `POST /v1/guardrails/evaluate` need a runtime credential or a signed-in user; `POST /v1/mcp-gateway/servers/{id}/discover` needs a user with `registry:write`. `POST /v1/mcp-gateway/servers/{id}/tools/call` now answers a missing or unknown runtime credential with `401` before it checks the tool or its arguments.
 - Evidence kept as `REDACTED` now replaces personal data as well as secrets.
 - MCP tool results that are lists of rows now go through data access masking. They were returned unmasked.
 - A refused prompt now releases its virtual key reservation.

@@ -20,7 +20,7 @@ RaiCentral Community Edition provides a **governed MCP gateway** so tool discove
 |---|---|
 | `tools` | An agent with a valid `X-Rai-Runtime-Credential`, or a signed-in user with `registry:read` |
 | `discover` | A signed-in user with `registry:write` (it writes to the registry) |
-| `tools/call` | An agent with a valid `X-Rai-Runtime-Credential` |
+| `tools/call` | An agent with a valid `X-Rai-Runtime-Credential`. A missing or unknown credential gets `401` before the tool or its arguments are checked. |
 
 ## Identity and receipts
 
