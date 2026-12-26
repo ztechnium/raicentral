@@ -26,7 +26,7 @@ from sqlalchemy.orm import sessionmaker
 
 ROOT = Path(__file__).resolve().parents[2]
 PRE = "b6c7d8e9f0a1"  # last revision before the closed-loop work
-FIRST = "c7d8e9f0a1b2"
+FIRST = "c8d9e0f1a2b4"
 T0 = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
 

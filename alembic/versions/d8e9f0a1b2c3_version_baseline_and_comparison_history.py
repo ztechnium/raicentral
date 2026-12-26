@@ -7,7 +7,7 @@ so their baseline is resolved lazily (and marked BASELINE_MISSING when unknown)
 rather than inferred from unrelated timestamps.
 
 Revision ID: d8e9f0a1b2c3
-Revises: c7d8e9f0a1b2
+Revises: c8d9e0f1a2b4
 Create Date: 2026-12-22 11:00:00.000000
 """
 
@@ -17,7 +17,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "d8e9f0a1b2c3"
-down_revision: Union[str, None] = "c7d8e9f0a1b2"
+down_revision: Union[str, None] = "c8d9e0f1a2b4"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
