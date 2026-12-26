@@ -128,6 +128,8 @@ class RuntimeEnforcementReasonCode(StrEnum):
     APPROVAL_CONTROL_UNAVAILABLE = "APPROVAL_CONTROL_UNAVAILABLE"
     EMERGENCY_STOPPED = "EMERGENCY_STOPPED"
     GATEWAY_EVALUATION_FAILED = "GATEWAY_EVALUATION_FAILED"
+    GUARDRAIL_DENIED = "GUARDRAIL_DENIED"
+    GUARDRAIL_UNAVAILABLE = "GUARDRAIL_UNAVAILABLE"
 
 
 # integration_type for governed LLM provider calls (resource = registered model).
@@ -173,6 +175,9 @@ class RuntimeActionRequest:
     execution_source: str | None = None
     # Registered ModelResource for provider calls (integration_type=model_provider).
     model_id: UUID | None = None
+    # Raw tool arguments for guardrails when ``parameters`` is only a safe summary.
+    # Evaluated in memory; never persisted, digested or logged.
+    guardrail_content: Any = field(default=None, repr=False)
 
 
 @dataclass

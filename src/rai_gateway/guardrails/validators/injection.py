@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 
+from rai_gateway.guardrails.detectors import DETECTORS, find_spans
 from rai_gateway.guardrails.domain import (
     GuardrailCategory,
     GuardrailFinding,
@@ -40,4 +41,18 @@ class InjectionValidator:
                     )
                 )
                 break
+        if not findings:
+            # Obfuscated, Arabic, French and Spanish variants. These match normalized
+            # text, so there is no span of the original to report.
+            for key in ("instruction_override", "instruction_override_ar"):
+                if find_spans(DETECTORS[key], text):
+                    findings.append(
+                        GuardrailFinding(
+                            category=self.category,
+                            code="prompt_injection",
+                            message="Content matched a prompt-injection heuristic",
+                            severity="HIGH",
+                        )
+                    )
+                    break
         return findings

@@ -73,6 +73,7 @@ services:
       - JWT_ALGORITHM=${JWT_ALGORITHM:-HS256}
       - JWT_ACCESS_TOKEN_EXPIRE_MINUTES=${JWT_ACCESS_TOKEN_EXPIRE_MINUTES:-30}
       - EVIDENCE_ENCRYPTION_KEY=${EVIDENCE_ENCRYPTION_KEY:-dev-only-encryption-key}
+      - AUDIT_INTEGRITY_HMAC_KEY=${AUDIT_INTEGRITY_HMAC_KEY:-}
       # Off unless .env turns it on (.env.example does, for development).
       - ADMIN_BOOTSTRAP_ENABLED=${ADMIN_BOOTSTRAP_ENABLED:-false}
       - ADMIN_BOOTSTRAP_EMAIL=${ADMIN_BOOTSTRAP_EMAIL:-admin@raigateway.local}
@@ -236,6 +237,32 @@ services:
       timeout: 10s
       start_period: 30s
       retries: 3
+
+  # Approval expiry, webhooks, tamper-evident audit sealing and SIEM export.
+  rai-runtime-worker:
+    build: .
+    command: ["rai-worker", "runtime-events", "--interval", "5"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - DATABASE_URL=postgresql://rai_user@postgres:5432/rai_gateway
+      - PGPASSWORD=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      - REDIS_URL=redis://redis:6379
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      - ENVIRONMENT=${ENVIRONMENT:-development}
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:-dev-only-change-me}
+      - EVIDENCE_ENCRYPTION_KEY=${EVIDENCE_ENCRYPTION_KEY:-dev-only-encryption-key}
+      - AUDIT_INTEGRITY_HMAC_KEY=${AUDIT_INTEGRITY_HMAC_KEY:-}
+      - SIEM_ENDPOINT=${SIEM_ENDPOINT:-}
+    depends_on:
+      rai-gateway:
+        condition: service_healthy
+    stop_grace_period: 30s
+    restart: unless-stopped
+    # The image's inherited HTTP probe targets the API port; this worker serves none.
+    healthcheck:
+      disable: true
 
   control-plane-ui:
     restart: unless-stopped

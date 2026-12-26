@@ -195,6 +195,7 @@ class McpGatewayProxy:
             idempotency_key=request.idempotency_key,
             declared_tools=[tool.tool_key],
             execution_source=ExecutionSource.MCP_PROXY.value,
+            guardrail_content=request.arguments or {},
         )
 
         if not request.credential_secret:
@@ -227,7 +228,9 @@ class McpGatewayProxy:
                 execution_source=decision.execution_source,
                 security=security.to_dict(),
                 error=McpGatewayError(
-                    McpGatewayErrorCode.IDENTITY_DENIED.value
+                    McpGatewayErrorCode.GUARDRAIL_DENIED.value
+                    if any(c.startswith("GUARDRAIL_") for c in decision.reason_codes)
+                    else McpGatewayErrorCode.IDENTITY_DENIED.value
                     if any(
                         "AUTH" in c or "IDENTITY" in c for c in decision.reason_codes
                     )

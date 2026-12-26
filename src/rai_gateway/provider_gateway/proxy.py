@@ -19,6 +19,7 @@ import logging
 import time
 from collections.abc import Callable
 from contextlib import AbstractContextManager, contextmanager
+from dataclasses import replace
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -164,6 +165,8 @@ class ProviderProxy:
         self._max_body = max_body_bytes or settings.provider_gateway_max_body_bytes
         # receipt_id -> [(content_type, evaluation, blocked)] awaiting trajectory recording
         self._pending_evals: dict[Any, list[tuple[str, dict[str, Any], bool]]] = {}
+        # receipt_id -> [(direction, outcome, enforced)] awaiting trajectory recording
+        self._pending_guardrails: dict[Any, list[tuple[str, Any, bool]]] = {}
         self._bg_tasks: set[Any] = set()
 
     async def handle(self, request: ProxyRequest, *, db: Session) -> ProxyResponse:
@@ -237,6 +240,13 @@ class ProviderProxy:
                 if exc.status_code in {401} or exc.code in {"APPROVAL_REQUIRED"}:
                     raise
                 if exc.status_code == 409:
+                    raise
+                # Blocked content stays blocked: another provider is not a way around it.
+                if exc.code in {
+                    "CONTENT_POLICY_DENIED",
+                    "GUARDRAIL_DENIED",
+                    "GUARDRAIL_UNAVAILABLE",
+                }:
                     raise
                 # Policy DENY: skip candidate without opening the circuit.
                 if exc.code == "POLICY_DENIED":
@@ -344,7 +354,19 @@ class ProviderProxy:
             )
             raise _with_receipt(errors.from_decision(decision), decision)
 
-        await self._enforce_input_content(adapter, request, action, decision, policy_ms)
+        try:
+            # Guardrails first: masked text is what Content Rules, the cache, evidence
+            # and the provider all see.
+            request = await self._enforce_input_guardrails(
+                adapter, request, action, decision, policy_ms
+            )
+            await self._enforce_input_content(
+                adapter, request, action, decision, policy_ms
+            )
+        except Exception:
+            if vk_reservation is not None and vk_service is not None:
+                vk_service.release_limits(vk_reservation)
+            raise
 
         # RAI-WP22: modality validation before upstream / streaming.
         from rai_gateway.provider_gateway.multimodal import validate_modalities
@@ -581,6 +603,8 @@ class ProviderProxy:
             return None
 
         usage = _usage_from_body(adapter, hit.body)
+        # The entry may be older than the current guardrail configuration.
+        body, refused = await self._guard_output(hit.body, decision)
         pre_estimate = estimate_for_gateway_execution(
             db,
             provider=adapter.provider_name,
@@ -617,7 +641,9 @@ class ProviderProxy:
             succeeded=True,
             duration_ms=0,
             meta=meta,
-            content=self._observed_content(adapter, request, action, hit.body),
+            content=None
+            if refused is not None
+            else self._observed_content(adapter, request, action, body),
         )
         gateway_metrics.record_request(
             policy_decision_ms=policy_ms,
@@ -626,11 +652,13 @@ class ProviderProxy:
             error=False,
             streamed=False,
         )
+        if refused is not None:
+            raise refused
         headers = adapter.sanitize_response_metadata(hit.response_headers())
         return ProxyResponse(
             status_code=hit.status_code,
             headers=headers,
-            body=hit.body,
+            body=body,
             gateway_generated=True,
             receipt_id=_rid(decision),
         )
@@ -750,6 +778,9 @@ class ProviderProxy:
                 usage = _usage_from_body(adapter, result.body)
                 ok = result.status_code < 400
                 provider_ms = elapsed()
+                body, refused = result.body, None
+                if ok:
+                    body, refused = await self._guard_output(result.body, decision)
                 await self._finalize(
                     decision,
                     succeeded=ok,
@@ -760,10 +791,8 @@ class ProviderProxy:
                         outcome="completed" if ok else "upstream_error",
                         usage=usage if ok else None,
                     ),
-                    content=self._observed_content(
-                        adapter, request, action, result.body
-                    )
-                    if ok
+                    content=self._observed_content(adapter, request, action, body)
+                    if ok and refused is None
                     else None,
                 )
                 gateway_metrics.record_request(
@@ -773,16 +802,18 @@ class ProviderProxy:
                     error=not ok,
                     streamed=False,
                 )
+                if refused is not None:
+                    raise refused
                 if ok:
                     blocked = await self._enforce_output_content(
-                        adapter, result.body, decision
+                        adapter, body, decision
                     )
                     if blocked is not None:
                         return blocked
                 return ProxyResponse(
                     status_code=result.status_code,
                     headers=adapter.sanitize_response_metadata(result.headers),
-                    body=result.body,
+                    body=body,
                     receipt_id=_rid(decision),
                 )
 
@@ -795,6 +826,8 @@ class ProviderProxy:
                 pinned_addresses=pinned_addresses,
             )
         except errors.ProviderGatewayError as exc:
+            if exc.code.startswith("GUARDRAIL_"):
+                raise  # the call itself succeeded and is already finalized
             await self._finalize(
                 decision,
                 succeeded=False,
@@ -945,6 +978,7 @@ class ProviderProxy:
             if content and (content.get("prompt") or content.get("response")):
                 _record_content(decision.receipt_id, content, self._session_scope)
             self._record_pending_evals(decision.receipt_id)
+            self._record_pending_guardrails(decision.receipt_id)
 
         try:
             await run_in_threadpool(work)
@@ -952,10 +986,130 @@ class ProviderProxy:
             logger.exception(
                 "Failed to finalize gateway receipt %s", decision.receipt_id
             )
+        if content and content.get("streamed") and content.get("response"):
+            self._spawn_guardrail_observation(decision.receipt_id, content["response"])
         if content and (content.get("prompt") or content.get("response")):
             mode = await self._content_mode(decision)
             if mode == "OBSERVE" or (mode == "ENFORCE" and content.get("streamed")):
                 self._spawn_observation(decision.receipt_id, content)
+
+    # --- configurable guardrails ---------------------------------------------
+
+    def _scan_body(
+        self, decision: GatewayDecision, body: bytes, *, response: bool
+    ) -> tuple[bytes, Any]:
+        """Run the enabled guardrails over a provider body (worker thread)."""
+        from rai_gateway.guardrails.configuration import GuardrailConfigurationService
+        from rai_gateway.guardrails.engine import scan_json_body
+
+        with self._session_scope() as session:
+            engine = GuardrailConfigurationService(session).engine(
+                _ai_system_id(session, decision)
+            )
+        return scan_json_body(engine, body, response=response), engine.outcome
+
+    def _queue_guardrails(
+        self, decision: GatewayDecision, direction: str, outcome: Any
+    ) -> None:
+        if decision.receipt_id is not None and outcome.findings:
+            self._pending_guardrails.setdefault(decision.receipt_id, []).append(
+                (direction, outcome, True)
+            )
+
+    def _record_pending_guardrails(self, receipt_id: Any) -> None:
+        from rai_gateway.guardrails.evidence import record_outcomes
+
+        pending = self._pending_guardrails.pop(receipt_id, None)
+        if not pending:
+            return
+        try:
+            with self._session_scope() as session:
+                record_outcomes(session, receipt_id, pending)
+        except Exception:
+            logger.exception("Failed to record guardrails for %s", receipt_id)
+
+    async def _enforce_input_guardrails(
+        self,
+        adapter: ProviderProtocolAdapter,
+        request: ProxyRequest,
+        action: GatewayAction,
+        decision: GatewayDecision,
+        policy_ms: int,
+    ) -> ProxyRequest:
+        """Mask or block before anything reaches the provider. Fails closed."""
+        try:
+            body, outcome = await run_in_threadpool(
+                self._scan_body, decision, request.body, response=False
+            )
+        except Exception:
+            logger.exception("Input guardrails failed for %s", decision.receipt_id)
+            exc = _guardrail_unavailable()
+        else:
+            self._queue_guardrails(decision, "INPUT", outcome)
+            if not outcome.blocked:
+                return request if body is request.body else replace(request, body=body)
+            exc = _guardrail_denied(outcome, "Prompt")
+        await self._finalize(
+            decision,
+            succeeded=False,
+            duration_ms=policy_ms,
+            meta=build_execution_metadata(
+                provider=adapter.provider_name,
+                operation=action.operation,
+                model=action.model,
+                body_sha256=request.body_sha256(),
+                request_bytes=len(request.body),
+                upstream_status=None,
+                response_bytes=None,
+                streamed=False,
+                outcome="guardrail_blocked",
+                usage=None,
+                error=exc.code,
+            ),
+        )
+        raise _with_receipt(exc, decision)
+
+    async def _guard_output(
+        self, body: bytes, decision: GatewayDecision
+    ) -> tuple[bytes, errors.ProviderGatewayError | None]:
+        """Return the (masked) response body, or the error to raise instead."""
+        try:
+            guarded, outcome = await run_in_threadpool(
+                self._scan_body, decision, body, response=True
+            )
+        except Exception:
+            logger.exception("Output guardrails failed for %s", decision.receipt_id)
+            return b"", _with_receipt(_guardrail_unavailable(), decision)
+        self._queue_guardrails(decision, "OUTPUT", outcome)
+        if outcome.blocked:
+            return b"", _with_receipt(_guardrail_denied(outcome, "Response"), decision)
+        return guarded, None
+
+    def _spawn_guardrail_observation(self, receipt_id: Any, text: str) -> None:
+        """A streamed reply was already delivered, so it can only be recorded."""
+        import asyncio
+
+        from rai_gateway.guardrails.configuration import GuardrailConfigurationService
+        from rai_gateway.guardrails.evidence import record_outcomes
+
+        def work() -> None:
+            try:
+                with self._session_scope() as session:
+                    engine = GuardrailConfigurationService(session).engine(
+                        _receipt_system_id(session, receipt_id)
+                    )
+                    if not engine.enabled:
+                        return
+                    engine.text(text, "OUTPUT")
+                    record_outcomes(
+                        session, receipt_id, [("OUTPUT", engine.outcome, False)]
+                    )
+            except Exception:
+                logger.exception("Guardrail observation failed for %s", receipt_id)
+
+        task = asyncio.ensure_future(run_in_threadpool(work))
+        self._bg_tasks.add(task)
+        task.add_done_callback(self._bg_tasks.discard)
 
     def _record_pending_evals(self, receipt_id: Any) -> None:
         from rai_gateway.provider_gateway.content_gate import record_evaluations
@@ -1163,6 +1317,37 @@ def _record_content(
             session.commit()
     except Exception:
         logger.exception("Failed to record gateway content evidence for %s", receipt_id)
+
+
+def _receipt_system_id(session: Session, receipt_id: Any) -> Any:
+    from rai_gateway.models.runtime_enforcement import RuntimeEnforcementReceipt
+
+    if receipt_id is None:
+        return None
+    return (
+        session.query(RuntimeEnforcementReceipt.ai_system_id)
+        .filter(RuntimeEnforcementReceipt.id == receipt_id)
+        .scalar()
+    )
+
+
+def _ai_system_id(session: Session, decision: GatewayDecision) -> Any:
+    return _receipt_system_id(session, decision.receipt_id)
+
+
+def _guardrail_denied(outcome: Any, where: str) -> errors.ProviderGatewayError:
+    return errors.ProviderGatewayError(
+        403,
+        "GUARDRAIL_DENIED",
+        f"{where} blocked by guardrail: {', '.join(outcome.blocking_names)}",
+        rai={"guardrails": outcome.template_keys},
+    )
+
+
+def _guardrail_unavailable() -> errors.ProviderGatewayError:
+    return errors.ProviderGatewayError(
+        503, "GUARDRAIL_UNAVAILABLE", "Guardrails could not be evaluated"
+    )
 
 
 def _rid(decision: GatewayDecision) -> str | None:

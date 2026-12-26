@@ -236,6 +236,8 @@ class AdminAudit(Base):
     diff_ref = Column(String)
     reason = Column(String)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+    # Set once the row is in the tamper-evident chain (audit_integrity.sealing).
+    sealed_at = Column(DateTime(timezone=True), nullable=True)
 
 
 class ApiKey(Base):

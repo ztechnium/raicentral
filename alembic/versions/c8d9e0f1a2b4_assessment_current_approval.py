@@ -7,8 +7,8 @@ indexes: one APPROVED record per exact scope, unique revision per scope.
 Legacy approval actor/time/expiry are NOT inferred; they stay NULL and the
 record resolves as LEGACY_UNVERIFIED until re-reviewed.
 
-Revision ID: c7d8e9f0a1b2
-Revises: b6c7d8e9f0a1
+Revision ID: c8d9e0f1a2b4
+Revises: c7d8e9f0a1b2
 Create Date: 2026-12-22 09:00:00.000000
 """
 
@@ -17,8 +17,8 @@ from typing import Sequence, Union
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "c7d8e9f0a1b2"
-down_revision: Union[str, None] = "b6c7d8e9f0a1"
+revision: str = "c8d9e0f1a2b4"
+down_revision: Union[str, None] = "c7d8e9f0a1b2"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
@@ -92,7 +92,9 @@ def upgrade() -> None:
         ["agent_version_id"],
         unique=True,
         sqlite_where=sa.text("status = 'APPROVED' AND agent_version_id IS NOT NULL"),
-        postgresql_where=sa.text("status = 'APPROVED' AND agent_version_id IS NOT NULL"),
+        postgresql_where=sa.text(
+            "status = 'APPROVED' AND agent_version_id IS NOT NULL"
+        ),
     )
     op.create_index(
         "uq_risk_assessment_one_approved_system",

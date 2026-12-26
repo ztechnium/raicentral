@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID, uuid4
@@ -20,6 +21,7 @@ from rai_gateway.message_interception.domain import (
     MessageInterceptionReasonCode,
     MessageInterceptionRequest,
     MessageInterceptionResult,
+    MessagePolicyVerdict,
 )
 from rai_gateway.message_interception.policy import (
     MessagePolicyEvaluator,
@@ -243,6 +245,8 @@ class MessageInterceptionService:
                 content=request.content,
                 policy_context=request.policy_context,
             )
+            if verdict.decision == MessageDecision.ALLOW.value:
+                verdict = self._apply_guardrails(request, verdict)
         except Exception as exc:  # fail closed — never silent allow
             return self._persist_result(
                 request=request,
@@ -296,6 +300,36 @@ class MessageInterceptionService:
             self._db.flush()
 
         return result
+
+    def _apply_guardrails(
+        self, request: MessageInterceptionRequest, verdict: MessagePolicyVerdict
+    ) -> MessagePolicyVerdict:
+        """Organization guardrails over a message the policy would allow.
+
+        The caller sends its own copy of the message, so MASK blocks here.
+        """
+        from rai_gateway.guardrails.configuration import GuardrailConfigurationService
+        from rai_gateway.guardrails.engine import scan_value
+
+        engine = GuardrailConfigurationService(self._db).engine(None, can_mask=False)
+        content = request.content
+        if isinstance(content, bytes):
+            content = content.decode("utf-8", errors="replace")
+        scan_value(engine, content, request.direction)
+        outcome = engine.outcome
+        if not outcome.findings:
+            return verdict
+        snapshot = {**verdict.policy_snapshot, "guardrails": outcome.to_dict()}
+        if not outcome.blocked:
+            return replace(verdict, policy_snapshot=snapshot)
+        return MessagePolicyVerdict(
+            decision=MessageDecision.DENY.value,
+            reason_code=MessageInterceptionReasonCode.POLICY_DENIED.value,
+            human_explanation="Blocked by guardrail: "
+            + ", ".join(outcome.blocking_names),
+            matched_rule_ids=[f"guardrail:{k}" for k in outcome.template_keys],
+            policy_snapshot=snapshot,
+        )
 
     def _persist_result(
         self,

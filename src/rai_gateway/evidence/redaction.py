@@ -133,6 +133,16 @@ def redact_secrets(value: Any) -> Any:
     return value
 
 
+def _mask_personal_data(value: Any) -> Any:
+    from rai_gateway.guardrails.detectors import mask_personal_data
+
+    if isinstance(value, dict):
+        return {key: _mask_personal_data(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_mask_personal_data(item) for item in value]
+    return mask_personal_data(value) if isinstance(value, str) else value
+
+
 def _metadata_only(scrubbed: dict[str, Any]) -> dict[str, Any]:
     return {
         key: value
@@ -153,7 +163,8 @@ def apply_content_handling(
     Digest is always computed over the secret-scrubbed logical payload before
     mode-specific omission, so integrity checks remain meaningful.
 
-    REDACTED stores scrubbed readable content (not blank placeholders).
+    REDACTED stores readable content with secrets and personal data replaced by
+    placeholders. FULL removes secrets only.
     On redaction failure, falls back to metadata/digest-only and returns FAILED.
     """
     mode_value = mode.value if isinstance(mode, ContentHandlingMode) else str(mode)
@@ -188,8 +199,21 @@ def apply_content_handling(
         return _metadata_only(scrubbed), RedactionStatus.APPLIED, digest
 
     if mode_value == ContentHandlingMode.REDACTED.value:
-        # Keep inspectable text after secret scrubbing; mark policy as applied.
-        return scrubbed, RedactionStatus.APPLIED, digest
+        # Text stays inspectable, without secrets or personal data.
+        try:
+            masked = {
+                key: _mask_personal_data(value)
+                if key in CONTENT_PAYLOAD_FIELDS
+                else value
+                for key, value in scrubbed.items()
+            }
+        except Exception:  # noqa: BLE001 - never store what could not be masked
+            return (
+                {**_metadata_only(scrubbed), "content_status": "REDACTION_FAILED"},
+                RedactionStatus.FAILED,
+                digest,
+            )
+        return masked, RedactionStatus.APPLIED, digest
 
     # FULL — still scrub secrets.
     changed = scrubbed != payload

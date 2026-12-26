@@ -1,8 +1,9 @@
-"""Runtime events worker: approval expiration + outbox → webhook delivery."""
+"""Runtime events worker: approval expiry, webhooks, audit sealing and SIEM export."""
 
 from __future__ import annotations
 
 import argparse
+import logging
 import time
 from datetime import datetime, timezone
 
@@ -12,6 +13,8 @@ from rai_gateway.approval.service import ApprovalService
 from rai_gateway.core.config import settings
 from rai_gateway.core.database import SessionLocal
 from rai_gateway.models.events import EventOutbox
+
+logger = logging.getLogger(__name__)
 
 
 def _utcnow() -> datetime:
@@ -93,6 +96,20 @@ def process_siem_export_outbox(db: Session, *, limit: int = 50) -> int:
     return int(stats.get("delivered", 0))
 
 
+def seal_audit_trail(db: Session, *, limit: int = 200) -> int:
+    """Append new decisions, executions and admin actions to the audit chain."""
+    from rai_gateway.audit_integrity.sealing import AuditSealer
+
+    try:
+        sealed = AuditSealer(db).seal_pending(limit=limit)
+        db.commit()
+        return sealed
+    except Exception:  # noqa: BLE001 — retried next pass; must not stop the worker
+        db.rollback()
+        logger.exception("Audit sealing failed")
+        return 0
+
+
 def process_risk_review_outbox(db: Session, *, limit: int = 100) -> int:
     """Reconcile the risk -> reassessment bridge (retries rows that failed inline)."""
     from rai_gateway.risk_intelligence.review_bridge import RiskReviewBridge
@@ -108,11 +125,13 @@ def run_once(db: Session | None = None) -> dict[str, int]:
     try:
         expired = ApprovalService(session).expire_due_approvals(limit=100)
         outbox = process_outbox_to_webhooks(session, limit=50)
-        siem = process_siem_export_outbox(session, limit=50)
+        sealed = seal_audit_trail(session, limit=200)
+        siem = process_siem_export_outbox(session, limit=200)
         risk_review = process_risk_review_outbox(session, limit=100)
         return {
             "expired": expired,
             "outbox_processed": outbox,
+            "audit_sealed": sealed,
             "siem_exported": siem,
             "risk_review_processed": risk_review,
         }
@@ -123,11 +142,17 @@ def run_once(db: Session | None = None) -> dict[str, int]:
 
 def run_loop(*, interval_seconds: float = 5.0) -> None:
     while True:
-        stats = run_once()
+        try:
+            stats = run_once()
+        except Exception:  # noqa: BLE001 — e.g. the database is restarting
+            logger.exception("Runtime events pass failed")
+            time.sleep(interval_seconds)
+            continue
         if stats["expired"] or stats["outbox_processed"] or stats["siem_exported"]:
             print(
                 f"[runtime-events] expired={stats['expired']} "
                 f"outbox={stats['outbox_processed']} "
+                f"sealed={stats['audit_sealed']} "
                 f"siem={stats['siem_exported']}"
             )
         time.sleep(interval_seconds)

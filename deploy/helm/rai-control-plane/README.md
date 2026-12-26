@@ -46,7 +46,7 @@ helm upgrade --install rai ./deploy/helm/rai-control-plane \
 | `JWT_SECRET_KEY` | yes | Session / token signing |
 | `EVIDENCE_ENCRYPTION_KEY` | yes | Trajectory content encryption |
 | `REDIS_URL` | optional | Policy cache / rate limits |
-| `AUDIT_INTEGRITY_HMAC_KEY` | optional | Tamper-evident audit (WP11) |
+| `AUDIT_INTEGRITY_HMAC_KEY` | recommended | Signs audit checkpoints; SIEM export needs it |
 
 Default `secrets.create=false`. Lab-only `secrets.create=true` + `secrets.data`
 is supported for smoke clusters; never commit real values.

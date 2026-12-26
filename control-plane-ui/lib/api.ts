@@ -2190,6 +2190,85 @@ export function testContentEvaluator(payload: {
   return apiPost<Record<string, unknown>>(`/v1/content-evaluator/test`, payload);
 }
 
+// --- Guardrail templates ----------------------------------------------------
+
+export type GuardrailMode = "OFF" | "OBSERVE" | "ENFORCE";
+export type GuardrailSurface = "INPUT" | "OUTPUT" | "TOOL_CALL" | "TOOL_RESULT";
+
+export type GuardrailSettings = {
+  action: "MASK" | "BLOCK";
+  surfaces: GuardrailSurface[];
+  detectors: string[];
+  mask_style: "LABEL" | "LAST4";
+  terms: string[];
+  allow_terms: string[];
+  max_chars: number;
+};
+
+export type GuardrailTemplate = {
+  key: string;
+  name: string;
+  category: string;
+  category_label: string;
+  description: string;
+  detectors: Array<{ key: string; label: string }>;
+  surfaces: GuardrailSurface[];
+  actions: Array<"MASK" | "BLOCK">;
+  severity: string;
+  method: "PATTERN" | "HEURISTIC";
+  standards: string[];
+  requires_terms: boolean;
+  has_size_limit: boolean;
+  configuration: GuardrailSettings & {
+    mode: GuardrailMode;
+    source: "DEFAULT" | "ORGANIZATION" | "AI_SYSTEM";
+    updated_by: string | null;
+    updated_at: string | null;
+  };
+};
+
+export type GuardrailTestResult = {
+  decision: "ALLOW" | "MASK" | "BLOCK";
+  output: string | null;
+  evaluated: number;
+  findings: Array<{
+    template_key: string;
+    template_name: string;
+    detector: string;
+    label: string;
+    count: number;
+    mode: GuardrailMode;
+    action: string;
+  }>;
+};
+
+export function listGuardrailTemplates(aiSystemId?: string) {
+  const suffix = aiSystemId ? `?ai_system_id=${encodeURIComponent(aiSystemId)}` : "";
+  return apiGet<{ items: GuardrailTemplate[] }>(`/v1/guardrails/templates${suffix}`);
+}
+
+export function saveGuardrail(
+  key: string,
+  payload: { mode: GuardrailMode; ai_system_id?: string; settings: Partial<GuardrailSettings> },
+) {
+  return apiPut<GuardrailTemplate>(`/v1/guardrails/templates/${key}/configuration`, payload);
+}
+
+export function resetGuardrail(key: string, aiSystemId?: string) {
+  const suffix = aiSystemId ? `?ai_system_id=${encodeURIComponent(aiSystemId)}` : "";
+  return apiDelete<GuardrailTemplate>(`/v1/guardrails/templates/${key}/configuration${suffix}`);
+}
+
+export function testGuardrails(payload: {
+  text: string;
+  surface: GuardrailSurface;
+  ai_system_id?: string;
+  template_key?: string;
+  settings?: Partial<GuardrailSettings>;
+}) {
+  return apiPost<GuardrailTestResult>(`/v1/guardrails/test`, payload);
+}
+
 export function getTrajectoryRisk(trajectoryId: string) {
   return apiGet<TrajectoryRiskBundle>(`/v1/risk/trajectories/${trajectoryId}`);
 }

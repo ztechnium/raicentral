@@ -5,10 +5,16 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from rai_gateway.core.authorization import (
+    TenantContext,
+    require_permission,
+    require_runtime_credential,
+    require_runtime_or_permission,
+)
 from rai_gateway.core.database import get_db
 from rai_gateway.mcp_gateway.domain import McpGatewayError, McpToolCallRequest
 from rai_gateway.mcp_gateway.service import McpGatewayService
@@ -39,7 +45,9 @@ def _http_error(exc: McpGatewayError) -> HTTPException:
 
 @router.get("/servers/{mcp_server_id}/tools")
 def list_mcp_gateway_tools(
-    mcp_server_id: UUID, db: Session = Depends(get_db)
+    mcp_server_id: UUID,
+    _caller: None = Depends(require_runtime_or_permission("registry:read")),
+    db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     try:
         tools = McpGatewayService(db).list_tools(mcp_server_id)
@@ -50,7 +58,10 @@ def list_mcp_gateway_tools(
 
 @router.post("/servers/{mcp_server_id}/discover")
 def discover_mcp_gateway_tools(
-    mcp_server_id: UUID, db: Session = Depends(get_db)
+    mcp_server_id: UUID,
+    # Writes discovered tools to the registry, like /registry/.../sync-tools.
+    _tenant: TenantContext = Depends(require_permission("registry:write")),
+    db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     try:
         result = McpGatewayService(db).discover(mcp_server_id)
@@ -63,8 +74,9 @@ def discover_mcp_gateway_tools(
 def call_mcp_gateway_tool(
     mcp_server_id: UUID,
     body: ToolCallBody,
+    # Checked before the server, tool and arguments, whose errors describe the catalog.
+    credential: str = Depends(require_runtime_credential),
     db: Session = Depends(get_db),
-    x_rai_runtime_credential: str | None = Header(default=None),
 ) -> dict[str, Any]:
     if body.tool_id is None and not body.tool_key:
         raise HTTPException(
@@ -81,7 +93,7 @@ def call_mcp_gateway_tool(
                 tool_id=body.tool_id,
                 tool_key=body.tool_key,
                 arguments=body.arguments,
-                credential_secret=x_rai_runtime_credential or "",
+                credential_secret=credential,
                 delegation_id=body.delegation_id,
                 correlation_id=body.correlation_id,
                 trace_id=body.trace_id,
