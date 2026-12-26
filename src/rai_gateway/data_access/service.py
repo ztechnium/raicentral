@@ -7,6 +7,7 @@ Enforcement must run at the data gateway / tool adapter / retrieval layer
 from __future__ import annotations
 
 import hashlib
+import logging
 import re
 from typing import Any
 from uuid import UUID
@@ -23,6 +24,8 @@ from rai_gateway.data_access.domain import (
     FieldTransform,
 )
 from rai_gateway.models.data_access import DataAccessPolicy, DataAccessReceipt
+
+logger = logging.getLogger(__name__)
 
 
 def _enabled(value: Any) -> bool:
@@ -169,6 +172,32 @@ class DataAccessService:
         else:
             transformed = self.apply_transforms(request.payload, transforms)
 
+        # Enabled guardrails also read free text inside the fields.
+        guardrails = None
+        if transformed is not None:
+            try:
+                transformed, guardrails = self._guard_payload(request, transformed)
+            except Exception:  # noqa: BLE001 - fail closed: the agent gets no data
+                logger.exception("Tool-result guardrails failed")
+                transformed = None
+                overall = DataAccessDecisionType.DENY
+                reason = "GUARDRAIL_UNAVAILABLE"
+                explanation = "Guardrails could not be evaluated (fail-closed)"
+            if guardrails and guardrails.blocked:
+                transformed = None
+                overall = DataAccessDecisionType.DENY
+                reason = "GUARDRAIL_DENIED"
+                explanation = "Data blocked by guardrail: " + ", ".join(
+                    guardrails.blocking_names
+                )
+            elif guardrails and guardrails.decision == "MASK":
+                if overall == DataAccessDecisionType.ALLOW:
+                    overall = DataAccessDecisionType.MASK
+                    reason = "GUARDRAIL_MASKED"
+                    explanation = "Text masked by guardrail before agent receipt"
+        if guardrails:
+            rule_ids.extend(f"guardrail:{k}" for k in guardrails.template_keys)
+
         decision = DataAccessDecision(
             decision=overall,
             reason_code=reason,
@@ -212,6 +241,15 @@ class DataAccessService:
             decision.receipt_id = receipt.id
 
         return decision
+
+    def _guard_payload(self, request: DataAccessRequest, payload: Any):
+        """Scan a tool result before the agent reads it."""
+        from rai_gateway.guardrails.configuration import GuardrailConfigurationService
+        from rai_gateway.guardrails.engine import scan_value
+
+        engine = GuardrailConfigurationService(self._db).engine(request.ai_system_id)
+        guarded = scan_value(engine, payload, "TOOL_RESULT")
+        return guarded, engine.outcome if engine.outcome.findings else None
 
     def apply_transforms(
         self,

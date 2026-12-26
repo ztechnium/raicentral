@@ -1,0 +1,72 @@
+{{- if .Values.runtimeWorker.enabled }}
+{{- /* Approval expiry, webhooks, audit sealing and SIEM export. */}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "rai-control-plane.fullname" . }}-runtime-worker
+  labels:
+    {{- include "rai-control-plane.labels" . | nindent 4 }}
+    app.kubernetes.io/component: runtime-worker
+spec:
+  replicas: 1
+  selector:
+    # Not the gateway selector labels: the Service must never route to this pod.
+    matchLabels:
+      app.kubernetes.io/name: {{ include "rai-control-plane.name" . }}-runtime-worker
+      app.kubernetes.io/instance: {{ .Release.Name | quote }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ include "rai-control-plane.name" . }}-runtime-worker
+        app.kubernetes.io/instance: {{ .Release.Name | quote }}
+    spec:
+      serviceAccountName: {{ include "rai-control-plane.serviceAccountName" . }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: runtime-worker
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["rai-worker", "runtime-events", "--interval", "5"]
+          envFrom:
+            - configMapRef:
+                name: {{ include "rai-control-plane.fullname" . }}-config
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "rai-control-plane.secretName" . }}
+                  key: {{ include "rai-control-plane.databaseUrlKey" . }}
+            - name: JWT_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "rai-control-plane.secretName" . }}
+                  key: {{ .Values.secrets.keys.jwtSecretKey }}
+            - name: EVIDENCE_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "rai-control-plane.secretName" . }}
+                  key: {{ .Values.secrets.keys.evidenceEncryptionKey }}
+            - name: AUDIT_INTEGRITY_HMAC_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "rai-control-plane.secretName" . }}
+                  key: {{ .Values.secrets.keys.auditIntegrityHmacKey }}
+                  optional: true
+          resources:
+            {{- toYaml .Values.runtimeWorker.resources | nindent 12 }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

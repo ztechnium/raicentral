@@ -30,6 +30,7 @@ import rai_gateway.models.gateway_cache  # noqa: F401 — RAI-WP21 response cach
 import rai_gateway.models.gateway_routing  # noqa: F401 — RAI-WP19 route profiles
 import rai_gateway.models.gateway_virtual_keys  # noqa: F401 — RAI-WP20 virtual keys
 import rai_gateway.models.governance  # noqa: F401 — organizations FK for AI systems
+import rai_gateway.models.guardrails  # noqa: F401 — guardrail configuration
 import rai_gateway.models.identity  # noqa: F401
 import rai_gateway.models.lineage  # noqa: F401
 import rai_gateway.models.message_interception  # noqa: F401 — RAI-WP09

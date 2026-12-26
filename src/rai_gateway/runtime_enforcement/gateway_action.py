@@ -89,6 +89,8 @@ class GatewayAction:
     approval_request_id: UUID | None = None
     idempotency_key: str | None = None
     execution_source: str | None = None
+    # See RuntimeActionRequest.guardrail_content.
+    guardrail_content: Any = field(default=None, repr=False)
 
     def resolved_execution_source(self) -> str:
         if self.execution_source:
@@ -167,6 +169,7 @@ class GatewayAction:
             integration_id=self.integration_id,
             tool_id=self.tool_id,
             model_id=self.model_id,
+            guardrail_content=self.guardrail_content,
             target=self.target,
             parameters=params,
             environment=self.environment,

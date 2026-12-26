@@ -16,8 +16,21 @@ and a vulnerability report as release assets. See the
 
 ### Security
 
+- Evidence kept as `REDACTED` now replaces personal data as well as secrets.
+- MCP tool results that are lists of rows now go through data access masking. They were returned unmasked.
+- A refused prompt now releases its virtual key reservation.
 - Virtual key list/issue/get/revoke/usage now require authenticated human permissions. Request bodies cannot spoof the actor.
 
+
+### Added
+
+- Guardrail templates (Risk → Guardrails): ready-made privacy, security, agent, safety and business checks, all off by default, configurable for the organization or one AI system with `OFF` / `OBSERVE` / `ENFORCE`. They run on the AI Gateway, tool calls, tool results and message interception. See `docs/developer/PROGRAMMABLE_GUARDRAILS.md`.
+- Runtime decisions, executions and admin actions are sealed into the tamper-evident audit chain and queued for SIEM export. `GET /v1/audit-integrity/verify` checks the chain. Set `AUDIT_INTEGRITY_HMAC_KEY` in production.
+- `rai-runtime-worker` in Docker Compose and Helm. Approval expiry, webhooks and SIEM export were not running in these deployments before.
+
+### Fixed
+
+- Two migrations shared revision `c7d8e9f0a1b2`, so `alembic upgrade head` failed on a new database. The assessment approval migration is now `c8d9e0f1a2b4`.
 
 ### Added
 

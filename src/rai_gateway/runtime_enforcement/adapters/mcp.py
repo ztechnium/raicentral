@@ -166,18 +166,11 @@ class MCPToolExecutionAdapter(RuntimeActionAdapter):
         from rai_gateway.data_access.domain import DataAccessRequest
         from rai_gateway.data_access.service import DataAccessService
 
-        sample: dict[str, Any] | None = None
-        if isinstance(body, dict):
-            sample = body
-        elif isinstance(body, list) and body and isinstance(body[0], dict):
-            sample = body[0]
-        if sample is None:
-            return body
-
-        fields = list(sample.keys())
-        # Mask dict payloads only; list-of-rows masking is via SDK authorize.
-        if not isinstance(body, dict):
-            return body
+        rows = body if isinstance(body, list) else [body]
+        # Every column that appears in any row, in first-seen order.
+        fields = list(
+            dict.fromkeys(k for row in rows if isinstance(row, dict) for k in row)
+        )
         request = DataAccessRequest(
             runtime_identity_id=authority.runtime_identity.id,
             agent_version_id=authority.agent_version.id,

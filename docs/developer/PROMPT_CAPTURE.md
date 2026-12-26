@@ -64,6 +64,8 @@ Prompt-body retention is separate from full trajectory purge:
 ## Redaction
 
 - Content handling always runs `redact_secrets` before persistence when text is retained.
+- `REDACTED` also replaces personal data that has a recognizable format (email, phone, payment card, IBAN, US SSN, passport, Egyptian, Saudi and UAE identifiers) with placeholders. This is always on and does not depend on guardrail settings. `FULL` removes secrets only.
+- Names and addresses are not recognized. Use `HASH_ONLY`, `METADATA_ONLY` or `DO_NOT_STORE` when they must not be kept.
 - WP28 exports still secret-scrub independently of content-export permission.
 - Content read/export remains gated by `evidence:content:read` / `evidence:content:export`.
 

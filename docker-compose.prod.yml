@@ -12,6 +12,9 @@ x-production-secrets: &production-secrets
   JWT_SECRET_KEY: ${JWT_SECRET_KEY:?set JWT_SECRET_KEY in .env}
   EVIDENCE_ENCRYPTION_KEY: ${EVIDENCE_ENCRYPTION_KEY:?set EVIDENCE_ENCRYPTION_KEY in .env}
   EVIDENCE_ENCRYPTION_KEY_PREVIOUS: ${EVIDENCE_ENCRYPTION_KEY_PREVIOUS:-}
+  # Signs audit checkpoints and SIEM exports. Without it the chain is still built, but
+  # it is not signed and nothing is exported.
+  AUDIT_INTEGRITY_HMAC_KEY: ${AUDIT_INTEGRITY_HMAC_KEY:-}
   ADMIN_TOKEN: ""
   ADMIN_BOOTSTRAP_ENABLED: "false"
   ADMIN_BOOTSTRAP_PASSWORD: ""
@@ -39,6 +42,9 @@ services:
       EVIDENCE_USE_DEMO_CONTENT_DEFAULTS: ${EVIDENCE_USE_DEMO_CONTENT_DEFAULTS:-false}
 
   rai-onboarding-worker:
+    environment: *production-secrets
+
+  rai-runtime-worker:
     environment: *production-secrets
 
   control-plane-ui:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 
+from rai_gateway.guardrails.detectors import DETECTORS, find_spans
 from rai_gateway.guardrails.domain import (
     GuardrailCategory,
     GuardrailFinding,
@@ -39,6 +40,20 @@ class PiiValidator:
                         severity="HIGH",
                         evidence_span=match.group(0),
                         metadata={"pii_type": pii_type},
+                    )
+                )
+        for key in ("iban", "eg_national_id", "eg_mobile"):
+            spans = find_spans(DETECTORS[key], text)
+            if spans:
+                start, end = spans[0]
+                findings.append(
+                    GuardrailFinding(
+                        category=self.category,
+                        code=f"pii_{key}",
+                        message=f"Detected potential {DETECTORS[key].label} in content",
+                        severity="HIGH",
+                        evidence_span=text[start:end],
+                        metadata={"pii_type": key},
                     )
                 )
         return findings

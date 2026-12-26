@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID
@@ -56,6 +57,8 @@ from rai_gateway.runtime_enforcement.domain import (
     VerificationStatus,
 )
 from rai_gateway.runtime_enforcement.repository import RuntimeEnforcementRepository
+
+logger = logging.getLogger(__name__)
 
 
 def _utcnow() -> datetime:
@@ -648,6 +651,25 @@ class RuntimeEnforcementService:
                 monitoring_instruction=monitoring_instruction,
             )
 
+        guardrail_denial, guardrail_result = self._tool_call_guardrails(
+            authority, request, action
+        )
+        if guardrail_result:
+            policy_dict = {**policy_dict, "guardrails": guardrail_result}
+        if guardrail_denial:
+            reason_code, explanation = guardrail_denial
+            return self._deny(
+                request,
+                authority=authority,
+                reason_code=reason_code,
+                human_explanation=explanation,
+                correlation_id=correlation_id,
+                trace_id=trace_id,
+                policy_decision=policy_dict,
+                action_digest=action_digest,
+                action=action,
+            )
+
         # WP6 dynamic risk / constraint overlay (does not replace WP4)
         risk_overlay = self._risk_authorization_overlay(authority, request)
         if risk_overlay.get("deny"):
@@ -1140,6 +1162,49 @@ class RuntimeEnforcementService:
             deployment_control=DeploymentControl.PROXY_CONTROLLED.value,
             verification_status=VerificationStatus.VERIFIED.value,
         )
+
+    def _tool_call_guardrails(
+        self,
+        authority: RuntimeAuthorityContext,
+        request: RuntimeActionRequest,
+        action: ProposedAction,
+    ) -> tuple[tuple[str, str] | None, dict[str, Any] | None]:
+        """Enabled guardrails over tool arguments: ``(denial, result summary)``.
+
+        Model provider calls are scanned by the provider proxy, which holds the body.
+        The approved arguments cannot be rewritten here, so MASK blocks instead.
+        """
+        from rai_gateway.guardrails.configuration import GuardrailConfigurationService
+        from rai_gateway.guardrails.engine import scan_value
+        from rai_gateway.runtime_enforcement.domain import MODEL_PROVIDER_INTEGRATION
+
+        if request.integration_type == MODEL_PROVIDER_INTEGRATION:
+            return None, None
+        try:
+            engine = GuardrailConfigurationService(self._db).engine(
+                authority.ai_system.id, can_mask=False
+            )
+            content = (
+                request.guardrail_content
+                if request.guardrail_content is not None
+                else action.parameters
+            )
+            scan_value(engine, content, "TOOL_CALL")
+        except Exception:  # noqa: BLE001 - fail closed
+            logger.exception("Tool-call guardrails failed")
+            return (
+                RuntimeEnforcementReasonCode.GUARDRAIL_UNAVAILABLE.value,
+                "Guardrails could not be evaluated (fail-closed)",
+            ), None
+        outcome = engine.outcome
+        if not outcome.findings:
+            return None, None
+        if outcome.blocked:
+            return (
+                RuntimeEnforcementReasonCode.GUARDRAIL_DENIED.value,
+                f"Tool call blocked by guardrail: {', '.join(outcome.blocking_names)}",
+            ), outcome.to_dict()
+        return None, outcome.to_dict()
 
     def _validate_registered_resources(
         self, request: RuntimeActionRequest

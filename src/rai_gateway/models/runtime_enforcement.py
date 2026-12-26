@@ -80,6 +80,9 @@ class RuntimeEnforcementReceipt(Base):
     # Canonical Enforcement V2 fields
     decision_phase = Column(String, nullable=True)
     decision_finalized_at = Column(DateTime(timezone=True), nullable=True)
+    # Set once this phase is in the tamper-evident chain (audit_integrity.sealing).
+    decision_sealed_at = Column(DateTime(timezone=True), nullable=True)
+    execution_sealed_at = Column(DateTime(timezone=True), nullable=True)
     decision_digest = Column(String, nullable=True)
     authority_digest = Column(String, nullable=True)
     authority_snapshot = Column(JSON, nullable=True)

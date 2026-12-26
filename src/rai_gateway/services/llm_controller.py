@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from rai_gateway import __version__
 from rai_gateway.approval.api import router as approval_router
 from rai_gateway.assistant.api import register as register_assistant
+from rai_gateway.audit_integrity.api import router as audit_integrity_router
 from rai_gateway.auth.api import router as auth_router
 from rai_gateway.client_hooks.api import router as client_hooks_router
 from rai_gateway.core.auth import ApiKeyContext, get_api_key_context
@@ -109,6 +110,7 @@ app.include_router(risk_intelligence_router)
 app.include_router(evaluations_router)
 app.include_router(governance_router)
 app.include_router(guardrails_router)
+app.include_router(audit_integrity_router)
 app.include_router(mcp_gateway_router)
 app.include_router(portfolio_router)
 app.include_router(reporting_router)
