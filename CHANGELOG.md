@@ -16,6 +16,7 @@ and a vulnerability report as release assets. See the
 
 ### Security
 
+- Helm: the runtime worker no longer mounts a Kubernetes API token, and it now requests ephemeral storage.
 - The gateway semantic cache is now off by default. Two prompts that differ in one word or number ("approve order 10" / "reject order 10") could get the same cached answer, and Arabic and other non-Latin text was ignored in the comparison. Exact caching stays on. A cache policy you already stored keeps its setting: check `semantic_enabled` with `GET /v1/providers/cache/policy`. See `docs/developer/GATEWAY_RESPONSE_CACHING.md`.
 - **Breaking:** these endpoints now require authentication. `GET /v1/mcp-gateway/servers/{id}/tools`, `GET /v1/guardrails/providers` and `POST /v1/guardrails/evaluate` need a runtime credential or a signed-in user; `POST /v1/mcp-gateway/servers/{id}/discover` needs a user with `registry:write`. `POST /v1/mcp-gateway/servers/{id}/tools/call` now answers a missing or unknown runtime credential with `401` before it checks the tool or its arguments.
 - Evidence kept as `REDACTED` now replaces personal data as well as secrets.
