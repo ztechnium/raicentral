@@ -13,7 +13,17 @@ from rai_gateway.models.onboarding import (
     OnboardingActivationPlan,
     OnboardingActivationReceipt,
     OnboardingRun,
+    OnboardingRuntimeContext,
     OnboardingSession,
+)
+from rai_gateway.models.productization import BackgroundJob
+from rai_gateway.onboarding.controls import (
+    CONTENT_RULE,
+    RUNTIME_BUDGET,
+    SELECTION_KEYS,
+    TOOL_RULE,
+    activation_warnings,
+    load_control,
 )
 from rai_gateway.onboarding.runtime_context import RuntimeContextService
 from rai_gateway.onboarding.service import (
@@ -26,8 +36,25 @@ from rai_gateway.onboarding.service import (
     sha256_hex,
     utcnow,
 )
-from rai_gateway.onboarding.verification_schemas import RUNTIME_CONTRACT_VERSION
+from rai_gateway.onboarding.verification_schemas import (
+    MAX_CONTROLS,
+    RUNTIME_CONTRACT_VERSION,
+)
 from rai_gateway.sdk.jobs import JobQueue
+
+_AUDIT_ACTIONS = {
+    CONTENT_RULE: "policy.content_rule.enabled",
+    TOOL_RULE: "policy.tool_rule.enabled",
+    RUNTIME_BUDGET: "risk.budget.enabled",
+}
+
+
+class ActivationError(Exception):
+    """The plan no longer matches what was reviewed, so nothing is switched on."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
 
 
 class ActivationCoordinator:
@@ -53,13 +80,15 @@ class ActivationCoordinator:
             raise IntakeError(
                 409, "SELECTION_STALE", "Runtime selection digest mismatch"
             )
+        targets = self._review_targets(ctx.selected or {})
+        self._require_risk_manage(targets, access)
         payload = {
             "contract_version": RUNTIME_CONTRACT_VERSION,
             "runtime_context_id": str(ctx.id),
             "selection_digest": ctx.selection_digest,
             "delegation_mode": ctx.delegation_mode,
             "selected": ctx.selected,
-            "controls_to_activate": (ctx.selected or {}).get("controls") or {},
+            "targets": targets,
         }
         raw = json.dumps(payload, sort_keys=True, separators=(",", ":"))
         if len(raw.encode("utf-8")) > 256 * 1024:
@@ -99,7 +128,7 @@ class ActivationCoordinator:
             return self._enqueue_view(plan, replayed=True)
         session = self.svc._get_session(session_id, lock=True)
         try:
-            self.context_svc.require_context(
+            ctx = self.context_svc.require_context(
                 session_id, expected_row_version=expected_row_version
             )
             if self.svc._active_run(session_id) is not None:
@@ -111,6 +140,16 @@ class ActivationCoordinator:
                 raise IntakeError(409, "PLAN_NOT_PREPARED", "Plan is not prepared")
             if plan.payload_digest != expected_payload_digest:
                 raise IntakeError(409, "PAYLOAD_STALE", "Plan digest mismatch")
+            if (
+                plan.contract_version != RUNTIME_CONTRACT_VERSION
+                or plan.payload.get("selection_digest") != ctx.selection_digest
+            ):
+                raise IntakeError(
+                    409,
+                    "SELECTION_STALE",
+                    "The selection changed after this plan was prepared",
+                )
+            self._require_risk_manage(plan.payload["targets"], access)
             run = self._create_run(session, plan)
             plan.status = "ACTIVATING"
             self._add_receipt(scope, idempotency_key, fingerprint, plan.id)
@@ -137,21 +176,131 @@ class ActivationCoordinator:
         plan = self.db.get(OnboardingActivationPlan, plan_id)
         if plan is None or plan.session_id != session_id:
             raise IntakeError(404, "PLAN_NOT_FOUND", "Activation plan not found")
-        return self._plan_view(plan)
+        view = self._plan_view(plan)
+        job = (
+            self.db.query(BackgroundJob)
+            .join(OnboardingRun, OnboardingRun.job_id == BackgroundJob.id)
+            .filter(OnboardingRun.activation_plan_id == plan.id)
+            .order_by(OnboardingRun.run_number.desc())
+            .first()
+        )
+        view["job_status"] = job.status if job else None
+        view["error_code"] = job.last_error if job else None
+        view["result"] = job.result if job else None
+        return view
 
     def execute_activation_job(
         self, db: Session, *, plan_id: uuid.UUID, actor: str
     ) -> dict[str, Any]:
+        """Switch on every reviewed control, or none of them.
+
+        The caller commits, together with finishing the job it still owns.
+        """
         plan = db.get(OnboardingActivationPlan, plan_id)
-        if plan is None:
-            raise ValueError("PLAN_NOT_FOUND")
+        if plan is None or plan.status != "ACTIVATING":
+            raise ActivationError("PLAN_NOT_ACTIVATING")
+        ctx = db.get(OnboardingRuntimeContext, plan.runtime_context_id)
+        if ctx is None or ctx.selection_digest != plan.payload.get("selection_digest"):
+            raise ActivationError("SELECTION_STALE")
+        controls: list[dict[str, Any]] = []
+        # A fixed lock order keeps two activations from waiting on each other.
+        for target in sorted(
+            plan.payload["targets"], key=lambda t: (t["kind"], t["id"])
+        ):
+            control = load_control(
+                db, target["kind"], uuid.UUID(target["id"]), lock=True
+            )
+            if control is None:
+                raise ActivationError("CONTROL_MISSING")
+            if control.digest() != target["digest"]:
+                raise ActivationError("CONTROL_CHANGED")
+            was_enabled = bool(control.row.enabled)
+            if not was_enabled:
+                control.row.enabled = True
+                self.svc._audit(
+                    _AUDIT_ACTIONS[control.kind],
+                    {
+                        f"{control.kind}_id": target["id"],
+                        "ai_system_id": str(control.ai_system_id),
+                        "session_id": str(plan.session_id),
+                        "plan_id": str(plan.id),
+                    },
+                    "ONBOARDING_ACTIVATION",
+                )
+            controls.append(
+                {
+                    "kind": target["kind"],
+                    "id": target["id"],
+                    "outcome": "ALREADY_ON" if was_enabled else "ENABLED",
+                }
+            )
         plan.status = "ACTIVATED"
+        db.flush()
         return {
             "plan_id": str(plan.id),
-            "outcome": "STUB_ACTIVATED",
+            "outcome": "ACTIVATED",
             "activated_at": utcnow().isoformat(),
             "actor": actor,
+            "controls": controls,
         }
+
+    def _review_targets(self, selected: dict[str, Any]) -> list[dict[str, Any]]:
+        """Exactly what will be switched on, as it is defined right now."""
+        chosen = selected.get("controls") or {}
+        targets: list[dict[str, Any]] = []
+        for selection_key, kind in SELECTION_KEYS.items():
+            for control_id in dict.fromkeys(chosen.get(selection_key) or []):
+                control = load_control(self.db, kind, uuid.UUID(str(control_id)))
+                if control is None or str(control.ai_system_id) != str(
+                    selected.get("ai_system_id")
+                ):
+                    raise IntakeError(
+                        409,
+                        "CONTROL_MISSING",
+                        "A selected control no longer exists for this AI system",
+                    )
+                if (
+                    kind != RUNTIME_BUDGET
+                    and control.effect == "REQUIRE_APPROVAL"
+                    and not control.row.required_approver_role
+                ):
+                    raise IntakeError(
+                        422,
+                        "APPROVER_REQUIRED",
+                        f"Choose who approves for '{control.title}' before "
+                        "activating it",
+                    )
+                targets.append(
+                    {
+                        "kind": kind,
+                        "id": str(control.row.id),
+                        "title": control.title,
+                        "effect": control.effect,
+                        "enabled": bool(control.row.enabled),
+                        "digest": control.digest(),
+                        "warnings": activation_warnings(self.db, control),
+                    }
+                )
+        if not targets:
+            raise IntakeError(
+                422, "NO_CONTROLS_SELECTED", "Select at least one control to activate"
+            )
+        if len(targets) > MAX_CONTROLS:
+            raise IntakeError(
+                422,
+                "TOO_MANY_CONTROLS",
+                f"Activate at most {MAX_CONTROLS} controls at a time",
+            )
+        return targets
+
+    @staticmethod
+    def _require_risk_manage(targets: list[dict[str, Any]], access: Access) -> None:
+        if not access.can_risk_manage and any(
+            t["kind"] == RUNTIME_BUDGET for t in targets
+        ):
+            raise IntakeError(
+                403, "NOT_ALLOWED", "Activating a budget needs risk:manage"
+            )
 
     def _create_run(
         self, session: OnboardingSession, plan: OnboardingActivationPlan
@@ -190,7 +339,7 @@ class ActivationCoordinator:
             manifest=manifest,
             manifest_digest=digest,
             activation_plan_id=plan.id,
-            job_id=job.id,
+            job_id=uuid.UUID(job["id"]),
             created_by=self.svc.actor,
         )
         self.db.add(run)

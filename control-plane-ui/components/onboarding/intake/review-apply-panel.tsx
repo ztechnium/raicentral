@@ -19,7 +19,7 @@ import {
 
 /**
  * Step 06: immutable review and controlled application. Shows exact operations;
- * new controls remain disabled until activated elsewhere.
+ * new controls remain disabled until activated in Connect & verify.
  */
 export function ReviewApplyPanel({
   session,
@@ -126,8 +126,8 @@ export function ReviewApplyPanel({
       <div>
         <h2 className="text-lg font-semibold">Review &amp; apply</h2>
         <p className="text-sm text-muted-foreground">
-          Review exactly what onboarding will register. New rules and budgets are created disabled;
-          runtime verification has not run.
+          Review exactly what onboarding will register. New rules and budgets are created disabled.
+          Turn them on and check them in Connect &amp; verify.
         </p>
       </div>
 

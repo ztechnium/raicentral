@@ -10,6 +10,8 @@ from rai_gateway.models.onboarding import (
     OnboardingAppliedBinding,
     OnboardingRuntimeContext,
 )
+from rai_gateway.models.registry import Agent, AISystem
+from rai_gateway.onboarding.controls import SELECTION_KEYS, load_control
 from rai_gateway.onboarding.runtime_preflight import inspect_runtime_readiness
 from rai_gateway.onboarding.service import (
     Access,
@@ -175,15 +177,22 @@ class RuntimeContextService:
             "status": app.status,
         }
 
-    @staticmethod
     def _selectable_from_bindings(
-        bindings: list[OnboardingAppliedBinding],
-    ) -> dict[str, list[dict[str, str]]]:
-        out: dict[str, list[dict[str, str]]] = {
+        self, bindings: list[OnboardingAppliedBinding]
+    ) -> dict[str, list[dict[str, Any]]]:
+        """Live targets of the application. Deleted or archived ones are left out."""
+        out: dict[str, list[dict[str, Any]]] = {
             "ai_systems": [],
             "agents": [],
             "content_rules": [],
+            "tool_rules": [],
+            "budgets": [],
             "policy_sources": [],
+        }
+        control_lists = {
+            "content_rule": "content_rules",
+            "tool_rule": "tool_rules",
+            "runtime_budget": "budgets",
         }
         seen: set[tuple[str, str]] = set()
         for binding in bindings:
@@ -191,16 +200,36 @@ class RuntimeContextService:
             if key in seen:
                 continue
             seen.add(key)
-            entry = {
+            entry: dict[str, Any] = {
                 "id": str(binding.target_id),
                 "binding_key": binding.binding_key,
             }
             if binding.target_kind == "ai_system":
-                out["ai_systems"].append(entry)
+                system = self.db.get(AISystem, binding.target_id)
+                if system is not None:
+                    out["ai_systems"].append({**entry, "name": system.name})
             elif binding.target_kind == "agent":
-                out["agents"].append(entry)
-            elif binding.target_kind == "content_rule":
-                out["content_rules"].append(entry)
+                agent = self.db.get(Agent, binding.target_id)
+                if agent is not None:
+                    out["agents"].append(
+                        {
+                            **entry,
+                            "name": agent.name,
+                            "ai_system_id": str(agent.ai_system_id),
+                        }
+                    )
+            elif binding.target_kind in control_lists:
+                control = load_control(self.db, binding.target_kind, binding.target_id)
+                if control is not None:
+                    out[control_lists[binding.target_kind]].append(
+                        {
+                            **entry,
+                            "title": control.title,
+                            "effect": control.effect,
+                            "enabled": bool(control.row.enabled),
+                            "ai_system_id": str(control.ai_system_id),
+                        }
+                    )
             elif binding.target_kind == "policy_source":
                 out["policy_sources"].append(entry)
         return out
@@ -216,7 +245,6 @@ class RuntimeContextService:
         selectable = eligibility.get("selectable") or {}
         ai_ids = {x["id"] for x in selectable.get("ai_systems", [])}
         agent_ids = {x["id"] for x in selectable.get("agents", [])}
-        rule_ids = {x["id"] for x in selectable.get("content_rules", [])}
         ai_system_id = selected.get("ai_system_id")
         if ai_system_id and str(ai_system_id) not in ai_ids:
             raise IntakeError(422, "UNKNOWN_TARGET", "Unknown ai_system_id")
@@ -224,9 +252,24 @@ class RuntimeContextService:
         if agent_id and str(agent_id) not in agent_ids:
             raise IntakeError(422, "UNKNOWN_TARGET", "Unknown agent_id")
         controls = selected.get("controls") or {}
-        for rule_id in controls.get("content_rule_ids") or []:
-            if str(rule_id) not in rule_ids:
-                raise IntakeError(422, "UNKNOWN_TARGET", "Unknown content_rule_id")
+        for selection_key in SELECTION_KEYS:
+            ids = controls.get(selection_key) or []
+            available = {
+                x["id"]: x
+                for x in selectable.get(selection_key.replace("_ids", "s"), [])
+            }
+            for control_id in ids:
+                entry = available.get(str(control_id))
+                if entry is None:
+                    raise IntakeError(
+                        422, "UNKNOWN_TARGET", f"Unknown id in {selection_key}"
+                    )
+                if entry["ai_system_id"] != str(ai_system_id):
+                    raise IntakeError(
+                        422,
+                        "CONTROL_SYSTEM_MISMATCH",
+                        "Every selected control must belong to the selected AI system",
+                    )
 
     @staticmethod
     def _context_view(row: OnboardingRuntimeContext) -> dict[str, Any]:

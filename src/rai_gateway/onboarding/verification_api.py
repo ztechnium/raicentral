@@ -184,7 +184,6 @@ def prepare_verification_plan(
         session_id,
         activation_plan_id=UUID(body.activation_plan_id),
         expected_row_version=body.expected_row_version,
-        scenarios=body.scenarios or None,
         access=access,
     )
 

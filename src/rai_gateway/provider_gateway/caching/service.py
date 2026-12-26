@@ -91,7 +91,7 @@ class GatewayCacheService:
                 getattr(settings, "provider_gateway_response_cache_enabled", True)
             ),
             semantic_enabled=bool(
-                getattr(settings, "provider_gateway_semantic_cache_enabled", True)
+                getattr(settings, "provider_gateway_semantic_cache_enabled", False)
             ),
             ttl_seconds=int(
                 getattr(settings, "provider_gateway_response_cache_ttl_seconds", 300)

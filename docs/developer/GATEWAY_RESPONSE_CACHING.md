@@ -14,7 +14,7 @@ Client request
   → authorize (ALWAYS)
   → ALLOW only:
        exact lookup (tenant + provider + model + params + body hash)
-       else semantic lookup (same namespace + local embedding similarity)
+       else, only if turned on, semantic lookup (same namespace + local embedding similarity)
        → hit + matching policy fingerprint + cache epoch → return cached body
        → miss → upstream → store (TTL)
 ```
@@ -22,7 +22,7 @@ Client request
 | Mode | Keying | Header |
 |---|---|---|
 | Exact | Full request body SHA-256 + generation params | `x-rai-cache: exact` |
-| Semantic | Prompt embedding cosine ≥ threshold (default 0.92) | `x-rai-cache: semantic` |
+| Semantic (off by default) | Prompt embedding cosine ≥ threshold (default 0.92) | `x-rai-cache: semantic` |
 
 Streaming requests are not cached in this work package.
 
@@ -55,12 +55,18 @@ All storage keys use `tenant_cache_key(...)`. Cross-tenant reads are refused. Co
 |---|---|---|
 | `ENABLE_CACHE` | `true` | Master cache switch |
 | `PROVIDER_GATEWAY_RESPONSE_CACHE_ENABLED` | `true` | Exact cache |
-| `PROVIDER_GATEWAY_SEMANTIC_CACHE_ENABLED` | `true` | Semantic index |
+| `PROVIDER_GATEWAY_SEMANTIC_CACHE_ENABLED` | `false` | Semantic index. Read the warning below first |
 | `PROVIDER_GATEWAY_RESPONSE_CACHE_TTL_SECONDS` | `300` | Entry TTL |
 | `PROVIDER_GATEWAY_SEMANTIC_CACHE_THRESHOLD` | `0.92` | Cosine threshold |
 | `REDIS_URL` | `redis://localhost:6379` | Optional shared backend |
 
 Embeddings are a **local hashing trick** (no external embedding provider call).
+
+### Why semantic caching is off by default
+
+The local embedding compares which words two prompts share. It does not understand meaning or word order, so a long prompt that differs in one word ("approve order 10" / "reject order 10") or one number ("refund 100" / "refund 900") can still score above the threshold and receive the other prompt's answer. Turn it on only where a near-match answer is harmless, such as a public FAQ. Never use it for decisions, amounts or personal data.
+
+A policy already stored with `PUT /v1/providers/cache/policy` keeps its own `semantic_enabled` value. Policies stored while the default was `true` may have copied it: check with `GET /v1/providers/cache/policy` and send `{"semantic_enabled": false}` to turn it off.
 
 ## Virtual keys
 

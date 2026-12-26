@@ -28,6 +28,13 @@ from rai_gateway.onboarding.service import (
     canonical_digest_obj,
     utcnow,
 )
+from rai_gateway.onboarding.verification_probes import (
+    FAILED,
+    SKIPPED,
+    SUCCEEDED,
+    probe_connection,
+    probe_control,
+)
 from rai_gateway.onboarding.verification_schemas import (
     VERIFICATION_CONTRACT_VERSION,
     VERIFICATION_LIMITS,
@@ -47,7 +54,6 @@ class VerificationCoordinator:
         *,
         activation_plan_id: uuid.UUID,
         expected_row_version: int,
-        scenarios: list[dict[str, Any]] | None,
         access: Access,
     ) -> dict[str, Any]:
         if not access.can_apply:
@@ -69,11 +75,14 @@ class VerificationCoordinator:
             raise IntakeError(
                 409, "CONTEXT_MISMATCH", "Activation plan context mismatch"
             )
-        scenario_list = (
-            scenarios
-            if scenarios is not None
-            else default_verification_scenarios(ctx.selected or {})
-        )
+        if activation.payload.get("selection_digest") != ctx.selection_digest:
+            raise IntakeError(
+                409,
+                "SELECTION_STALE",
+                "The selection changed after activation. Activate it again first",
+            )
+        # Always every activated control: a caller cannot leave out one that fails.
+        scenario_list = default_verification_scenarios(activation.payload["targets"])
         if len(scenario_list) > VERIFICATION_LIMITS["max_scenarios"]:
             raise IntakeError(422, "TOO_MANY_SCENARIOS", "Scenario limit exceeded")
         payload = {
@@ -81,6 +90,7 @@ class VerificationCoordinator:
             "activation_plan_id": str(activation.id),
             "runtime_context_id": str(ctx.id),
             "selection_digest": ctx.selection_digest,
+            "selected": ctx.selected,
             "scenarios": scenario_list,
         }
         raw = json.dumps(payload, sort_keys=True, separators=(",", ":"))
@@ -129,6 +139,10 @@ class VerificationCoordinator:
                 raise IntakeError(409, "PLAN_NOT_PREPARED", "Plan is not prepared")
             if plan.payload_digest != expected_payload_digest:
                 raise IntakeError(409, "PAYLOAD_STALE", "Plan digest mismatch")
+            if plan.contract_version != VERIFICATION_CONTRACT_VERSION:
+                raise IntakeError(
+                    409, "PLAN_OUTDATED", "Prepare a new verification plan"
+                )
             run = self._create_run(session, plan)
             attempt = OnboardingVerificationAttempt(
                 plan_id=plan.id,
@@ -191,9 +205,19 @@ class VerificationCoordinator:
     def execute_verification_job(
         self, db: Session, *, plan_id: uuid.UUID, attempt_id: uuid.UUID, actor: str
     ) -> dict[str, Any]:
+        """Run every check. The caller commits, together with finishing the job.
+
+        ``VERIFIED`` means every check ran and passed. A check that could not run makes
+        the plan ``INCOMPLETE``.
+        """
         plan = db.get(OnboardingVerificationPlan, plan_id)
         attempt = db.get(OnboardingVerificationAttempt, attempt_id)
-        if plan is None or attempt is None or attempt.plan_id != plan.id:
+        if (
+            plan is None
+            or attempt is None
+            or attempt.plan_id != plan.id
+            or plan.status != "VERIFYING"
+        ):
             raise ValueError("INVALID_VERIFICATION_BINDING")
         dispatches = (
             db.query(OnboardingVerificationDispatch)
@@ -201,22 +225,37 @@ class VerificationCoordinator:
             .order_by(OnboardingVerificationDispatch.ordinal)
             .all()
         )
-        for dispatch in dispatches:
-            dispatch.status = "SUCCEEDED"
+        scenarios = plan.payload["scenarios"]
+        if [d.scenario_key for d in dispatches] != [s["key"] for s in scenarios]:
+            raise ValueError("INVALID_VERIFICATION_BINDING")
+        counts = {SUCCEEDED: 0, FAILED: 0, SKIPPED: 0}
+        for dispatch, scenario in zip(dispatches, scenarios, strict=True):
+            if scenario["kind"] == "CONNECTIVITY":
+                status, evidence = probe_connection(db, plan.payload["selected"])
+            else:
+                status, evidence = probe_control(db, scenario["target"])
+            dispatch.status = status
             dispatch.evidence = {
-                "outcome": "STUB_PASSED",
-                "verified_at": utcnow().isoformat(),
+                **evidence,
+                "checked_at": utcnow().isoformat(),
                 "actor": actor,
-                "scenario_key": dispatch.scenario_key,
             }
-        attempt.outcome = "SUCCEEDED"
+            counts[status] += 1
+        if counts[FAILED]:
+            plan.status, attempt.outcome = "FAILED", "FAILED"
+        elif counts[SKIPPED] or not counts[SUCCEEDED]:
+            plan.status, attempt.outcome = "INCOMPLETE", "INCOMPLETE"
+        else:
+            plan.status, attempt.outcome = "VERIFIED", "SUCCEEDED"
         attempt.ended_at = utcnow()
-        plan.status = "VERIFIED"
+        db.flush()
         return {
             "plan_id": str(plan.id),
             "attempt_id": str(attempt.id),
-            "outcome": "STUB_VERIFIED",
-            "dispatch_count": len(dispatches),
+            "outcome": plan.status,
+            "passed": counts[SUCCEEDED],
+            "failed": counts[FAILED],
+            "not_run": counts[SKIPPED],
         }
 
     def _create_run(
@@ -256,7 +295,7 @@ class VerificationCoordinator:
             manifest=manifest,
             manifest_digest=digest,
             verification_plan_id=plan.id,
-            job_id=job.id,
+            job_id=uuid.UUID(job["id"]),
             created_by=self.svc.actor,
         )
         self.db.add(run)
@@ -290,6 +329,7 @@ class VerificationCoordinator:
             "run_id": str(attempt.run_id) if attempt.run_id else None,
             "outcome": attempt.outcome,
             "job_status": job.status if job else None,
+            "error_code": job.last_error if job else None,
             "dispatches": [
                 {
                     "ordinal": d.ordinal,
