@@ -31,10 +31,16 @@ and a vulnerability report as release assets. See the
 - Runtime decisions, executions and admin actions are sealed into the tamper-evident audit chain and queued for SIEM export. `GET /v1/audit-integrity/verify` checks the chain. Set `AUDIT_INTEGRITY_HMAC_KEY` in production.
 - `rai-runtime-worker` in Docker Compose and Helm. Approval expiry, webhooks and SIEM export were not running in these deployments before.
 
-- Scheduled maintenance in `rai-runtime-worker`, every `MAINTENANCE_INTERVAL_SECONDS` (default 300): governance exceptions past their end date expire, periodic reviews open when due, and the anomaly rules run for AI systems with recent activity (`ANOMALY_DETECTION_ENABLED`, on by default). Nothing ran these on time before. Deleting evidence and prompt text past its retention date is off until you set `RETENTION_PURGE_ENABLED=true`. See `docs/operations/SCHEDULED_MAINTENANCE.md`.
+- Scheduled maintenance in `rai-runtime-worker`, every `MAINTENANCE_INTERVAL_SECONDS` (default 300): governance exceptions past their end date expire, periodic reviews open when due, scheduled portfolio reports are generated, and the anomaly rules run for AI systems with recent activity (`ANOMALY_DETECTION_ENABLED`, on by default). Nothing ran these on time before. Deleting evidence and prompt text past its retention date is off until you set `RETENTION_PURGE_ENABLED=true`. See `docs/operations/SCHEDULED_MAINTENANCE.md`.
+
+- `/v1/execute` response cache for prompt versions with `cache_policy.enabled` (`ttl_seconds`, default 300). The setting had no effect before. Answers to inputs with personal data are never stored, and a cached answer still goes through the output guard.
 
 ### Fixed
 
+- Amazon Bedrock works on the AI Gateway and `/v1/execute`. Gateway requests were sent without an AWS signature, so AWS refused them. Policy now decides on the model in the URL, which is the one AWS runs, instead of the one named in the body, and usage is read from Converse, InvokeModel and streamed responses.
+- Vertex AI in `/v1/execute` calls Gemini directly. It needed a package that was not installed and only spoke to retired PaLM models.
+- Provider connections of type `GCP_SERVICE_ACCOUNT` and `AWS_IAM_ROLE` authenticate upstream. A connection key for a provider without a known host is no longer sent to the default OpenAI-compatible URL.
+- Gateway routes to Vertex AI and Google AI used paths that no adapter served.
 - `POST /v1/auth/login` with the bootstrap admin works on a new database. It was refused until somebody signed in through the console once.
 - Evidence retention counts from the last activity, not from the start, so a conversation still in use is not eligible for purge.
 - Purging a trajectory that had a prompt capture record, risk finding or session attached failed. The capture record is now deleted with it; findings, interventions and sessions stay without the link.

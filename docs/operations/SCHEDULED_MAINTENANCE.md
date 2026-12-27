@@ -6,6 +6,7 @@ The runtime worker (`rai-worker runtime-events`, `rai-runtime-worker` in Docker 
 |---|---|---|
 | Governance exceptions | Moves approved exceptions past `valid_until` to `EXPIRED` | On |
 | Periodic reviews | Opens a review when an AI system's review date passes. Skips retired systems and systems with an open periodic review | On |
+| Portfolio reports | Generates the report of each enabled schedule when it is due. Reports are stored in the app; nothing is emailed | On |
 | Anomaly rules | Runs the rules in `GET /v1/risk/anomaly-rules` for AI systems with recent activity. Opens findings and draft recommendations; it never changes a policy | On |
 | Prompt text purge | Removes stored prompt text past its retention date. The capture record stays | **Off** |
 | Evidence purge | Deletes trajectories past their retention date, with their events, findings, relations and artifacts | **Off** |

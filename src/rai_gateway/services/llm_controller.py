@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from rai_gateway import __version__
 from rai_gateway.approval.api import router as approval_router
@@ -70,6 +71,7 @@ from rai_gateway.runtime_enforcement.api import router as runtime_enforcement_ro
 from rai_gateway.runtime_sandbox.api import router as runtime_sandbox_router
 from rai_gateway.sdk.api import admin_router as productization_admin_router
 from rai_gateway.sdk.api import router as sdk_router
+from rai_gateway.services import execute_cache
 from rai_gateway.services.admin_console import router as admin_router
 from rai_gateway.services.llm_providers import get_llm_provider
 from rai_gateway.services.prompt_catalog import PromptCatalogService
@@ -534,14 +536,23 @@ async def execute_prompt(
         cache_hit = False
         output = None
 
-        cache_allowed = not _is_sensitive(classification_tags)
-        if (
-            settings.enable_cache
-            and cache_allowed
-            and prompt_config.get("cache_policy", {}).get("enabled", False)
+        cache_key: Optional[str] = None
+        if not _is_sensitive(classification_tags) and execute_cache.cache_enabled(
+            prompt_config
         ):
-            # TODO: Implement cache lookup
-            pass
+            cache_key = execute_cache.cache_key(
+                prompt_config,
+                system_id=request.system_id,
+                module=request.module,
+                variables=request.variables,
+                candidates=_provider_candidates(prompt_config),
+            )
+            entry = await run_in_threadpool(execute_cache.lookup, cache_key)
+            if entry is not None:
+                # The guard still checks a cached answer below.
+                cache_hit = True
+                output = entry.pop("output")
+                llm_result = {k: v for k, v in entry.items() if v}
 
         # Step 6: LLM Generation (if not cached)
         if not cache_hit:
@@ -807,6 +818,15 @@ async def execute_prompt(
 
         db.add(audit_record)
         db.commit()
+
+        if (
+            cache_key is not None
+            and not cache_hit
+            and not _is_sensitive(postcheck_result.reason_codes or [])
+        ):
+            await run_in_threadpool(
+                execute_cache.store, cache_key, prompt_config, output, llm_result
+            )
 
         # Step 9: Log to SIEM (metadata only)
         log_siem_event(

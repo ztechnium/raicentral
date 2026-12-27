@@ -87,6 +87,13 @@ def open_periodic_reviews(db: Session) -> int:
     return len(GovernanceService(db).process_due_periodic_reviews(actor=ACTOR))
 
 
+def generate_reports(db: Session) -> int:
+    """Generate the portfolio reports whose schedule is due."""
+    from rai_gateway.portfolio.service import PortfolioService
+
+    return PortfolioService(db).run_due_schedules(actor=ACTOR)
+
+
 def evaluate_anomalies(db: Session) -> int:
     """Run the anomaly rules for each AI system with recent activity."""
     from rai_gateway.risk_intelligence.behavior_anomalies import BEHAVIOR_ANOMALY_RULES
@@ -206,6 +213,7 @@ def run_maintenance(db: Session | None = None) -> dict[str, int]:
     tasks = {
         "exceptions_expired": expire_exceptions,
         "reviews_opened": open_periodic_reviews,
+        "reports_generated": generate_reports,
     }
     if settings.anomaly_detection_enabled:
         tasks["anomalies_opened"] = evaluate_anomalies

@@ -127,11 +127,22 @@ class SettingsCredentialResolver(ProviderCredentialResolver):
                 headers={"Authorization": f"Bearer {token}"},
             )
         if name == "bedrock":
-            region = settings.aws_region
-            base = settings.bedrock_runtime_url or (
-                f"https://bedrock-runtime.{region}.amazonaws.com"
+            from rai_gateway.provider_gateway.credentials.aws import (
+                AwsCredentialError,
+                aws_credential_provider,
             )
-            return ProviderCredential(provider="bedrock", base_url=base, headers={})
+
+            region = settings.aws_region
+            try:
+                signer = aws_credential_provider.signer(region)
+            except AwsCredentialError as exc:
+                raise ProviderCredentialUnavailable("bedrock") from exc
+            return ProviderCredential(
+                provider="bedrock",
+                base_url=settings.bedrock_runtime_url
+                or f"https://bedrock-runtime.{region}.amazonaws.com",
+                signer=signer,
+            )
         if name == "ollama" and settings.provider_gateway_ollama_enabled:
             return ProviderCredential(
                 provider="ollama",

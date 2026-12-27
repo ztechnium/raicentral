@@ -18,6 +18,7 @@ from rai_gateway.models.governance import (
     GovernanceReview,
     PeriodicReviewSchedule,
 )
+from rai_gateway.models.portfolio import PortfolioReport, PortfolioReportSchedule
 from rai_gateway.models.prompt_capture import PromptCaptureRecord
 from rai_gateway.models.risk_intelligence import RuntimeRiskFinding
 from rai_gateway.workers import maintenance, runtime_events
@@ -302,3 +303,27 @@ def test_loop_runs_maintenance_on_its_own_interval(monkeypatch):
     with pytest.raises(KeyboardInterrupt):
         runtime_events.run_loop(interval_seconds=5.0)
     assert calls == {"maintenance": 2, "events": 10}
+
+
+def test_due_report_schedule_generates_one_report(db_session):
+    db_session.query(PortfolioReportSchedule).delete()
+    due = PortfolioReportSchedule(
+        cadence="WEEKLY", next_run_at=NOW - timedelta(days=30), created_by="tester"
+    )
+    later = PortfolioReportSchedule(
+        cadence="MONTHLY", next_run_at=NOW + timedelta(days=1), created_by="tester"
+    )
+    off = PortfolioReportSchedule(
+        cadence="QUARTERLY", next_run_at=PAST, enabled=False, created_by="tester"
+    )
+    db_session.add_all([due, later, off])
+    db_session.commit()
+    assert run_maintenance(db_session)["reports_generated"] == 1
+    assert run_maintenance(db_session)["reports_generated"] == 0
+    db_session.expire_all()
+    report = db_session.get(PortfolioReport, due.last_report_id)
+    assert report.generated_by == ACTOR
+    assert due.next_run_at > NOW + timedelta(days=6)
+    assert later.last_run_at is None and off.last_run_at is None
+    db_session.query(PortfolioReportSchedule).delete()
+    db_session.commit()

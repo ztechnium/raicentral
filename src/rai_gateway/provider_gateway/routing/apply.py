@@ -12,13 +12,15 @@ from rai_gateway.provider_gateway.routing.domain import RouteCandidate
 # /providers/{name}/...  — name may include hyphens (azure-openai).
 _PROVIDER_PATH = re.compile(r"^(/providers/)([^/]+)(/.*)?$", re.I)
 
+_BEDROCK_MODEL_PATH = re.compile(r"^(/providers/bedrock/model/).+(/[^/]+)$")
+
 # Map catalog/provider_name values onto URL path segments used by adapters.
 _PROVIDER_PATH_SEGMENT = {
     "openai": "openai",
     "anthropic": "anthropic",
     "azure_openai": "azure-openai",
-    "google_ai": "gemini",
-    "vertex": "vertex",
+    "google_ai": "google-ai",
+    "vertex": "vertex-ai",
     "bedrock": "bedrock",
     "ollama": "ollama",
 }
@@ -31,8 +33,13 @@ def provider_path_segment(provider: str) -> str:
 
 def apply_candidate(request: ProxyRequest, candidate: RouteCandidate) -> ProxyRequest:
     """Return a shallow-copied request with model (and provider path) rewritten."""
-    body = _rewrite_model_body(request.body, candidate.model_name)
     path = _rewrite_provider_path(request.path, candidate.provider)
+    bedrock = _BEDROCK_MODEL_PATH.match(path)
+    if bedrock:  # the model is in the path; Bedrock refuses unknown body fields
+        path = f"{bedrock.group(1)}{candidate.model_name}{bedrock.group(2)}"
+        body = request.body
+    else:
+        body = _rewrite_model_body(request.body, candidate.model_name)
     headers = dict(request.headers)
     headers["x-rai-route-provider"] = candidate.provider
     headers["x-rai-route-model"] = candidate.model_name

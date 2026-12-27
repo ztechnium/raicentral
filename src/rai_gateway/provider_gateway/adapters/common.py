@@ -57,6 +57,11 @@ def max_output_tokens(body: dict[str, Any]) -> int | None:
         value = generation_config.get("maxOutputTokens")
         if isinstance(value, int) and value >= 0:
             return value
+    inference_config = body.get("inferenceConfig")
+    if isinstance(inference_config, dict):
+        value = inference_config.get("maxTokens")
+        if isinstance(value, int) and value >= 0:
+            return value
     return None
 
 
