@@ -5,12 +5,17 @@ from __future__ import annotations
 import hashlib
 import math
 import re
+import unicodedata
 
-_TOKEN_RE = re.compile(r"[a-z0-9_]+", re.IGNORECASE)
+# Every script counts: dropping non-Latin words made different Arabic prompts identical.
+_TOKEN_RE = re.compile(r"\w+")
 
 
 def tokenize(text: str) -> list[str]:
-    return [t.lower() for t in _TOKEN_RE.findall(text or "") if t]
+    normalized = unicodedata.normalize("NFKD", text or "").casefold()
+    # Combining marks (accents, Arabic vowels) would otherwise split words apart.
+    stripped = "".join(c for c in normalized if not unicodedata.combining(c))
+    return _TOKEN_RE.findall(stripped)
 
 
 def embed_text(text: str, *, dims: int = 64) -> list[float]:

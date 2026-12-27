@@ -238,7 +238,8 @@ class Settings(BaseSettings):
     # RAI-WP21: exact/semantic response cache on the unified gateway path.
     provider_gateway_response_cache_enabled: bool = True
     provider_gateway_response_cache_ttl_seconds: int = 300
-    provider_gateway_semantic_cache_enabled: bool = True
+    # Off by default: a "close" prompt can mean the opposite ("approve" / "reject").
+    provider_gateway_semantic_cache_enabled: bool = False
     provider_gateway_semantic_cache_threshold: float = 0.92
     provider_gateway_semantic_cache_max_entries_per_tenant: int = 1000
     # RAI-WP22: multimodal modality allowlist (comma-separated). Empty = Core defaults.

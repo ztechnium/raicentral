@@ -37,22 +37,25 @@ def test_schema_rejects_invalid_delegation():
         )
 
 
-def test_default_verification_scenarios():
-    selected = {
-        "controls": {
-            "content_rule_ids": [str(uuid.uuid4())],
-            "tool_rule_ids": [str(uuid.uuid4())],
-        }
-    }
-    scenarios = default_verification_scenarios(selected)
-    assert scenarios[0]["kind"] == "CONNECTIVITY"
-    assert any(s["kind"] == "CONTENT_RULE" for s in scenarios)
-    assert any(s["kind"] == "TOOL_RULE" for s in scenarios)
+def test_default_verification_scenarios_cover_every_target():
+    targets = [
+        {"kind": kind, "id": str(uuid.uuid4()), "digest": "d", "title": kind}
+        for kind in ("content_rule", "tool_rule", "runtime_budget")
+    ]
+    scenarios = default_verification_scenarios(targets)
+    assert [s["kind"] for s in scenarios] == [
+        "CONNECTIVITY",
+        "CONTENT_RULE",
+        "TOOL_RULE",
+        "RUNTIME_BUDGET",
+    ]
+    assert all(len(s["key"]) <= 64 for s in scenarios)
 
 
-def test_prepare_verification_plan_schema():
-    PrepareVerificationPlanBody(
-        activation_plan_id=str(uuid.uuid4()),
-        expected_row_version=1,
-        scenarios=[{"key": "smoke", "kind": "CONNECTIVITY"}],
-    )
+def test_caller_cannot_choose_what_is_verified():
+    with pytest.raises(ValidationError):
+        PrepareVerificationPlanBody(
+            activation_plan_id=str(uuid.uuid4()),
+            expected_row_version=1,
+            scenarios=[{"key": "smoke", "kind": "CONNECTIVITY"}],
+        )

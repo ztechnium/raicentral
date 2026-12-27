@@ -234,3 +234,10 @@ def test_terraform_module_and_example_validate() -> None:
         check=False,
     )
     assert validate.returncode == 0, validate.stderr or validate.stdout
+
+
+def test_runtime_worker_has_no_api_token_and_requests_storage() -> None:
+    template = (CHART / "templates" / "runtime-worker.yaml").read_text()
+    assert "automountServiceAccountToken: false" in template
+    values = yaml.safe_load((CHART / "values.yaml").read_text())
+    assert values["runtimeWorker"]["resources"]["requests"]["ephemeral-storage"]

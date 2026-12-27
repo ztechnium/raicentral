@@ -1182,7 +1182,8 @@ class OnboardingVerificationPlan(Base):
 
     __table_args__ = (
         CheckConstraint(
-            "status IN ('PREPARED','VERIFYING','VERIFIED','FAILED','DISCARDED')",
+            "status IN ('PREPARED','VERIFYING','VERIFIED','INCOMPLETE','FAILED',"
+            "'DISCARDED')",
             name="ck_onb_verification_plan_status",
         ),
     )

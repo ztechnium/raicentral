@@ -563,9 +563,7 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
 
           <UpdateChangesPanel sessionId={sessionId} />
           <ReviewApplyPanel session={session} canManage={access.canManage} onReload={reload} />
-          <ConnectVerifyPanel session={session} canManage={access.canManage} onReload={reload} />
-
-          <ConnectVerifyPanel session={session} canManage={access.canManage} onReload={reload} />
+          <ConnectVerifyPanel session={session} canManage={access.canManage} />
 
           {actions.includes("prepare") && (
             <div className="space-y-1">

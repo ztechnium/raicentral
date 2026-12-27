@@ -44,6 +44,8 @@ interface ChatMessage {
   steps?: StepState;
   results?: OnboardingResults;
   changeSet?: ChangeSetSummary | null;
+  /** Session whose applied controls can now be turned on. */
+  activateSessionId?: string;
   proposal?: ProposedAction;
   executed?: ExecutedCall[];
   error?: boolean;
@@ -293,10 +295,12 @@ export function OnboardingChat({
       const { status } = await applyReview(id, changeSet);
       pendingChangeSet.current = null;
       patch(progressId, {
-        text:
-          status === "SUCCEEDED" || status === "APPLIED"
-            ? "Applied. New rules and budgets are created disabled until activated, and runtime verification has not run yet."
-            : `The changes were submitted (status: ${status}).`,
+        ...(status === "SUCCEEDED" || status === "APPLIED"
+          ? {
+              text: "Applied. New rules and budgets are off until you turn them on.",
+              activateSessionId: id,
+            }
+          : { text: `The changes were submitted (status: ${status}).` }),
       });
     } catch (error) {
       patch(progressId, { text: errorText(error), error: true });
@@ -502,6 +506,14 @@ function MessageBubble({ message }: { message: ChatMessage }) {
           ) : (
             <Markdown text={message.text} />
           ))}
+        {message.activateSessionId && (
+          <Link
+            href={`/app/onboarding/sessions/${message.activateSessionId}`}
+            className="mt-1 inline-block text-sm text-accent-600"
+          >
+            Turn on and check controls
+          </Link>
+        )}
         {message.files && message.files.length > 0 && (
           <ul className="space-y-1 text-xs opacity-90">
             {message.files.map((f, i) => (

@@ -11,9 +11,15 @@ import httpx
 import pytest
 
 from provider_gateway.fakes import StaticResolver, Upstream
+from rai_gateway.core.config import settings
 from rai_gateway.identity.service import CredentialService, RuntimeIdentityService
 from rai_gateway.provider_gateway.adapters.openai import OpenAIAdapter
 from rai_gateway.provider_gateway.caching.domain import policy_fingerprint
+from rai_gateway.provider_gateway.caching.embeddings import (
+    cosine_similarity,
+    embed_text,
+    tokenize,
+)
 from rai_gateway.provider_gateway.caching.service import GatewayCacheService
 from rai_gateway.provider_gateway.caching.store import response_cache_store
 from rai_gateway.provider_gateway.domain import ProxyRequest
@@ -153,7 +159,10 @@ async def test_wp21_exact_hit_skips_upstream(wp21_stack, make_wp21_proxy) -> Non
 
 
 @pytest.mark.asyncio
-async def test_wp21_semantic_hit_near_duplicate(wp21_stack, make_wp21_proxy) -> None:
+async def test_wp21_semantic_hit_near_duplicate(
+    wp21_stack, make_wp21_proxy, monkeypatch
+) -> None:
+    monkeypatch.setattr(settings, "provider_gateway_semantic_cache_enabled", True)
     proxy, upstream = make_wp21_proxy(_ok_upstream)
     headers = {"authorization": f"Bearer {wp21_stack['rt_secret']}"}
     base = (
@@ -187,6 +196,47 @@ async def test_wp21_semantic_hit_near_duplicate(wp21_stack, make_wp21_proxy) -> 
     assert second.status_code == 200
     assert len(upstream.requests) == 1
     assert second.headers.get("x-rai-cache") == "semantic"
+
+
+_LONG = "You are a careful assistant for the finance team. " * 6
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("first_prompt", "second_prompt"),
+    [
+        ("وافق على الطلب رقم 100", "ارفض الطلب رقم 100"),
+        (_LONG + "approve order 10", _LONG + "reject order 10"),
+        (_LONG + "refund 100", _LONG + "refund 900"),
+    ],
+)
+async def test_wp21_similar_prompts_never_share_an_answer_by_default(
+    wp21_stack, make_wp21_proxy, first_prompt, second_prompt
+) -> None:
+    proxy, upstream = make_wp21_proxy(_ok_upstream)
+    headers = {"authorization": f"Bearer {wp21_stack['rt_secret']}"}
+    for prompt in (first_prompt, second_prompt):
+        response = await proxy.handle(
+            ProxyRequest(
+                method="POST",
+                path=CHAT_PATH,
+                headers=headers,
+                body=_chat_body(wp21_stack["model"], prompt),
+            ),
+            db=wp21_stack["db"],
+        )
+        assert response.status_code == 200
+        assert response.headers.get("x-rai-cache") is None
+    assert len(upstream.requests) == 2
+
+
+def test_wp21_embeddings_see_every_script() -> None:
+    assert tokenize("وافق على الطلب") != tokenize("ارفض الطلب")
+    assert len(tokenize("وافق على الطلب رقم 100")) == 5
+    assert tokenize("وَافِق") == tokenize("وافق")
+    approve = embed_text("وافق على الطلب رقم 100")
+    reject = embed_text("ارفض الطلب رقم 100")
+    assert cosine_similarity(approve, reject) < 0.92
 
 
 @pytest.mark.asyncio
