@@ -1,10 +1,6 @@
-import { PlaceholderPage } from "@/components/placeholder-page";
+import { redirect } from "next/navigation";
 
-export default function ViolationsPage() {
-  return (
-    <PlaceholderPage
-      title="Violations"
-      subtitle="Aggregated policy violations and enforcement outcomes."
-    />
-  );
+/** Blocked requests are listed in the Audit Explorer. */
+export default function ViolationsRedirect() {
+  redirect("/runtime/audit?type=enforcement&decision=DENY");
 }

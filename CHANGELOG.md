@@ -36,6 +36,10 @@ and a vulnerability report as release assets. See the
 - `/v1/execute` response cache for prompt versions with `cache_policy.enabled` (`ttl_seconds`, default 300). The setting had no effect before. Answers to inputs with personal data are never stored, and a cached answer still goes through the output guard.
 
 - Agent control API (`/v1/agent-control`): an agent asks before it sends a message, hands work to another agent, or acts on an event of OpenAI Agents, LangGraph, Google ADK, CrewAI or Microsoft Agent Framework. An allowed handoff creates the delegation. People with `approvals:approve` grant or reject held messages. These controls existed only as Python code before. See `docs/governance/MESSAGE_INTERCEPTION.md` and `docs/governance/DELEGATION_INTERCEPTION.md`.
+- Retrieval on `/v1/execute` (`rag_policy`): approved documents are searched by words, passed to the model and cited. `ENABLE_RAG` only checked for citations before. RAG Domains has a working page. See `docs/developer/GOVERNED_RETRIEVAL_AND_JUDGE.md`.
+- LLM judge on `/v1/execute` (`judge_policy`, `ENABLE_JUDGE`). These settings had no effect before.
+- `POST /admin/api/prompt-versions` accepts `cache_policy`, `rag_policy` and `judge_policy`. They were always stored as off.
+- `EXTERNAL_SCANNER` evaluation suites call your scanner. They always ended in an error before. `CUSTOM_RUNNER` is no longer offered.
 - `GET /v1/security/owasp-agentic`, `POST /v1/security/policy-redteam/run` and `POST /admin/api/extensions/{id}/license`.
 
 ### Changed

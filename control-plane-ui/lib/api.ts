@@ -12,6 +12,7 @@ import type {
   PolicyObligation,
   RagDomainSummary,
   RagDomainDetail,
+  RagSourceDetail,
   RagSourceSummary,
   CaseSummary,
   CaseDetail,
@@ -508,10 +509,41 @@ export function addRagSource(
     access_url?: string;
     description?: string;
     leakage_risk_level?: string;
+    content?: string;
   },
 ): Promise<RagSourceSummary> {
   return unwrapResponse(
     apiPost<RagSourceSummary>(`/admin/api/rag-domains/${domainId}/sources`, data),
+  );
+}
+
+function ragSourcePath(domainId: string, sourceId: string) {
+  return `/admin/api/rag-domains/${encodeURIComponent(domainId)}/sources/${encodeURIComponent(sourceId)}`;
+}
+
+export function getRagSource(domainId: string, sourceId: string): Promise<RagSourceDetail> {
+  return unwrapResponse(apiGet<RagSourceDetail>(ragSourcePath(domainId, sourceId)));
+}
+
+export function setRagSourceStatus(
+  domainId: string,
+  sourceId: string,
+  action: "approve" | "revoke",
+): Promise<{ source_id: string; status: string }> {
+  return unwrapResponse(
+    apiPost<{ source_id: string; status: string }>(
+      `${ragSourcePath(domainId, sourceId)}/${action}`,
+      {},
+    ),
+  );
+}
+
+export function archiveRagDomain(domainId: string): Promise<{ domain_id: string; status: string }> {
+  return unwrapResponse(
+    apiPost<{ domain_id: string; status: string }>(
+      `/admin/api/rag-domains/${encodeURIComponent(domainId)}/archive`,
+      {},
+    ),
   );
 }
 

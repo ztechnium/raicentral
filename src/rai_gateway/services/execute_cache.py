@@ -53,6 +53,7 @@ def cache_key(
             prompt_config["version"],
             prompt_config["template"],
             prompt_config.get("policy_version"),
+            prompt_config.get("judge_policy"),
             candidates,
             system_id,
             module,

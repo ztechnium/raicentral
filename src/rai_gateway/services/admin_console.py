@@ -23,7 +23,7 @@ from uuid import uuid4
 import httpx
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -59,6 +59,7 @@ from rai_gateway.models.database import (
     UserRole,
 )
 from rai_gateway.models.registry import AISystem
+from rai_gateway.services import execute_cache, execute_judge, rag_retrieval
 from rai_gateway.services.provider_settings_store import (
     load_provider_settings_into_runtime,
     persist_provider_settings,
@@ -1085,6 +1086,49 @@ class CreatePromptRequest(BaseModel):
     owner_system_id: Optional[str] = None
 
 
+class PromptCachePolicy(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = False
+    ttl_seconds: int = Field(
+        default=execute_cache.DEFAULT_TTL_SECONDS,
+        ge=1,
+        le=execute_cache.MAX_TTL_SECONDS,
+    )
+
+
+class PromptRagPolicy(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = False
+    domain_ids: List[str] = Field(default_factory=list)
+    top_k: int = Field(
+        default=rag_retrieval.DEFAULT_TOP_K, ge=1, le=rag_retrieval.MAX_TOP_K
+    )
+    require_citations: bool = True
+    query_variable: Optional[str] = None
+
+    @model_validator(mode="after")
+    def _needs_a_domain(self) -> "PromptRagPolicy":
+        if self.enabled and not self.domain_ids:
+            raise ValueError("domain_ids is required when retrieval is enabled")
+        return self
+
+
+class PromptJudgePolicy(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = False
+    criteria: List[str] = Field(default_factory=list)
+    threshold: float = Field(default=execute_judge.DEFAULT_THRESHOLD, gt=0, le=1)
+
+    @model_validator(mode="after")
+    def _needs_criteria(self) -> "PromptJudgePolicy":
+        if self.enabled and not any(c.strip() for c in self.criteria):
+            raise ValueError("criteria is required when the judge is enabled")
+        return self
+
+
 class CreatePromptVersionRequest(BaseModel):
     prompt_id: str = Field(..., min_length=1)
     version: int = Field(..., ge=1)
@@ -1094,6 +1138,9 @@ class CreatePromptVersionRequest(BaseModel):
     policy_version: str = Field(..., min_length=1)
     created_by: str = Field(..., min_length=1)
     status: str = Field(default="draft")
+    cache_policy: PromptCachePolicy = Field(default_factory=PromptCachePolicy)
+    rag_policy: PromptRagPolicy = Field(default_factory=PromptRagPolicy)
+    judge_policy: PromptJudgePolicy = Field(default_factory=PromptJudgePolicy)
 
 
 class AllowlistUpsertRequest(BaseModel):
@@ -2136,10 +2183,10 @@ def create_prompt_version(
         expected_output_schema=None,
         model_policy=payload.model_policy,
         policy_version=payload.policy_version,
-        cache_policy={"enabled": False},
+        cache_policy=payload.cache_policy.model_dump(),
         case_policy={"enabled": False},
-        rag_policy={"enabled": False},
-        judge_policy={"enabled": False},
+        rag_policy=payload.rag_policy.model_dump(),
+        judge_policy=payload.judge_policy.model_dump(),
         xai_policy={"enabled": False},
         review_prompt_template=None,
         created_by=payload.created_by,
@@ -3155,6 +3202,7 @@ def get_rag_domain(
                 "access_url": s.access_url,
                 "leakage_risk_level": s.leakage_risk_level,
                 "status": s.status,
+                "content_length": _rag_content_length(s),
             }
             for s in sources
         ],
@@ -3230,6 +3278,24 @@ def add_rag_source(
                 status_code=400, detail=f"Missing required field: {field}"
             )
 
+    if db.get(RagSource, data["source_id"]) is not None:
+        raise HTTPException(
+            status_code=400, detail="Source with this ID already exists"
+        )
+    content = data.get("content")
+    if content is not None:
+        if data.get("source_type") != rag_retrieval.SEARCHABLE_TYPE:
+            raise HTTPException(
+                status_code=400, detail="Only a document source can hold content"
+            )
+        if not isinstance(content, str) or not content.strip():
+            raise HTTPException(status_code=400, detail="content must be text")
+        if len(content) > rag_retrieval.MAX_CONTENT_CHARS:
+            raise HTTPException(
+                status_code=413,
+                detail=f"content is over {rag_retrieval.MAX_CONTENT_CHARS} characters",
+            )
+
     source = RagSource(
         source_id=data["source_id"],
         domain_id=domain_id,
@@ -3239,6 +3305,7 @@ def add_rag_source(
         description=data.get("description"),
         leakage_risk_level=data.get("leakage_risk_level", "low"),
         redaction_rules=data.get("redaction_rules"),
+        source_metadata={"content": content} if content is not None else None,
     )
     db.add(source)
     db.commit()
@@ -3278,10 +3345,133 @@ def list_rag_sources(
             "description": s.description,
             "leakage_risk_level": s.leakage_risk_level,
             "status": s.status,
+            "content_length": _rag_content_length(s),
             "created_at": s.created_at.isoformat() if s.created_at else None,
         }
         for s in sources
     ]
+
+
+def _rag_content_length(source: RagSource) -> int:
+    content = (source.source_metadata or {}).get("content")
+    return len(content) if isinstance(content, str) else 0
+
+
+def _rag_source_or_404(db: Session, domain_id: str, source_id: str) -> RagSource:
+    source = (
+        db.query(RagSource)
+        .filter(RagSource.domain_id == domain_id, RagSource.source_id == source_id)
+        .first()
+    )
+    if not source:
+        raise HTTPException(status_code=404, detail="RAG source not found")
+    return source
+
+
+def _audit_rag(
+    db: Session, identity: AdminIdentity, role: str, action: str, **target: Any
+) -> None:
+    db.add(
+        AdminAudit(
+            trace_id=str(uuid4()),
+            actor_user_id=identity.user_id,
+            actor_role=role,
+            action=action,
+            target=target,
+        )
+    )
+
+
+@router.get("/admin/api/rag-domains/{domain_id}/sources/{source_id}")
+def get_rag_source(
+    domain_id: str,
+    source_id: str,
+    db: Session = Depends(get_db),
+    _: None = Depends(require_admin),
+    x_admin_role: Optional[str] = Header(default=None, alias="X-Admin-Role"),
+):
+    """One source with its text, so that an approver can read it first."""
+    require_admin_permission(db, "rag:read", x_admin_role)
+    source = _rag_source_or_404(db, domain_id, source_id)
+    return {
+        "source_id": source.source_id,
+        "domain_id": source.domain_id,
+        "source_name": source.source_name,
+        "source_type": source.source_type,
+        "leakage_risk_level": source.leakage_risk_level,
+        "status": source.status,
+        "content": (source.source_metadata or {}).get("content"),
+    }
+
+
+@router.post("/admin/api/rag-domains/{domain_id}/sources/{source_id}/approve")
+def approve_rag_source(
+    domain_id: str,
+    source_id: str,
+    db: Session = Depends(get_db),
+    identity: AdminIdentity = Depends(require_admin),
+    __: None = Depends(require_step_up),
+    x_admin_role: Optional[str] = Header(default=None, alias="X-Admin-Role"),
+):
+    """Let retrieval use a source. Its text cannot be changed afterwards."""
+    role = require_admin_permission(db, "rag:approve", x_admin_role)
+    source = _rag_source_or_404(db, domain_id, source_id)
+    if source.status != "draft":
+        raise HTTPException(status_code=409, detail=f"Source is {source.status}")
+    source.status = "approved"
+    source.approved_at = datetime.now(timezone.utc)
+    _audit_rag(
+        db,
+        identity,
+        role,
+        "rag.source.approved",
+        domain_id=domain_id,
+        source_id=source_id,
+    )
+    db.commit()
+    return {"source_id": source.source_id, "status": source.status}
+
+
+@router.post("/admin/api/rag-domains/{domain_id}/sources/{source_id}/revoke")
+def revoke_rag_source(
+    domain_id: str,
+    source_id: str,
+    db: Session = Depends(get_db),
+    identity: AdminIdentity = Depends(require_admin),
+    x_admin_role: Optional[str] = Header(default=None, alias="X-Admin-Role"),
+):
+    """Stop retrieval from using a source, from the next request on."""
+    role = require_admin_permission(db, "rag:approve", x_admin_role)
+    source = _rag_source_or_404(db, domain_id, source_id)
+    source.status = "revoked"
+    _audit_rag(
+        db,
+        identity,
+        role,
+        "rag.source.revoked",
+        domain_id=domain_id,
+        source_id=source_id,
+    )
+    db.commit()
+    return {"source_id": source.source_id, "status": source.status}
+
+
+@router.post("/admin/api/rag-domains/{domain_id}/archive")
+def archive_rag_domain(
+    domain_id: str,
+    db: Session = Depends(get_db),
+    identity: AdminIdentity = Depends(require_admin),
+    x_admin_role: Optional[str] = Header(default=None, alias="X-Admin-Role"),
+):
+    """Stop retrieval from using any source of the domain."""
+    role = require_admin_permission(db, "rag:approve", x_admin_role)
+    domain = db.query(RagDomain).filter(RagDomain.domain_id == domain_id).first()
+    if not domain:
+        raise HTTPException(status_code=404, detail="RAG domain not found")
+    domain.status = "archived"
+    _audit_rag(db, identity, role, "rag.domain.archived", domain_id=domain_id)
+    db.commit()
+    return {"domain_id": domain.domain_id, "status": domain.status}
 
 
 @router.post("/admin/api/rag-domains/{domain_id}/approve")
@@ -3289,17 +3479,18 @@ def approve_rag_domain(
     domain_id: str,
     data: dict,
     db: Session = Depends(get_db),
-    _: None = Depends(require_admin),
+    identity: AdminIdentity = Depends(require_admin),
     __: None = Depends(require_step_up),
     x_admin_role: Optional[str] = Header(default=None, alias="X-Admin-Role"),
 ):
-    require_admin_permission(db, "rag:approve", x_admin_role)
-    """Approve a RAG domain (requires step-up verification in real scenario)"""
+    """Let retrieval use the approved sources of a domain."""
+    role = require_admin_permission(db, "rag:approve", x_admin_role)
     domain = db.query(RagDomain).filter(RagDomain.domain_id == domain_id).first()
     if not domain:
         raise HTTPException(status_code=404, detail="RAG domain not found")
 
     domain.status = "active"
+    _audit_rag(db, identity, role, "rag.domain.approved", domain_id=domain_id)
     db.commit()
 
     return {

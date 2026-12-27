@@ -48,7 +48,7 @@ from rai_gateway.evaluations.gates import (
     default_conditions_from_requirements,
     evaluate_gate_conditions,
 )
-from rai_gateway.evaluations.runners import get_runner
+from rai_gateway.evaluations.runners import get_runner, implemented_runner_types
 from rai_gateway.models.evaluations import (
     AssuranceRecord,
     DeploymentGate,
@@ -135,6 +135,8 @@ class EvaluationService:
         version: int | None = None,
     ) -> dict[str, Any]:
         self._validate_ai_system_ownership(ai_system_id)
+        if runner_type not in implemented_runner_types():
+            raise EvaluationConflictError(f"Unknown runner type {runner_type!r}")
         if version is None:
             latest = (
                 self._db.query(EvaluationSuite)
@@ -286,6 +288,7 @@ class EvaluationService:
                     "label": rt.value.replace("_", " ").title(),
                 }
                 for rt in RunnerType
+                if rt.value in implemented_runner_types()
             ],
             "live_assurance_runner_types": sorted(LIVE_ASSURANCE_RUNNER_TYPES),
         }
@@ -757,6 +760,12 @@ class EvaluationService:
         injected so live evidence is bound to the exact Agent Version.
         """
         cfg = dict(suite_config or {})
+        if runner_type == RunnerType.EXTERNAL_SCANNER.value:
+            return {
+                **cfg,
+                "agent_version_id": str(version.id),
+                "agent_config_digest": version.configuration_digest,
+            }
         if runner_type != RunnerType.AGENT.value:
             return cfg
 
@@ -1870,7 +1879,9 @@ class EvaluationService:
         if cur.assessment is None or cur.assessment.approved_at is None:
             return False
         approved = cur.assessment.approved_at
-        approved = approved if approved.tzinfo else approved.replace(tzinfo=timezone.utc)
+        approved = (
+            approved if approved.tzinfo else approved.replace(tzinfo=timezone.utc)
+        )
         open_rows = (
             self._db.query(ReassessmentTrigger)
             .filter(
@@ -1887,7 +1898,9 @@ class EvaluationService:
         for t in open_rows:
             created = t.created_at
             if created is not None:
-                created = created if created.tzinfo else created.replace(tzinfo=timezone.utc)
+                created = (
+                    created if created.tzinfo else created.replace(tzinfo=timezone.utc)
+                )
                 if approved < created:
                     return False
         return True
