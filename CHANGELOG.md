@@ -31,8 +31,13 @@ and a vulnerability report as release assets. See the
 - Runtime decisions, executions and admin actions are sealed into the tamper-evident audit chain and queued for SIEM export. `GET /v1/audit-integrity/verify` checks the chain. Set `AUDIT_INTEGRITY_HMAC_KEY` in production.
 - `rai-runtime-worker` in Docker Compose and Helm. Approval expiry, webhooks and SIEM export were not running in these deployments before.
 
+- Scheduled maintenance in `rai-runtime-worker`, every `MAINTENANCE_INTERVAL_SECONDS` (default 300): governance exceptions past their end date expire, periodic reviews open when due, and the anomaly rules run for AI systems with recent activity (`ANOMALY_DETECTION_ENABLED`, on by default). Nothing ran these on time before. Deleting evidence and prompt text past its retention date is off until you set `RETENTION_PURGE_ENABLED=true`. See `docs/operations/SCHEDULED_MAINTENANCE.md`.
+
 ### Fixed
 
+- `POST /v1/auth/login` with the bootstrap admin works on a new database. It was refused until somebody signed in through the console once.
+- Evidence retention counts from the last activity, not from the start, so a conversation still in use is not eligible for purge.
+- Purging a trajectory that had a prompt capture record, risk finding or session attached failed. The capture record is now deleted with it; findings, interventions and sessions stay without the link.
 - Onboarding activation and verification now do what they say. Activation turns on exactly the reviewed rules and budgets, or none if one changed. Verification asks the live policy and budget engines, and reports `INCOMPLETE` when a check could not run. Both were placeholders before, and starting them failed. See `docs/onboarding/step-07-activation-verification.md`.
 - Two migrations shared revision `c7d8e9f0a1b2`, so `alembic upgrade head` failed on a new database. The assessment approval migration is now `c8d9e0f1a2b4`.
 

@@ -238,7 +238,8 @@ services:
       start_period: 30s
       retries: 3
 
-  # Approval expiry, webhooks, tamper-evident audit sealing and SIEM export.
+  # Approval expiry, webhooks, tamper-evident audit sealing, SIEM export and
+  # scheduled maintenance.
   rai-runtime-worker:
     build: .
     command: ["rai-worker", "runtime-events", "--interval", "5"]

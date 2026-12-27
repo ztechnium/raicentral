@@ -258,6 +258,12 @@ class Settings(BaseSettings):
     # When true, upstream provider keys come from credential refs + grants only.
     provider_gateway_isolated_credentials: bool = False
     approval_webhooks_enabled: bool = True
+    # Periodic maintenance in the runtime-events worker (workers/maintenance.py).
+    maintenance_interval_seconds: float = 300.0
+    anomaly_detection_enabled: bool = True
+    # Deletes evidence and prompt text past its retention date. Cannot be undone, so an
+    # operator turns it on.
+    retention_purge_enabled: bool = False
     webhook_allow_private_hosts: bool = False
     webhook_allow_http: bool = False
 

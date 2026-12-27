@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from rai_gateway.core.observability import generate_trace_id, log_admin_audit
 from rai_gateway.evidence.repository import EvidenceRepository
+from rai_gateway.models.database import Base
 from rai_gateway.models.evidence import (
     EvidenceArtifact,
     EvidenceEvent,
@@ -17,6 +18,7 @@ from rai_gateway.models.evidence import (
     EvidenceRelation,
     RuntimeTrajectory,
 )
+from rai_gateway.models.prompt_capture import PromptCaptureRecord
 
 DEFAULT_RETENTION_DAYS = 90
 
@@ -72,7 +74,20 @@ class EvidenceRetentionService:
         self.apply_defaults(trajectory)
         if trajectory.legal_hold:
             return False, "LEGAL_HOLD_ACTIVE"
+        # The stored date counts from the start. Activity since then extends it.
+        last_active = self.compute_eligible_for_purge_at(
+            anchor=trajectory.ended_at
+            or trajectory.last_event_at
+            or trajectory.started_at,
+            retention_days=trajectory.retention_days,
+        )
         eligible_at = trajectory.eligible_for_purge_at
+        if last_active is None:
+            eligible_at = None
+        elif eligible_at is not None and last_active > eligible_at:
+            eligible_at = last_active
+        if eligible_at != trajectory.eligible_for_purge_at:
+            self._repo.update_trajectory(trajectory, eligible_for_purge_at=eligible_at)
         if eligible_at is None:
             return False, "NO_PURGE_DATE"
         current = now or _utcnow()
@@ -197,6 +212,10 @@ class EvidenceRetentionService:
             "relations": relations.count(),
             "artifacts": artifacts.count(),
         }
+        self._db.query(PromptCaptureRecord).filter(
+            PromptCaptureRecord.trajectory_id == trajectory_id
+        ).delete(synchronize_session=False)
+        self._detach_references(trajectory_id)
         artifacts.delete(synchronize_session=False)
         relations.delete(synchronize_session=False)
         findings.delete(synchronize_session=False)
@@ -216,6 +235,20 @@ class EvidenceRetentionService:
             reason=reason,
         )
         return {"trajectory_id": str(trajectory_id), "deleted": counts}
+
+    def _detach_references(self, trajectory_id: UUID) -> None:
+        """Risk findings, interventions and sessions outlive the evidence they cite."""
+        for table in Base.metadata.sorted_tables:
+            for key in table.foreign_keys:
+                if (
+                    key.column.table is RuntimeTrajectory.__table__
+                    and key.parent.nullable
+                ):
+                    self._db.execute(
+                        table.update()
+                        .where(key.parent == trajectory_id)
+                        .values({key.parent: None})
+                    )
 
     def list_eligible_for_purge(
         self,

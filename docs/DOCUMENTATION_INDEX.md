@@ -51,6 +51,7 @@ Start with the [README](../README.md). [Current status](releases/SYSTEM_STATUS.m
 - [Authorization performance](operations/AUTHORIZATION_PERFORMANCE.md)
 - [Runtime reliability](operations/RUNTIME_RELIABILITY.md)
 - [Production operations](operations/PRODUCTION_OPERATIONS.md)
+- [Scheduled maintenance](operations/SCHEDULED_MAINTENANCE.md)
 - [Bypass prevention](operations/BYPASS_PREVENTION.md)
 - [API compatibility](operations/API_COMPATIBILITY.md)
 - [Instance / tenant data model](operations/TENANT_OWNERSHIP_MAP.md)

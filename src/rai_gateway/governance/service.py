@@ -1214,9 +1214,14 @@ class GovernanceService:
         self, *, actor: str = "system"
     ) -> list[dict[str, Any]]:
         now = _utcnow()
-        q = self._db.query(PeriodicReviewSchedule).filter(
-            PeriodicReviewSchedule.enabled.is_(True),
-            PeriodicReviewSchedule.next_due_at <= now,
+        q = (
+            self._db.query(PeriodicReviewSchedule)
+            .join(AISystem, AISystem.id == PeriodicReviewSchedule.ai_system_id)
+            .filter(
+                PeriodicReviewSchedule.enabled.is_(True),
+                PeriodicReviewSchedule.next_due_at <= now,
+                AISystem.status != "RETIRED",
+            )
         )
         created: list[dict[str, Any]] = []
         for schedule in q.all():

@@ -1,4 +1,5 @@
-"""Runtime events worker: approval expiry, webhooks, audit sealing and SIEM export."""
+"""Runtime events worker: approval expiry, webhooks, audit sealing, SIEM export and
+periodic maintenance."""
 
 from __future__ import annotations
 
@@ -13,6 +14,7 @@ from rai_gateway.approval.service import ApprovalService
 from rai_gateway.core.config import settings
 from rai_gateway.core.database import SessionLocal
 from rai_gateway.models.events import EventOutbox
+from rai_gateway.workers.maintenance import run_maintenance
 
 logger = logging.getLogger(__name__)
 
@@ -141,7 +143,16 @@ def run_once(db: Session | None = None) -> dict[str, int]:
 
 
 def run_loop(*, interval_seconds: float = 5.0) -> None:
+    next_maintenance = 0.0
     while True:
+        if time.monotonic() >= next_maintenance:
+            next_maintenance = time.monotonic() + settings.maintenance_interval_seconds
+            try:
+                done = {k: v for k, v in run_maintenance().items() if v}
+                if done:
+                    print(f"[maintenance] {done}")
+            except Exception:  # noqa: BLE001 — e.g. the database is restarting
+                logger.exception("Maintenance pass failed")
         try:
             stats = run_once()
         except Exception:  # noqa: BLE001 — e.g. the database is restarting
@@ -175,7 +186,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     if args.once:
-        stats = run_once()
+        stats = {**run_once(), **run_maintenance()}
         print(stats)
         return 0
     run_loop(interval_seconds=args.interval)
