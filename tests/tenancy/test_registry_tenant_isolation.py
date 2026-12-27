@@ -308,7 +308,8 @@ def test_events_reach_only_the_webhooks_of_their_tenant(tenants, db_session):
         tenant_id=tenants["b_id"],
     )
     db_session.commit()
-    process_outbox_to_webhooks(db_session)
+    # Other tests leave older events in the queue.
+    process_outbox_to_webhooks(db_session, limit=100_000)
     reached = {
         row.endpoint_id
         for row in db_session.query(WebhookDelivery).filter(
