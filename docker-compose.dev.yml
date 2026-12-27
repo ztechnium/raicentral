@@ -19,11 +19,6 @@ services:
       - STEP_UP_TOKEN=${STEP_UP_TOKEN-}
       - ALLOW_SHARED_SECRET_STEP_UP=${ALLOW_SHARED_SECRET_STEP_UP:-false}
       - REQUIRE_API_KEY=true
-      - ENABLE_CACHE=true
-      - ENABLE_CASES=true
-      - ENABLE_RAG=false
-      - ENABLE_XAI=true
-      - ENABLE_ETHICS_EVAL=true
 
   rai-onboarding-worker:
     volumes:

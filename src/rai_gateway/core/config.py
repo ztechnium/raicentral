@@ -33,13 +33,11 @@ class Settings(BaseSettings):
     enable_cases: bool = True
     enable_rag: bool = False
     enable_judge: bool = False
-    enable_xai: bool = True
     enable_ethics_eval: bool = True
 
     # Security Configuration
     jwt_secret_key: str = "your-secret-key-change-in-production"
     jwt_algorithm: str = "HS256"
-    jwt_access_token_expire_minutes: int = 30
 
     # External Services - LLM Providers (Multi-Provider Support)
     # OpenAI
@@ -80,10 +78,6 @@ class Settings(BaseSettings):
     # Ollama (local/on-prem)
     ollama_endpoint: str = "http://localhost:11434"
     provider_gateway_ollama_enabled: bool = False
-    provider_gateway_ollama_allowlist: str = "localhost,127.0.0.1"
-
-    # Data Classification Service
-    data_classification_url: Optional[str] = None
 
     # Runtime Auth
     # If true, /v1/execute requires a valid X-API-Key.
@@ -91,7 +85,6 @@ class Settings(BaseSettings):
 
     # Cache Configuration
     redis_url: str = "redis://localhost:6379"
-    cache_ttl_seconds: int = 3600
 
     # Content Rule evaluator (LLM-as-judge). When CONTENT_EVALUATOR_PROVIDER is set it is
     # the default for every AI system that has no evaluator row of its own, and
@@ -353,8 +346,6 @@ class Settings(BaseSettings):
     cors_allowed_origins: str = "http://localhost:3000"
     cors_allow_credentials: bool = True
     cors_allow_methods: str = "*"
-    # Include X-Admin-Token — control-plane-ui sends it on every fetch when
-    # NEXT_PUBLIC_ADMIN_TOKEN is set; omitting it fails browser preflight (400).
     # Include X-RAI-Agent-Key — the enforcement test console sends the runtime
     # credential from the browser; omitting it fails that preflight (400).
     # Include Idempotency-Key — onboarding writes (AI test, sources) send it directly from the browser.

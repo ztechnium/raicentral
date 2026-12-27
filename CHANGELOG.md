@@ -48,12 +48,16 @@ and a vulnerability report as release assets. See the
 
 ### Changed
 
+- `.env.example` and `.env.production.example` are rewritten: required settings first, a description for each, and every setting in the production file. A test keeps them complete. Placeholder MCP hosts and a Vertex AI evaluator are no longer preset.
+- Removed settings that nothing read: `CACHE_TTL_SECONDS`, `DATA_CLASSIFICATION_URL`, `ENABLE_XAI`, `JWT_ACCESS_TOKEN_EXPIRE_MINUTES` and `PROVIDER_GATEWAY_OLLAMA_ALLOWLIST`. An old `.env` that still has them works.
 - Removed `OBJECT_STORAGE_BACKEND`, `OBJECT_STORAGE_BUCKET`, `OBJECT_STORAGE_ENDPOINT` and the Helm `objectStorage` values. Nothing read them: RAI keeps its data in PostgreSQL and onboarding files on a volume.
 - **Open runtime sandbox sessions are now enforced.** Tool calls by that runtime identity are denied with `SANDBOX_DENIED` when a path, host or command in the arguments is outside the profile. Until now a session had an effect only if somebody called `/v1/runtime-sandbox/authorize`. Close sessions you do not want enforced. This is still not a container: see `docs/developer/RUNTIME_SANDBOX_AND_PEER_TRUST.md`.
 - License signatures are no longer checked with the built-in development key in production. Set `RAI_LICENSE_SIGNING_KEY`.
 
 ### Fixed
 
+- Startup security messages name the real variables (`JWT_SECRET_KEY`, not `RAI_JWT_SECRET_KEY`).
+- Docker Compose lets browsers send `X-Tenant-ID`, and `docker-compose.dev.yml` no longer overrides `ENABLE_RAG` and other feature flags from `.env`.
 - `SDK_RATE_LIMIT_PER_MINUTE` now sets the SDK rate limit. It was fixed at 600.
 - An approved message no longer skips the guardrails, and only the agent that asked can use the approval.
 - Amazon Bedrock works on the AI Gateway and `/v1/execute`. Gateway requests were sent without an AWS signature, so AWS refused them. Policy now decides on the model in the URL, which is the one AWS runs, instead of the one named in the body, and usage is read from Converse, InvokeModel and streamed responses.

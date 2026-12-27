@@ -2636,7 +2636,6 @@ def list_feature_flags(_: None = Depends(require_admin)):
         {"key": "ENABLE_CASES", "enabled": bool(settings.enable_cases)},
         {"key": "ENABLE_RAG", "enabled": bool(settings.enable_rag)},
         {"key": "ENABLE_JUDGE", "enabled": bool(settings.enable_judge)},
-        {"key": "ENABLE_XAI", "enabled": bool(settings.enable_xai)},
         {"key": "ENABLE_ETHICS_EVAL", "enabled": bool(settings.enable_ethics_eval)},
     ]
 
