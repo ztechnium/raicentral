@@ -65,6 +65,5 @@ def assert_core_paths_ungated(*, src_root: Path) -> None:
     violations = core_paths_import_licensing(src_root=src_root)
     if violations:
         raise AssertionError(
-            "Core governance packages must not import licensing gates: "
-            f"{violations}"
+            f"Core governance packages must not import licensing gates: {violations}"
         )

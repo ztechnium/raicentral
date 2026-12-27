@@ -15,16 +15,17 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.dialects.postgresql import UUID
-from sqlalchemy import text
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 
 from rai_gateway.models.database import Base
+from rai_gateway.models.tenant_owned import TenantOwned
 
 
-class AISystem(Base):
+class AISystem(TenantOwned, Base):
     __tablename__ = "ai_systems"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -138,7 +139,7 @@ class AgentVersion(Base):
     risk_assessments = relationship("RiskAssessment", back_populates="agent_version")
 
 
-class ModelResource(Base):
+class ModelResource(TenantOwned, Base):
     __tablename__ = "model_resources"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -158,7 +159,7 @@ class ModelResource(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
-class ToolResource(Base):
+class ToolResource(TenantOwned, Base):
     __tablename__ = "tool_resources"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -180,7 +181,7 @@ class ToolResource(Base):
     mcp_server = relationship("MCPServer", back_populates="tools")
 
 
-class MCPServer(Base):
+class MCPServer(TenantOwned, Base):
     __tablename__ = "mcp_servers"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -199,7 +200,7 @@ class MCPServer(Base):
     tools = relationship("ToolResource", back_populates="mcp_server")
 
 
-class ExternalService(Base):
+class ExternalService(TenantOwned, Base):
     __tablename__ = "external_services"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -217,7 +218,7 @@ class ExternalService(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
-class DataSource(Base):
+class DataSource(TenantOwned, Base):
     __tablename__ = "data_sources"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)

@@ -2,7 +2,21 @@
 
 Core governance binding for **isolated execution** of agent tool actions, **basic peer trust** between runtime identities, and **kill-switch fail-closed** behavior.
 
-This package does **not** ship a container/VM runtime. It authorizes actions against declared sandbox constraints and records peer-trust receipts. Escape attempts are classified and denied server-side.
+**This is not a container or VM.** RaiCentral never runs the tool in isolation. It decides whether a tool call may go ahead, from the arguments of that call. Something the arguments do not show (what a script does once it runs, a symbolic link inside an allowed folder) is not stopped here. For real isolation, run the agent in a container with its own network and file limits, and use a sandbox session as a second layer.
+
+## What an open session enforces
+
+While a runtime identity has an open session, every MCP or tool call it makes through RaiCentral (`/v1/runtime/actions/*`, the MCP gateway, client hooks and framework events) is checked against the session's profile:
+
+| In the arguments | Checked against |
+|---|---|
+| A path field (`path`, `file_path`, `cwd`, ...) or a `file:` URL | `allowed_path_roots` |
+| A URL value, or a `url`, `host` or `endpoint` field | `network_mode` and `network_allowlist` |
+| A `command`, `cmd`, `shell` or `script` field | `allow_shell` |
+
+A call outside the profile is denied with `SANDBOX_DENIED`, and the receipt says why. If several sessions are open, all of them apply. An error during the check denies the call with `SANDBOX_UNAVAILABLE`. An identity with no open session is not restricted by this feature.
+
+URLs inside longer text and commands inside free text are not detected. Model calls through the provider proxy are not checked.
 
 ## Concepts
 
@@ -36,7 +50,7 @@ Prefix: `/v1/runtime-sandbox`
 - `GET|POST /profiles`, `GET /profiles/{id}`
 - `GET|POST /sessions`, `GET /sessions/{id}`, `POST /sessions/{id}/close`
 - `POST /peer-verify`, `GET /peer-receipts`
-- `POST /authorize`
+- `POST /authorize` (try one action against a session; open sessions are enforced without calling this)
 
 ## Console
 
@@ -51,4 +65,4 @@ Risk → **Runtime Sandbox** lists profiles, sessions, and recent peer-trust rec
 ## Non-goals
 
 - Full PKI mesh or continuous enterprise isolation (premium)
-- Replacing network enforcement or ACS TOOL_HOOK wiring (callers may invoke authorize)
+- Replacing container isolation or network enforcement

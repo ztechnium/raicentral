@@ -23,6 +23,7 @@ from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func, true
 
 from rai_gateway.models.database import Base
+from rai_gateway.models.tenant_owned import TenantOwned, tenant_key
 
 
 class EvaluationSuite(Base):
@@ -363,7 +364,7 @@ class AssuranceRecord(Base):
     decision_package = Column(JSON, nullable=True)
 
 
-class ReadinessPolicy(Base):
+class ReadinessPolicy(TenantOwned, Base):
     """Append-only, revisioned readiness policy.
 
     ``ai_system_id`` NULL = instance default. Effective policy for a scope is the
@@ -377,14 +378,18 @@ class ReadinessPolicy(Base):
         # (a tie would make the effective mode ambiguous).
         Index(
             "uq_readiness_policy_rev_system",
-            "ai_system_id", "environment", "revision",
+            "ai_system_id",
+            "environment",
+            "revision",
             unique=True,
             postgresql_where=text("ai_system_id IS NOT NULL"),
             sqlite_where=text("ai_system_id IS NOT NULL"),
         ),
         Index(
             "uq_readiness_policy_rev_default",
-            "environment", "revision",
+            "environment",
+            "revision",
+            tenant_key(),
             unique=True,
             postgresql_where=text("ai_system_id IS NULL"),
             sqlite_where=text("ai_system_id IS NULL"),

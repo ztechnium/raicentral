@@ -19,6 +19,7 @@ import logging
 import time
 from collections.abc import Callable
 from contextlib import AbstractContextManager, contextmanager
+from contextvars import ContextVar
 from dataclasses import replace
 from typing import Any
 
@@ -27,6 +28,7 @@ from starlette.concurrency import run_in_threadpool
 
 from rai_gateway.core.config import settings
 from rai_gateway.core.observability import generate_trace_id
+from rai_gateway.core.tenant_scope import current_scope, set_scope
 from rai_gateway.models.registry import ModelResource
 from rai_gateway.provider_gateway import errors
 from rai_gateway.provider_gateway.adapters.base import ProviderProtocolAdapter
@@ -80,11 +82,20 @@ def _route_header(request: ProxyRequest) -> str | None:
     return name or None
 
 
+# The session the caller authenticated in. Its tenant applies to the others we open.
+_request_session: ContextVar[Session | None] = ContextVar(
+    "provider_gateway_request_session", default=None
+)
+
+
 @contextmanager
 def default_session_scope():
     from rai_gateway.core.database import SessionLocal
 
     session = SessionLocal()
+    request_session = _request_session.get()
+    if request_session is not None:
+        set_scope(session, current_scope(request_session))
     try:
         yield session
     finally:
@@ -170,6 +181,7 @@ class ProviderProxy:
         self._bg_tasks: set[Any] = set()
 
     async def handle(self, request: ProxyRequest, *, db: Session) -> ProxyResponse:
+        _request_session.set(db)
         try:
             route_name = _route_header(request)
             if route_name:

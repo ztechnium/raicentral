@@ -170,32 +170,35 @@ def resolve_tenant_context(
 
     Raises RaiException when the user has no active membership.
     """
+    from rai_gateway.core.tenant_scope import tenant_scope
     from rai_gateway.tenancy.service import resolve_tenant_for_memberships
 
-    now = datetime.now(timezone.utc)
-    memberships = (
-        db.query(OrganizationMembership)
-        .filter(
-            OrganizationMembership.user_id == principal.user_id,
-            OrganizationMembership.status == MembershipStatus.ACTIVE.value,
-        )
-        .all()
-    )
-
-    active: list[OrganizationMembership] = []
-    for membership in memberships:
-        if _membership_currently_valid(membership, now=now):
-            active.append(membership)
-
-    if not active:
-        raise RaiException(
-            error_code=ErrorCode.NOT_ALLOWED,
-            message="No active membership",
+    # Memberships in every tenant decide which one applies.
+    with tenant_scope(db, None):
+        now = datetime.now(timezone.utc)
+        memberships = (
+            db.query(OrganizationMembership)
+            .filter(
+                OrganizationMembership.user_id == principal.user_id,
+                OrganizationMembership.status == MembershipStatus.ACTIVE.value,
+            )
+            .all()
         )
 
-    tenant = resolve_tenant_for_memberships(
-        db, active, requested_tenant_id=requested_tenant_id
-    )
+        active: list[OrganizationMembership] = []
+        for membership in memberships:
+            if _membership_currently_valid(membership, now=now):
+                active.append(membership)
+
+        if not active:
+            raise RaiException(
+                error_code=ErrorCode.NOT_ALLOWED,
+                message="No active membership",
+            )
+
+        tenant = resolve_tenant_for_memberships(
+            db, active, requested_tenant_id=requested_tenant_id
+        )
 
     scoped = [m for m in active if m.tenant_id is None or m.tenant_id == tenant.id]
     tenant_roles = tuple(sorted({m.role for m in scoped}))
@@ -294,6 +297,7 @@ def require_user(
                 auth_time=token_principal.auth_time,
             )
             _store_principal(request, principal)
+            _limit_to_tenant(request, db, principal)
             _apply_profile_guard(request, db, principal)
             return principal
 
@@ -319,6 +323,7 @@ def require_user(
             auth_time=token_identity.auth_time,
         )
         _store_principal(request, principal)
+        _limit_to_tenant(request, db, principal)
         _apply_profile_guard(request, db, principal)
         return principal
 
@@ -329,12 +334,19 @@ def require_user(
             session_id=None,
             platform_roles=("admin",),
         )
+        _limit_to_tenant(request, db, principal)
         return _store_principal(request, principal)
 
     raise RaiException(
         error_code=ErrorCode.UNAUTHENTICATED,
         message="Authentication required",
     )
+
+
+def _limit_to_tenant(request: Request, db: Session, principal: Principal) -> None:
+    from rai_gateway.core.tenant_scope import scope_to_user
+
+    scope_to_user(db, principal, request.headers.get("X-Tenant-ID"))
 
 
 def _apply_profile_guard(request: Request, db: Session, principal: Principal) -> None:
@@ -350,7 +362,10 @@ def require_tenant(
     x_tenant_id: Optional[str] = Header(default=None, alias="X-Tenant-ID"),
 ) -> TenantContext:
     """Resolve the caller's memberships into a TenantContext."""
+    from rai_gateway.core.tenant_scope import scope_for_tenant, set_scope
+
     tenant = resolve_tenant_context(db, principal, requested_tenant_id=x_tenant_id)
+    set_scope(db, scope_for_tenant(db, tenant.tenant_id))
     return _store_tenant(request, tenant)
 
 
@@ -364,7 +379,10 @@ def require_organization_member(
 
     Platform roles do not grant product access by themselves.
     """
+    from rai_gateway.core.tenant_scope import scope_for_tenant, set_scope
+
     tenant = resolve_tenant_context(db, principal, requested_tenant_id=x_tenant_id)
+    set_scope(db, scope_for_tenant(db, tenant.tenant_id))
     return _store_tenant(request, tenant)
 
 

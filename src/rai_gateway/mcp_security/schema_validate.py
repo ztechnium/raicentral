@@ -25,9 +25,7 @@ def _type_ok(value: Any, expected: str) -> bool:
     return isinstance(value, py)
 
 
-def validate_against_schema(
-    instance: Any, schema: dict[str, Any] | None
-) -> list[str]:
+def validate_against_schema(instance: Any, schema: dict[str, Any] | None) -> list[str]:
     """Return a list of validation error messages (empty if ok)."""
     if not schema:
         return []
@@ -49,9 +47,7 @@ def _validate(
             errors.append(f"{path}: expected type {expected_type}")
             return
     elif isinstance(expected_type, list):
-        if not any(
-            isinstance(t, str) and _type_ok(instance, t) for t in expected_type
-        ):
+        if not any(isinstance(t, str) and _type_ok(instance, t) for t in expected_type):
             errors.append(f"{path}: expected one of types {expected_type}")
             return
 

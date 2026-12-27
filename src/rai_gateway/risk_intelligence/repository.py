@@ -149,8 +149,11 @@ class RiskIntelligenceRepository:
         from rai_gateway.risk_intelligence.review_bridge import enqueue
 
         enqueue(
-            self._db, event_type="SIGNAL", source_id=row.id,
-            ai_system_id=row.ai_system_id, agent_version_id=row.agent_version_id,
+            self._db,
+            event_type="SIGNAL",
+            source_id=row.id,
+            ai_system_id=row.ai_system_id,
+            agent_version_id=row.agent_version_id,
         )
         return row
 
@@ -252,8 +255,11 @@ class RiskIntelligenceRepository:
 
         enqueue_finding_alert(self._db, row)
         enqueue(
-            self._db, event_type="FINDING", source_id=row.id,
-            ai_system_id=row.ai_system_id, agent_version_id=row.agent_version_id,
+            self._db,
+            event_type="FINDING",
+            source_id=row.id,
+            ai_system_id=row.ai_system_id,
+            agent_version_id=row.agent_version_id,
         )
         return row
 

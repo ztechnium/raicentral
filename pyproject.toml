@@ -48,6 +48,7 @@ dependencies = [
     "python-docx>=1.2.0",
     "defusedxml>=0.7.1",
     "mcp>=2.3.0",
+    "botocore>=1.45.8",
 ]
 
 [project.scripts]

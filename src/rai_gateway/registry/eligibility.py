@@ -209,7 +209,8 @@ class EligibilityService:
             )
             if result.eligible:
                 legacy = [
-                    c for c in result.checks
+                    c
+                    for c in result.checks
                     if c.failing and not c.blocking and c.code == "REQUIREMENTS"
                 ]
                 if legacy:

@@ -26,7 +26,9 @@ from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from rai_gateway.core.config import settings
+from rai_gateway.core.errors import ErrorCode, RaiException
 from rai_gateway.core.observability import logger
+from rai_gateway.core.tenant_scope import multi_tenant
 from rai_gateway.governance.domain import GovernanceRole
 from rai_gateway.models.database import Base
 
@@ -78,9 +80,7 @@ def _wipe_database(db: Session, *, keep_user_id: str) -> dict[str, int]:
     if demo_ids:
         db.execute(delete(AuthSession).where(AuthSession.user_id.in_(demo_ids)))
         db.execute(delete(UserRole).where(UserRole.user_id.in_(demo_ids)))
-        db.execute(
-            delete(AdminCredential).where(AdminCredential.user_id.in_(demo_ids))
-        )
+        db.execute(delete(AdminCredential).where(AdminCredential.user_id.in_(demo_ids)))
         db.execute(delete(UserAccount).where(UserAccount.user_id.in_(demo_ids)))
 
     # Revoke every other user's sessions; the acting admin stays signed in.
@@ -135,6 +135,12 @@ def reset_organization(
     trace_id: str = "",
 ) -> dict[str, Any]:
     """Erase all organization data and re-seed a blank organization."""
+    if multi_tenant():
+        # Every table is emptied, so this would erase the other tenants too.
+        raise RaiException(
+            error_code=ErrorCode.NOT_ALLOWED,
+            message="Organization reset is not available in multi-tenant mode",
+        )
     from rai_gateway.governance.service import GovernanceService
     from rai_gateway.models.governance import (
         OrganizationGovernanceProfile,

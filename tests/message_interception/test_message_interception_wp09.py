@@ -66,9 +66,7 @@ def test_binding_digest_stable_and_sensitive_to_content_or_destination() -> None
     assert b1 == b2
     assert len(b1) == 64
     assert destination_digest(dest) == destination_digest(
-        DestinationBinding(
-            kind=dest.kind, identifier=dest.identifier, attributes={}
-        )
+        DestinationBinding(kind=dest.kind, identifier=dest.identifier, attributes={})
     )
     mutated_content = binding_digest(
         direction=MessageDirection.INPUT.value, destination=dest, content=c2
@@ -183,9 +181,7 @@ def test_require_approval_and_resume_with_binding(db_session) -> None:
     )
     db_session.commit()
     assert resumed.allowed is True
-    assert (
-        resumed.reason_code == MessageInterceptionReasonCode.APPROVAL_GRANTED.value
-    )
+    assert resumed.reason_code == MessageInterceptionReasonCode.APPROVAL_GRANTED.value
 
 
 def test_approval_rejects_mutated_content_negative(db_session) -> None:
@@ -324,8 +320,7 @@ def test_streaming_unevaluated_tail_fails_closed_negative() -> None:
     final = gate.finalize()
     assert final.withheld is True
     assert (
-        final.reason_code
-        == MessageInterceptionReasonCode.STREAM_UNEVALUATED_TAIL.value
+        final.reason_code == MessageInterceptionReasonCode.STREAM_UNEVALUATED_TAIL.value
     )
 
 
@@ -335,16 +330,13 @@ def test_streaming_finalize_without_verdict_fails_closed_negative() -> None:
     final = gate.finalize()
     assert final.withheld is True
     assert (
-        final.reason_code
-        == MessageInterceptionReasonCode.STREAM_UNEVALUATED_TAIL.value
+        final.reason_code == MessageInterceptionReasonCode.STREAM_UNEVALUATED_TAIL.value
     )
 
 
 def test_docs_describe_gate_and_streaming() -> None:
     root = Path(__file__).resolve().parents[2]
-    doc = (root / "docs/governance/MESSAGE_INTERCEPTION.md").read_text(
-        encoding="utf-8"
-    )
+    doc = (root / "docs/governance/MESSAGE_INTERCEPTION.md").read_text(encoding="utf-8")
     assert "binding_digest" in doc
     assert "BUFFERED" in doc
     assert "INCREMENTAL" in doc

@@ -19,7 +19,6 @@ from rai_gateway.licensing.guards import assert_core_paths_ungated
 from rai_gateway.licensing.service import LicenseService
 from rai_gateway.licensing.signing import sign_license_document, verify_license_document
 
-
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SRC_ROOT = REPO_ROOT / "src"
 SECRET = b"wp48-test-signing-secret"

@@ -33,7 +33,7 @@ def path_is_within_roots(path: str, roots: list[str]) -> bool:
     if not raw:
         return False
     # Reject null bytes and Windows drive escapes in this Core classifier.
-    if "\x00" in raw or (len(raw) >= 2 and raw[1] == ":"):
+    if "\x00" in raw or "\\" in raw or (len(raw) >= 2 and raw[1] == ":"):
         return False
     candidate = PurePosixPath("/" + raw.lstrip("/")).as_posix()
     # Collapse . and .. via PurePosixPath parts manually to avoid OS follow.
@@ -59,7 +59,7 @@ def path_is_within_roots(path: str, roots: list[str]) -> bool:
 
 def hostname_from_target(target: str) -> str | None:
     text = (target or "").strip()
-    if not text:
+    if not text or "\\" in text:
         return None
     if "://" in text:
         host = urlparse(text).hostname

@@ -78,9 +78,7 @@ def probe_sql(db: Session, pair: SyntheticTenantPair) -> SurfaceResult:
         )
     db.commit()
 
-    query = db.query(EventOutbox).filter(
-        EventOutbox.id.in_([own.id, foreign.id])
-    )
+    query = db.query(EventOutbox).filter(EventOutbox.id.in_([own.id, foreign.id]))
     scoped = filter_by_tenant(query, EventOutbox.tenant_id, pair.tenant_a_id).all()
     ids = {row.id for row in scoped}
     if own.id not in ids:
@@ -178,13 +176,11 @@ def probe_events(db: Session, pair: SyntheticTenantPair) -> SurfaceResult:
             evidence="Outbox payload missing tenant_id metadata",
         )
 
-    foreign_view = (
-        filter_by_tenant(
-            db.query(EventOutbox).filter(EventOutbox.id == row.id),
-            EventOutbox.tenant_id,
-            pair.tenant_b_id,
-        ).all()
-    )
+    foreign_view = filter_by_tenant(
+        db.query(EventOutbox).filter(EventOutbox.id == row.id),
+        EventOutbox.tenant_id,
+        pair.tenant_b_id,
+    ).all()
     if foreign_view:
         return SurfaceResult(
             surface=IsolationSurface.EVENTS,

@@ -11,15 +11,11 @@ import pytest
 from rai_gateway.evaluations.readiness import set_policy
 from rai_gateway.models.evaluations import AssuranceRecord, ReassessmentTrigger
 from rai_gateway.models.risk_intelligence import (
-    InterventionDecision,
     RiskReviewOutbox,
-    RiskSignal,
-    RuntimeRiskFinding,
 )
 from rai_gateway.registry.service import RegistryService
 from rai_gateway.risk_intelligence.repository import RiskIntelligenceRepository
 from rai_gateway.risk_intelligence.review_bridge import (
-    ReviewRules,
     RiskReviewBridge,
     enqueue,
     version_risk_summary,
@@ -44,7 +40,9 @@ def test_window_boundaries_dedupe_and_cap():
     at_end = _sig("HIGH", end)  # end exclusive
     before = _sig("CRITICAL", start - timedelta(seconds=1))
     dup = _sig("HIGH", start + timedelta(days=1), sid=inside.id)
-    r = compute_recent_score([inside, at_end, before, dup], window_start=start, window_end=end)
+    r = compute_recent_score(
+        [inside, at_end, before, dup], window_start=start, window_end=end
+    )
     assert r["signal_count"] == 1 and r["score"] == 30 and r["level"] == "MEDIUM"
     big = [_sig("CRITICAL", start + timedelta(hours=i)) for i in range(5)]
     r2 = compute_recent_score(big, window_start=start, window_end=end)
@@ -56,7 +54,9 @@ def test_replay_and_order_are_deterministic():
     start, end = NOW - timedelta(days=30), NOW
     sigs = [_sig("MEDIUM", start + timedelta(days=i)) for i in range(4)]
     a = compute_recent_score(sigs, window_start=start, window_end=end)
-    b = compute_recent_score(list(reversed(sigs)) + sigs, window_start=start, window_end=end)
+    b = compute_recent_score(
+        list(reversed(sigs)) + sigs, window_start=start, window_end=end
+    )
     assert a == b
 
 
@@ -64,7 +64,8 @@ def test_naive_datetimes_treated_as_utc():
     start, end = NOW - timedelta(days=1), NOW
     r = compute_recent_score(
         [_sig("LOW", (NOW - timedelta(hours=1)).replace(tzinfo=None))],
-        window_start=start, window_end=end,
+        window_start=start,
+        window_end=end,
     )
     assert r["signal_count"] == 1
 
@@ -87,10 +88,14 @@ def stack(db_session, test_organization):
 def _signal(db, system, agent, version, severity="HIGH", when=None):
     repo = RiskIntelligenceRepository(db)
     s = repo.create_signal(
-        ai_system_id=system.id, agent_id=agent.id,
+        ai_system_id=system.id,
+        agent_id=agent.id,
         agent_version_id=version.id if version else None,
-        signal_type="UNSAFE_TOOL_INTENT", source_type="RAI_AUTHORITATIVE",
-        confidence=1.0, severity=severity, occurred_at=when or datetime.now(timezone.utc),
+        signal_type="UNSAFE_TOOL_INTENT",
+        source_type="RAI_AUTHORITATIVE",
+        confidence=1.0,
+        severity=severity,
+        occurred_at=when or datetime.now(timezone.utc),
     )
     RiskStateService(db).apply_signal(s)
     return s
@@ -98,7 +103,9 @@ def _signal(db, system, agent, version, severity="HIGH", when=None):
 
 def _open(db, version_id=None, system_id=None):
     """Always scope: the test database is shared across tests."""
-    q = db.query(ReassessmentTrigger).filter(ReassessmentTrigger.status.in_(["REQUIRED", "IN_PROGRESS"]))
+    q = db.query(ReassessmentTrigger).filter(
+        ReassessmentTrigger.status.in_(["REQUIRED", "IN_PROGRESS"])
+    )
     if version_id:
         q = q.filter(ReassessmentTrigger.agent_version_id == version_id)
     if system_id:
@@ -126,8 +133,13 @@ def test_duplicate_delivery_is_idempotent(stack):
     db = reg._db
     s = _signal(db, system, agent, v1, "CRITICAL")
     for _ in range(3):  # duplicate enqueue of the same event
-        enqueue(db, event_type="SIGNAL", source_id=s.id, ai_system_id=system.id,
-                agent_version_id=v1.id)
+        enqueue(
+            db,
+            event_type="SIGNAL",
+            source_id=s.id,
+            ai_system_id=system.id,
+            agent_version_id=v1.id,
+        )
     assert db.query(RiskReviewOutbox).filter_by(source_id=s.id).count() == 1
     RiskReviewBridge(db).process_pending()
     RiskReviewBridge(db).process_pending()  # re-run after DONE: no-op
@@ -139,7 +151,9 @@ def test_failed_processing_is_retried_not_lost(stack, monkeypatch):
     db = reg._db
     _signal(db, system, agent, v1, "CRITICAL")
     bridge = RiskReviewBridge(db)
-    monkeypatch.setattr(bridge, "_on_signal", lambda row: (_ for _ in ()).throw(RuntimeError("boom")))
+    monkeypatch.setattr(
+        bridge, "_on_signal", lambda row: (_ for _ in ()).throw(RuntimeError("boom"))
+    )
     assert bridge.process_pending()["failed"] >= 1  # shared DB may hold other rows
     row = (
         db.query(RiskReviewOutbox)
@@ -157,8 +171,12 @@ def test_approved_assessment_unchanged_and_other_versions_unaffected(stack):
     reg, system, agent, v1, v2 = stack
     db = reg._db
     a = reg.create_risk_assessment(
-        ai_system_id=system.id, agent_version_id=v1.id, assessed_by="x",
-        risk_tier="LOW", overall_score=10, rationale="r",
+        ai_system_id=system.id,
+        agent_version_id=v1.id,
+        assessed_by="x",
+        risk_tier="LOW",
+        overall_score=10,
+        rationale="r",
     )
     reg.transition_risk_assessment(a.id, "SUBMITTED")
     reg.transition_risk_assessment(a.id, "APPROVED", actor="boss")
@@ -178,11 +196,18 @@ def test_unattributed_finding_stays_system_scoped(stack):
     reg, system, agent, v1, v2 = stack
     db = reg._db
     f = RiskIntelligenceRepository(db).create_finding(
-        ai_system_id=system.id, agent_id=agent.id, agent_version_id=None,
-        finding_type="X", severity="CRITICAL", title="no attribution", status="OPEN",
+        ai_system_id=system.id,
+        agent_id=agent.id,
+        agent_version_id=None,
+        finding_type="X",
+        severity="CRITICAL",
+        title="no attribution",
+        status="OPEN",
     )
     RiskReviewBridge(db).process_pending()
-    row = db.query(RiskReviewOutbox).filter_by(event_type="FINDING", source_id=f.id).one()
+    row = (
+        db.query(RiskReviewOutbox).filter_by(event_type="FINDING", source_id=f.id).one()
+    )
     assert row.outcome == "UNATTRIBUTED_SYSTEM_SCOPE"
     assert _open(db, system_id=system.id) == []
 
@@ -190,11 +215,17 @@ def test_unattributed_finding_stays_system_scoped(stack):
 def test_foreign_version_attribution_is_rejected(stack):
     reg, system, agent, v1, _ = stack
     db = reg._db
-    other = reg.create_ai_system(system_key=f"o-{uuid.uuid4().hex[:6]}", name="O", created_by="t")
+    other = reg.create_ai_system(
+        system_key=f"o-{uuid.uuid4().hex[:6]}", name="O", created_by="t"
+    )
     # signal claims ``other`` system but references system A's version
     s = RiskIntelligenceRepository(db).create_signal(
-        ai_system_id=other.id, agent_version_id=v1.id, signal_type="X",
-        source_type="RAI_AUTHORITATIVE", confidence=1.0, severity="CRITICAL",
+        ai_system_id=other.id,
+        agent_version_id=v1.id,
+        signal_type="X",
+        source_type="RAI_AUTHORITATIVE",
+        confidence=1.0,
+        severity="CRITICAL",
         occurred_at=datetime.now(timezone.utc),
     )
     RiskReviewBridge(db).process_pending()
@@ -206,15 +237,23 @@ def test_foreign_version_attribution_is_rejected(stack):
 
 def _critical_finding(db, system, agent, version):
     return RiskIntelligenceRepository(db).create_finding(
-        ai_system_id=system.id, agent_id=agent.id, agent_version_id=version.id,
-        finding_type="X", severity="CRITICAL", title="crit", status="OPEN",
+        ai_system_id=system.id,
+        agent_id=agent.id,
+        agent_version_id=version.id,
+        finding_type="X",
+        severity="CRITICAL",
+        title="crit",
+        status="OPEN",
     )
 
 
 def _valid_assurance(db, system, version):
     r = AssuranceRecord(
-        ai_system_id=system.id, agent_version_id=version.id, environment="PRODUCTION",
-        status="VALID", created_by="t",
+        ai_system_id=system.id,
+        agent_version_id=version.id,
+        environment="PRODUCTION",
+        status="VALID",
+        created_by="t",
     )
     db.add(r)
     db.commit()
@@ -236,8 +275,14 @@ def test_critical_finding_non_strict_reviews_but_keeps_assurance(stack):
 def test_critical_finding_strict_blocks_and_invalidates_only_affected_version(stack):
     reg, system, agent, v1, v2 = stack
     db = reg._db
-    set_policy(db, ai_system_id=system.id, environment="PRODUCTION", mode="STRICT",
-               reason="pilot", actor="g")
+    set_policy(
+        db,
+        ai_system_id=system.id,
+        environment="PRODUCTION",
+        mode="STRICT",
+        reason="pilot",
+        actor="g",
+    )
     a1, a2 = _valid_assurance(db, system, v1), _valid_assurance(db, system, v2)
     _critical_finding(db, system, agent, v1)
     RiskReviewBridge(db).process_pending()
@@ -248,7 +293,9 @@ def test_critical_finding_strict_blocks_and_invalidates_only_affected_version(st
     # strict readiness now denies v1 via the blocking finding / open trigger
     from rai_gateway.evaluations.service import EvaluationService
 
-    r = EvaluationService(db).evaluate_readiness(v1.id, "PRODUCTION", include_lifecycle=False)
+    r = EvaluationService(db).evaluate_readiness(
+        v1.id, "PRODUCTION", include_lifecycle=False
+    )
     assert r.eligible is False and {"FINDINGS", "REASSESSMENT"} <= {
         c.code for c in r.blocking_failures
     }
@@ -276,7 +323,10 @@ def test_new_episode_needs_new_evidence_after_closure(stack):
     _signal(db, system, agent, v1, "CRITICAL", when=old)
     RiskReviewBridge(db).process_pending()
     (t,) = _open(db, v1.id)
-    t.status, t.completed_at = "COMPLETED", datetime.now(timezone.utc) - timedelta(hours=1)
+    t.status, t.completed_at = (
+        "COMPLETED",
+        datetime.now(timezone.utc) - timedelta(hours=1),
+    )
     db.commit()
     # replay of an older signal does not re-open the review
     _signal(db, system, agent, v1, "CRITICAL", when=old + timedelta(minutes=5))
@@ -293,8 +343,12 @@ def test_start_reassessment_creates_linked_draft_only_and_is_idempotent(stack):
     reg, system, agent, v1, _ = stack
     db = reg._db
     a = reg.create_risk_assessment(
-        ai_system_id=system.id, agent_version_id=v1.id, assessed_by="x",
-        risk_tier="MEDIUM", overall_score=40, rationale="r",
+        ai_system_id=system.id,
+        agent_version_id=v1.id,
+        assessed_by="x",
+        risk_tier="MEDIUM",
+        overall_score=40,
+        rationale="r",
     )
     reg.transition_risk_assessment(a.id, "SUBMITTED")
     reg.transition_risk_assessment(a.id, "APPROVED", actor="boss")

@@ -16,6 +16,8 @@ This Community Edition management surface currently accepts **ENVIRONMENT** secr
 
 Production vault backends already exist as resolver interfaces, but they are not enabled for console onboarding until an operator configures them. ENVIRONMENT references are appropriate for controlled self-hosted and development deployments.
 
+The variable holds what the connection type needs: an API key, the JSON of a Google service account key (`GCP_SERVICE_ACCOUNT`), or an AWS role ARN (`AWS_IAM_ROLE`) that the gateway assumes with its own AWS identity.
+
 ## Isolated routing
 
 Set `PROVIDER_GATEWAY_ISOLATED_CREDENTIALS=true` to resolve upstream credentials from grants instead of process-wide settings. In that mode:

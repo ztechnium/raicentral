@@ -17,9 +17,10 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.sql import func
 
 from rai_gateway.models.database import Base
+from rai_gateway.models.tenant_owned import TenantOwned
 
 
-class ReportSnapshot(Base):
+class ReportSnapshot(TenantOwned, Base):
     """Immutable historical report snapshot.
 
     Preserves point-in-time governance, risk, and compliance metrics for audit trail.
@@ -57,7 +58,7 @@ class ReportSnapshot(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
-class ReportSchedule(Base):
+class ReportSchedule(TenantOwned, Base):
     """Scheduled report generation configuration.
 
     Optional future enhancement for automated report delivery.

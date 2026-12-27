@@ -85,12 +85,14 @@ export default function RiskCompliancePage() {
 
   const mappingRows = useMemo(
     () =>
-      mappings.slice(0, 40).map((m) => [
-        m.internal_requirement_key,
-        m.external_framework,
-        m.external_requirement_id,
-        m.external_requirement_title || "—",
-      ]),
+      mappings
+        .slice(0, 40)
+        .map((m) => [
+          m.internal_requirement_key,
+          m.external_framework,
+          m.external_requirement_id,
+          m.external_requirement_title || "—",
+        ]),
     [mappings],
   );
 

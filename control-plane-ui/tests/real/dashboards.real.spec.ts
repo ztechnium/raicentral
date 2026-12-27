@@ -138,7 +138,10 @@ for (const c of CASES) {
       blocking.map((v) => `${v.id}: ${v.nodes.length} nodes (${v.nodes[0]?.target.join(" ")})`),
     ).toEqual([]);
 
-    await page.screenshot({ path: `../docs/screenshots/role-dashboards/${c.key}.png`, fullPage: true });
+    await page.screenshot({
+      path: `../docs/screenshots/role-dashboards/${c.key}.png`,
+      fullPage: true,
+    });
   });
 }
 
@@ -154,7 +157,10 @@ test("business owner without assignments sees an empty state, never org-wide dat
   for (const name of ["Claims triage", "Fraud scoring", "Support copilot", "Bulk system"]) {
     expect(body).not.toContain(name);
   }
-  await page.screenshot({ path: "../docs/screenshots/role-dashboards/business-owner-none.png", fullPage: true });
+  await page.screenshot({
+    path: "../docs/screenshots/role-dashboards/business-owner-none.png",
+    fullPage: true,
+  });
 });
 
 test("a signed-in business owner is refused organization-wide APIs by the real backend", async ({
@@ -222,7 +228,9 @@ test("100+ assigned AI systems: one aggregate call, bounded latency, all systems
   expect(p95).toBeLessThan(2000);
   const rows = await page.locator("main table tbody tr").count();
   expect(rows).toBeGreaterThanOrEqual(120);
-  await page.screenshot({ path: "../docs/screenshots/role-dashboards/business-owner-120-systems.png" });
+  await page.screenshot({
+    path: "../docs/screenshots/role-dashboards/business-owner-120-systems.png",
+  });
 });
 
 /**

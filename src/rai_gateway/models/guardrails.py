@@ -9,9 +9,10 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.sql import func
 
 from rai_gateway.models.database import Base
+from rai_gateway.models.tenant_owned import TenantOwned, tenant_key
 
 
-class GuardrailConfiguration(Base):
+class GuardrailConfiguration(TenantOwned, Base):
     """One template's settings for the organization or for one AI system.
 
     ``ai_system_id`` NULL is the organization setting. A row for an AI system replaces
@@ -23,6 +24,7 @@ class GuardrailConfiguration(Base):
         Index(
             "uq_guardrail_config_org",
             "template_key",
+            tenant_key(),
             unique=True,
             postgresql_where=text("ai_system_id IS NULL"),
         ),

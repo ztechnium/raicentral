@@ -1,6 +1,6 @@
 # Backup, restore, and disaster recovery
 
-RaiCentral Community Edition is powered by Ztechnium. This note covers one instance: its database, optional object storage, secrets/keys, and evidence needed to recover enforceable governance after host or volume loss.
+RaiCentral Community Edition is powered by Ztechnium. This note covers one instance: its database, onboarding sources, secrets/keys, and evidence needed to recover enforceable governance after host or volume loss.
 
 Automated helpers live under `scripts/disaster_recovery/`. Compose-oriented walkthroughs also appear in [Docker deployment](../deployment/docker.md).
 
@@ -12,7 +12,6 @@ Protect together:
 |-------|----------------|----------------|
 | PostgreSQL | Registry, runtime identities, approvals, enforcement receipts, trajectories / evidence metadata, risk, assurance, governance, portfolio, SDK sessions | Primary DB volume |
 | Onboarding originals | Source files referenced by DB metadata | `/var/lib/rai/onboarding-sources` (gateway volume) |
-| Object storage | Artifact blobs when `OBJECT_STORAGE_BACKEND` is `s3`/`minio` | External bucket / MinIO volume |
 | Encryption & signing keys | Decrypt webhook ciphertext; verify sessions | `EVIDENCE_ENCRYPTION_KEY` (+ optional `_PREVIOUS`), `JWT_SECRET_KEY` |
 | Runtime credential material | Auth hashes only (`runtime_credentials.key_hash`); plaintext issued once | DB + operator secret store for re-issue if needed |
 | Operator `.env` / secret manager | Compose and runtime configuration | Offline encrypted copy — never in the DB dump |
@@ -70,7 +69,7 @@ Stop the onboarding worker during dump when you also archive onboarding sources 
 
 1. Restore **keys first** (`.env` / secret manager): at minimum `EVIDENCE_ENCRYPTION_KEY`, `JWT_SECRET_KEY`, and `DATABASE_URL`. If you rotated encryption keys, also restore `EVIDENCE_ENCRYPTION_KEY_PREVIOUS`.
 2. Recreate an empty database and `pg_restore` the dump (or run `restore.sh`).
-3. Restore onboarding sources / object storage if used.
+3. Restore onboarding sources.
 4. Start services and confirm `/ready`.
 5. Run `verify_restore.py` and a governance smoke check (identity authenticate → authorize a known tool action).
 
@@ -86,10 +85,6 @@ Before declaring a drill successful:
 - [ ] `webhook_endpoints.secret_ciphertext` decrypts with current (or previous) encryption key
 - [ ] Secrets inventory required entries are `true` and env is loaded
 - [ ] Wrong / missing encryption key **fails** decrypt (expected negative path)
-
-## Object storage
-
-When using S3/MinIO, version the bucket and back up bucket configuration separately from PostgreSQL. DB rows that point at missing objects are not a complete restore.
 
 ## Redis
 

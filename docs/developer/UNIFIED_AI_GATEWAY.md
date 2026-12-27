@@ -44,6 +44,32 @@ Initial OpenAI operations:
 
 Other providers mount under `/providers/<name>/...` (Anthropic, Azure OpenAI, Gemini, Vertex, Bedrock, Ollama). A unified Google GenAI rewrite also exists at `/providers/genai`.
 
+### Amazon Bedrock
+
+| Path | Operation |
+|---|---|
+| `POST /providers/bedrock/model/{modelId}/converse` | `converse` |
+| `POST /providers/bedrock/model/{modelId}/converse-stream` | `converse`, streamed |
+| `POST /providers/bedrock/model/{modelId}/invoke` | `invoke` |
+| `POST /providers/bedrock/model/{modelId}/invoke-with-response-stream` | `invoke`, streamed |
+
+Any other Bedrock path is refused with `404`. Policy decides on the model in the path, because that is the one AWS runs; a model named in the body is ignored. `{modelId}` can be a model ID or an inference profile ID or ARN.
+
+The gateway signs each request (SigV4) with its own AWS credentials from the standard chain. With isolated credentials, a provider connection of type `AWS_IAM_ROLE` holds a role ARN that the gateway assumes, and `API_KEY` holds an Amazon Bedrock API key. If neither can be used, the call fails closed with `503`.
+
+AWS SDKs work with the runtime credential as the Bedrock bearer token:
+
+```python
+import os, boto3
+
+os.environ["AWS_BEARER_TOKEN_BEDROCK"] = os.environ["RAI_RUNTIME_CREDENTIAL"]
+bedrock = boto3.client(
+    "bedrock-runtime",
+    region_name="us-east-1",
+    endpoint_url="https://<host>/providers/bedrock",
+)
+```
+
 ## Governance behavior
 
 | Decision | HTTP | Upstream call |

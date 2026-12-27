@@ -16,7 +16,17 @@ This package provides **signed, versioned entitlement documents** and **distribu
 
 Fields include extension id/version, optional tenant id, validity window, distribution channel, features, and an `hmac-sha256:` signature over the canonical payload.
 
-Signing key: `RAI_LICENSE_SIGNING_KEY` (required for production; tests may use the documented development fallback).
+Signing key: `RAI_LICENSE_SIGNING_KEY` (required in production, where checks fail without it; elsewhere a fixed development key is used).
+
+## Applying a license
+
+`POST /admin/api/extensions/{extension_id}/license` with the signed document as the body. It
+needs the platform permission `settings:write` and is written to the admin audit. A document
+with a bad signature, or for another extension, version or tenant, is refused and leaves the
+current license as it is. The extension must be installed; this release ships no premium ones.
+
+The signature uses a shared key, so whoever runs the server and holds the key can also issue
+licenses.
 
 ## Distribution channels
 

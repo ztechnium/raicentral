@@ -28,7 +28,10 @@ test("flag off: administrators keep the pre-existing overview", async ({ page })
       timeout: 30_000,
     },
   );
-  await page.screenshot({ path: "../docs/screenshots/role-dashboards/rollback-org-admin.png", fullPage: true });
+  await page.screenshot({
+    path: "../docs/screenshots/role-dashboards/rollback-org-admin.png",
+    fullPage: true,
+  });
 });
 
 for (const key of ["financial", "business-owner", "security", "compliance"]) {
@@ -47,7 +50,10 @@ for (const key of ["financial", "business-owner", "security", "compliance"]) {
     await page.waitForLoadState("networkidle");
     expect(projections).toEqual([]);
     if (key === "financial") {
-      await page.screenshot({ path: "../docs/screenshots/role-dashboards/rollback-financial.png", fullPage: true });
+      await page.screenshot({
+        path: "../docs/screenshots/role-dashboards/rollback-financial.png",
+        fullPage: true,
+      });
     }
   });
 }

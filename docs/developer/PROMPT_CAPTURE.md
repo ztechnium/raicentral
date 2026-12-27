@@ -59,7 +59,8 @@ Prompt-body retention is separate from full trajectory purge:
 1. Capture records get `eligible_for_purge_at` from `retention_days`.
 2. `GET /v1/prompt-capture/retention/eligible` lists expired bodies (`evidence:manage`).
 3. `POST /v1/prompt-capture/records/{id}/purge-content` strips event payload bodies and artifact inline content; **attribution metadata is retained**.
-4. Trajectory **legal hold** blocks content purge (`LEGAL_HOLD_ACTIVE`).
+4. With `RETENTION_PURGE_ENABLED=true` the runtime worker does step 3 for you. It is off by default. See [Scheduled maintenance](../operations/SCHEDULED_MAINTENANCE.md).
+5. Trajectory **legal hold** blocks content purge (`LEGAL_HOLD_ACTIVE`).
 
 ## Redaction
 

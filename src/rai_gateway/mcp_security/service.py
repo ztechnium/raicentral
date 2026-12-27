@@ -35,9 +35,7 @@ class McpSecurityService:
         require_baseline: bool = False,
     ) -> McpSecurityEvaluation:
         findings: list[McpSecurityFinding] = []
-        findings.extend(
-            scan_description_poisoning(description, tool_name=tool_name)
-        )
+        findings.extend(scan_description_poisoning(description, tool_name=tool_name))
         findings.extend(
             scan_schema_poisoning(
                 input_schema,

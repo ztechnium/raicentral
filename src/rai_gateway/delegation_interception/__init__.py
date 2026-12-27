@@ -6,8 +6,8 @@ from rai_gateway.delegation_interception.checks import (
     would_create_cycle,
 )
 from rai_gateway.delegation_interception.domain import (
-    HandoffProposal,
     HandoffAuthorizationResult,
+    HandoffProposal,
     IdentitySnapshot,
     ParentDelegationSnapshot,
 )

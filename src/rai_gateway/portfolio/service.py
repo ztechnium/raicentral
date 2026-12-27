@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import UUID
@@ -28,6 +29,10 @@ from rai_gateway.portfolio.errors import (
     PortfolioNotFoundError,
 )
 from rai_gateway.portfolio.queries import _ser_dt
+
+logger = logging.getLogger(__name__)
+
+_CADENCE_DAYS = {"WEEKLY": 7, "MONTHLY": 30, "QUARTERLY": 90}
 
 
 def _utcnow() -> datetime:
@@ -199,7 +204,7 @@ class PortfolioService:
         if existing:
             raise PortfolioConflictError("Matching report schedule already exists")
 
-        days = {"WEEKLY": 7, "MONTHLY": 30, "QUARTERLY": 90}[cadence]
+        days = _CADENCE_DAYS[cadence]
         schedule = PortfolioReportSchedule(
             cadence=cadence,
             scope_type=scope_type,
@@ -223,6 +228,40 @@ class PortfolioService:
             },
         )
         return self._serialize_schedule(schedule)
+
+    def run_due_schedules(self, *, actor: str) -> int:
+        """Generate the report of every enabled schedule whose time has passed."""
+        now = _utcnow()
+        due = (
+            self._db.query(PortfolioReportSchedule)
+            .filter(
+                PortfolioReportSchedule.enabled.is_(True),
+                PortfolioReportSchedule.next_run_at.isnot(None),
+                PortfolioReportSchedule.next_run_at <= now,
+            )
+            .all()
+        )
+        done = 0
+        for schedule_id in [schedule.id for schedule in due]:
+            try:
+                schedule = self._db.get(PortfolioReportSchedule, schedule_id)
+                days = _CADENCE_DAYS[schedule.cadence]
+                report = self.generate_report(
+                    generated_by=actor,
+                    scope_type=schedule.scope_type,
+                    scope_id=schedule.scope_id,
+                    period_days=days,
+                )
+                schedule.last_run_at = now
+                schedule.last_report_id = UUID(str(report["id"]))
+                # One report per schedule after a long stop, not one per missed period.
+                schedule.next_run_at = now + timedelta(days=days)
+                self._db.commit()
+                done += 1
+            except Exception:  # noqa: BLE001 — one schedule must not stop the others
+                self._db.rollback()
+                logger.exception("Scheduled report failed for %s", schedule_id)
+        return done
 
     def list_report_schedules(self) -> dict[str, Any]:
         rows = (

@@ -7,6 +7,7 @@ from typing import Any
 from uuid import UUID
 
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from rai_gateway.models.registry import (
@@ -33,10 +34,6 @@ from rai_gateway.registry.assessment import (
     resolve_current,
     validate_for_approval,
 )
-from rai_gateway.registry.resource_change import (
-    flag_dependent_versions,
-    snapshot_resource,
-)
 from rai_gateway.registry.domain import (
     AGENT_TRANSITIONS,
     AGENT_VERSION_TRANSITIONS,
@@ -62,8 +59,12 @@ from rai_gateway.registry.errors import (
 from rai_gateway.registry.material_change import (
     Baseline,
     apply_material_change_analysis,
-    freeze_accepted_snapshot,
     compute_configuration_digest,
+    freeze_accepted_snapshot,
+)
+from rai_gateway.registry.resource_change import (
+    flag_dependent_versions,
+    snapshot_resource,
 )
 
 
@@ -114,7 +115,11 @@ class RegistryService:
             updated_by=created_by,
         )
         self._db.add(system)
-        self._db.commit()
+        try:
+            self._db.commit()
+        except IntegrityError as exc:  # the key belongs to a record we cannot see
+            self._db.rollback()
+            raise DuplicateKeyError("system_key", system_key) from exc
         self._db.refresh(system)
         return system
 
@@ -235,7 +240,11 @@ class RegistryService:
             updated_by=created_by,
         )
         self._db.add(agent)
-        self._db.commit()
+        try:
+            self._db.commit()
+        except IntegrityError as exc:  # the key belongs to a record we cannot see
+            self._db.rollback()
+            raise DuplicateKeyError("agent_key", agent_key) from exc
         self._db.refresh(agent)
         return agent
 
@@ -527,7 +536,9 @@ class RegistryService:
         version = self.get_agent_version(version_id)
         base = self.get_agent_version(baseline_version_id)
         if base.agent_id != version.agent_id or base.id == version.id:
-            raise RelationshipError("Baseline must be another version of the same agent")
+            raise RelationshipError(
+                "Baseline must be another version of the same agent"
+            )
         if not base.accepted_snapshot:
             raise InvalidTransitionError("Baseline version has no accepted snapshot")
         version.baseline_version_id = base.id
@@ -536,7 +547,9 @@ class RegistryService:
         apply_material_change_analysis(
             self._db,
             version,
-            Baseline(base.id, base.accepted_fingerprint, base.accepted_snapshot, "PINNED"),
+            Baseline(
+                base.id, base.accepted_fingerprint, base.accepted_snapshot, "PINNED"
+            ),
         )
         self._db.commit()
         self._db.refresh(version)
@@ -645,8 +658,11 @@ class RegistryService:
             if key in mutable and value is not None:
                 setattr(resource, key, value)
         flag_dependent_versions(
-            self._db, resource_type="model", resource_id=resource.id,
-            before=before, after=snapshot_resource("model", resource),
+            self._db,
+            resource_type="model",
+            resource_id=resource.id,
+            before=before,
+            after=snapshot_resource("model", resource),
         )
         self._db.commit()
         self._db.refresh(resource)
@@ -749,8 +765,11 @@ class RegistryService:
             if key in mutable and value is not None:
                 setattr(resource, key, value)
         flag_dependent_versions(
-            self._db, resource_type="tool", resource_id=resource.id,
-            before=before, after=snapshot_resource("tool", resource),
+            self._db,
+            resource_type="tool",
+            resource_id=resource.id,
+            before=before,
+            after=snapshot_resource("tool", resource),
         )
         self._db.commit()
         self._db.refresh(resource)
@@ -827,8 +846,11 @@ class RegistryService:
             if key in mutable and value is not None:
                 setattr(server, key, value)
         flag_dependent_versions(
-            self._db, resource_type="mcp_server", resource_id=server.id,
-            before=before, after=snapshot_resource("mcp_server", server),
+            self._db,
+            resource_type="mcp_server",
+            resource_id=server.id,
+            before=before,
+            after=snapshot_resource("mcp_server", server),
         )
         self._db.commit()
         self._db.refresh(server)
@@ -1312,7 +1334,10 @@ class RegistryService:
         if len(triggers) != len(wanted) or any(
             t.agent_version_id != agent_version_id
             or t.status
-            not in (ReassessmentStatus.REQUIRED.value, ReassessmentStatus.IN_PROGRESS.value)
+            not in (
+                ReassessmentStatus.REQUIRED.value,
+                ReassessmentStatus.IN_PROGRESS.value,
+            )
             for t in triggers
         ):
             raise RelationshipError(

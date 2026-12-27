@@ -54,7 +54,10 @@ def test_committed_values_have_no_plaintext_secrets() -> None:
     """Negative: values.yaml / values-ha.yaml must not embed credential material."""
     for path in (CHART / "values.yaml", CHART / "values-ha.yaml"):
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
-        assert data.get("secrets", {}).get("create") in (False, None) or path.name != "values.yaml"
+        assert (
+            data.get("secrets", {}).get("create") in (False, None)
+            or path.name != "values.yaml"
+        )
         secrets_data = (data.get("secrets") or {}).get("data") or {}
         assert secrets_data == {}, f"{path.name} must not ship secrets.data"
         text = path.read_text(encoding="utf-8")
@@ -215,8 +218,13 @@ def test_terraform_module_and_example_validate() -> None:
     # Module files must reference helm_release and secret name variable.
     main_tf = (TF_MODULE / "main.tf").read_text(encoding="utf-8")
     assert "helm_release" in main_tf
-    assert "existing_secret_name" in (TF_MODULE / "variables.tf").read_text(encoding="utf-8")
-    assert "password" not in (TF_MODULE / "variables.tf").read_text(encoding="utf-8").lower()
+    assert "existing_secret_name" in (TF_MODULE / "variables.tf").read_text(
+        encoding="utf-8"
+    )
+    assert (
+        "password"
+        not in (TF_MODULE / "variables.tf").read_text(encoding="utf-8").lower()
+    )
 
     init = subprocess.run(
         [terraform, "init", "-backend=false", "-input=false"],

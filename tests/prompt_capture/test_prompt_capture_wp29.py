@@ -113,7 +113,10 @@ def test_opt_in_required_no_capture_without_policy(
         .all()
     )
     assert events == []
-    assert db_session.query(PromptCaptureRecord).count() == 0
+    captured = db_session.query(PromptCaptureRecord).filter(
+        PromptCaptureRecord.trajectory_id == traj.id
+    )
+    assert captured.count() == 0
 
 
 def test_opt_in_creates_capture_with_agent_version_link(

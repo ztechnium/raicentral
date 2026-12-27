@@ -9,10 +9,16 @@ Provides endpoints for checking security configuration status.
 from typing import Any
 
 from fastapi import APIRouter, Depends
+from sqlalchemy.orm import Session
 
-from rai_gateway.core.authorization import require_platform_permission
+from rai_gateway.core.authorization import (
+    require_permission,
+    require_platform_permission,
+)
+from rai_gateway.core.database import get_db
 from rai_gateway.core.principal import Principal
 from rai_gateway.core.security_config import get_security_status
+from rai_gateway.core.tenant_context import TenantContext
 
 router = APIRouter(prefix="/v1/security", tags=["security"])
 
@@ -53,4 +59,48 @@ def security_health() -> dict[str, Any]:
         "warning_count": len(warnings),
         "environment": settings.environment,
         "ready": len(errors) == 0 or settings.environment != "production",
+    }
+
+
+@router.get("/owasp-agentic")
+def owasp_agentic_mapping(
+    _tenant: TenantContext = Depends(require_permission("security:read")),
+) -> dict[str, Any]:
+    """Which shipped controls relate to each OWASP Agentic Top 10 category.
+
+    A status says the control exists in this build. It does not say the control is
+    switched on or tested in this deployment, and it is not a certification.
+    """
+    from rai_gateway.owasp_agentic import build_owasp_agentic_mapping
+
+    return build_owasp_agentic_mapping().to_dict()
+
+
+@router.post("/policy-redteam/run")
+def run_policy_redteam(
+    _tenant: TenantContext = Depends(require_permission("policies:write")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Run the built-in attack cases against the message and handoff gates.
+
+    The cases use fixed rules and made-up identities, so this checks the gates and
+    not this organization's own policies. No tool runs, and the receipts are undone.
+    """
+    from rai_gateway.policy_redteam.service import SafePolicyRedTeamEnvironment
+
+    savepoint = db.begin_nested()
+    try:
+        environment = SafePolicyRedTeamEnvironment(db)
+        suites = [
+            environment.run_message_baseline().to_dict(),
+            environment.run_delegation_baseline().to_dict(),
+        ]
+    finally:
+        savepoint.rollback()
+    return {
+        "passed": all(
+            s["attack_success_count"] == 0 and s["decision_mismatch_count"] == 0
+            for s in suites
+        ),
+        "suites": suites,
     }

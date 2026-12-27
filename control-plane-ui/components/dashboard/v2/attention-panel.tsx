@@ -35,11 +35,16 @@ export function AttentionPanel({
   const [expanded, setExpanded] = useState(false);
   const shown = expanded ? all : all.slice(0, limit);
   return (
-    <section aria-label={title} className={cn("rounded-lg border border-base-200 bg-base-50 p-3", className)}>
+    <section
+      aria-label={title}
+      className={cn("rounded-lg border border-base-200 bg-base-50 p-3", className)}
+    >
       <div className="mb-1 flex items-center justify-between gap-2">
         <h2 className="text-sm font-semibold text-ink-900">
           {title}
-          {queue.total > 0 ? <span className="ml-1.5 font-mono text-xs text-ink-500">{queue.total}</span> : null}
+          {queue.total > 0 ? (
+            <span className="ml-1.5 font-mono text-xs text-ink-500">{queue.total}</span>
+          ) : null}
         </h2>
         {viewAllHref ? (
           <DashLink href={viewAllHref} className="text-xs font-semibold text-accent-700">
@@ -54,7 +59,11 @@ export function AttentionPanel({
       ) : null}
       {queue.total === 0 ? (
         <DashboardEmptyState
-          title={failedSources.length > 0 ? "No items from the sources that loaded" : "Nothing needs attention"}
+          title={
+            failedSources.length > 0
+              ? "No items from the sources that loaded"
+              : "Nothing needs attention"
+          }
           className="min-h-[64px]"
         />
       ) : (
@@ -66,7 +75,10 @@ export function AttentionPanel({
                   aria-hidden
                   className={cn("h-2 w-2 shrink-0 rounded-full", DOT[item.severity] ?? DOT.INFO)}
                 />
-                <DashLink href={item.href} className="min-w-0 flex-1 truncate font-medium text-ink-900 hover:text-accent-700">
+                <DashLink
+                  href={item.href}
+                  className="min-w-0 flex-1 truncate font-medium text-ink-900 hover:text-accent-700"
+                >
                   {item.title}
                 </DashLink>
                 <span className="shrink-0 text-[11px] text-ink-500">

@@ -162,7 +162,10 @@ export function VersionAssurancePanel({
       {ready.length > 0 && (
         <div className="mt-4 divide-y divide-base-100">
           {ready.map((c) => (
-            <div key={c.code ?? c.name} className="flex items-center justify-between gap-3 py-2 text-sm">
+            <div
+              key={c.code ?? c.name}
+              className="flex items-center justify-between gap-3 py-2 text-sm"
+            >
               <span>{c.name}</span>
               <StatusBadge status={checkLabel(c)} />
             </div>

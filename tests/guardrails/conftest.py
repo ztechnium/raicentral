@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import pytest
 
+from api_fixtures import *  # noqa: F403
 from rai_gateway.guardrails.configuration import GuardrailConfigurationService
 from rai_gateway.models.guardrails import GuardrailConfiguration
 from runtime_enforcement_fixtures import *  # noqa: F403

@@ -308,6 +308,21 @@ def serialize_tenant(tenant: Tenant) -> dict:
     }
 
 
+def _resource_counts(db: Session, tenant: Tenant) -> dict[str, int]:
+    from rai_gateway.core.tenant_scope import TenantScope, tenant_scope
+    from rai_gateway.models.identity import AgentRuntimeIdentity
+    from rai_gateway.models.policy_engine import PolicyCollection
+    from rai_gateway.models.registry import AISystem
+
+    scope = TenantScope(tenant.id, is_default=tenant.slug == default_tenant_slug())
+    with tenant_scope(db, scope):
+        return {
+            "ai_systems": db.query(AISystem).count(),
+            "runtime_identities": db.query(AgentRuntimeIdentity).count(),
+            "policies": db.query(PolicyCollection).count(),
+        }
+
+
 def export_tenant_summary(db: Session, tenant_id: UUID) -> dict:
     """Non-secret export summary for SaaS backup/offboard packages."""
     tenant = get_tenant(db, tenant_id)
@@ -333,11 +348,7 @@ def export_tenant_summary(db: Session, tenant_id: UUID) -> dict:
             }
             for m in memberships
         ],
-        "resource_counts": {
-            "ai_systems": 0,
-            "runtime_identities": 0,
-            "policies": 0,
-        },
+        "resource_counts": _resource_counts(db, tenant),
         "exported_at": datetime.now(timezone.utc).isoformat(),
     }
 
@@ -359,6 +370,13 @@ def purge_tenant_record(db: Session, tenant_id: UUID) -> None:
             error_code=ErrorCode.NOT_ALLOWED,
             message="Purge requires OFFBOARDING status",
             details={"status": tenant.status},
+        )
+    counts = _resource_counts(db, tenant)
+    if any(counts.values()):
+        raise RaiException(
+            error_code=ErrorCode.NOT_ALLOWED,
+            message="Tenant still owns records; remove them before the purge",
+            details={"resource_counts": counts},
         )
     db.query(OrganizationMembership).filter(
         OrganizationMembership.tenant_id == tenant_id

@@ -183,14 +183,16 @@ export function FinancialDashboard() {
             tokens: i.tokens,
             trajectories: i.trajectories,
             avg: i.avg_cost_per_trajectory,
-            coverage:
-              i.calls > 0 ? (100 * i.priced_calls) / i.calls : null,
+            coverage: i.calls > 0 ? (100 * i.priced_calls) / i.calls : null,
           },
           cells: {
             cost: formatAmount(i.cost, i.currency ?? currency),
             tokens: i.tokens === null ? "—" : formatTokens(i.tokens),
             trajectories: formatCount(i.trajectories),
-            avg: i.avg_cost_per_trajectory === null ? "—" : formatAmount(i.avg_cost_per_trajectory, i.currency ?? currency),
+            avg:
+              i.avg_cost_per_trajectory === null
+                ? "—"
+                : formatAmount(i.avg_cost_per_trajectory, i.currency ?? currency),
             coverage: i.calls > 0 ? `${((100 * i.priced_calls) / i.calls).toFixed(0)}%` : "—",
           },
         }))
@@ -220,11 +222,16 @@ export function FinancialDashboard() {
             : []
         }
         extra={
-          effective ? <span className="text-[11px] text-ink-500">Currencies are never combined.</span> : null
+          effective ? (
+            <span className="text-[11px] text-ink-500">Currencies are never combined.</span>
+          ) : null
         }
       />
 
-      <section aria-label="Key metrics" className="grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-6">
+      <section
+        aria-label="Key metrics"
+        className="grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-6"
+      >
         <MetricCard
           title="Known expenditure"
           icon={Coins}
@@ -235,13 +242,27 @@ export function FinancialDashboard() {
               : `billed + metered${effective ? ` · ${effective}` : ""}`
           }
           trend={{ pct: change, goodWhen: "down" }}
-          quality={loading ? undefined : measured === null ? "unavailable" : totals && !totals.cost_complete ? "partial" : "measured"}
+          quality={
+            loading
+              ? undefined
+              : measured === null
+                ? "unavailable"
+                : totals && !totals.cost_complete
+                  ? "partial"
+                  : "measured"
+          }
           href="/finops"
         />
         <MetricCard
           title="Tokens"
           icon={Layers}
-          value={loading ? "…" : totals?.total_tokens == null ? "Unavailable" : formatTokens(totals.total_tokens)}
+          value={
+            loading
+              ? "…"
+              : totals?.total_tokens == null
+                ? "Unavailable"
+                : formatTokens(totals.total_tokens)
+          }
           support={
             totals?.input_tokens != null && totals.output_tokens != null
               ? `${formatTokens(totals.input_tokens)} in · ${formatTokens(totals.output_tokens)} out${totals.cached_tokens ? ` · ${formatTokens(totals.cached_tokens)} cached` : ""}`
@@ -260,15 +281,29 @@ export function FinancialDashboard() {
           title="Avg cost / trajectory"
           icon={Receipt}
           value={
-            loading ? "…" : totals?.avg_cost_per_trajectory == null ? "Unavailable" : money(totals.avg_cost_per_trajectory)
+            loading
+              ? "…"
+              : totals?.avg_cost_per_trajectory == null
+                ? "Unavailable"
+                : money(totals.avg_cost_per_trajectory)
           }
-          support={totals ? `${totals.known_cost_trajectories} of ${totals.trajectories} with known cost` : undefined}
+          support={
+            totals
+              ? `${totals.known_cost_trajectories} of ${totals.trajectories} with known cost`
+              : undefined
+          }
           href="/finops"
         />
         <MetricCard
           title="Cost coverage"
           icon={Gauge}
-          value={!coverage ? "…" : coverage.cost_coverage_pct === null ? "Unavailable" : `${coverage.cost_coverage_pct.toFixed(1)}%`}
+          value={
+            !coverage
+              ? "…"
+              : coverage.cost_coverage_pct === null
+                ? "Unavailable"
+                : `${coverage.cost_coverage_pct.toFixed(1)}%`
+          }
           support={coverage ? `of ${coverage.span_count} spans priced` : undefined}
           progress={coverage?.cost_coverage_pct ?? null}
           href="/finops"
@@ -277,8 +312,18 @@ export function FinancialDashboard() {
           title="Budget exceptions"
           icon={ShieldAlert}
           value={pressure ? String(pressure.exceeded + pressure.warning) : "…"}
-          support={pressure ? `${pressure.exceeded} over limit · ${pressure.warning} past warning` : undefined}
-          tone={pressure && pressure.exceeded > 0 ? "danger" : pressure && pressure.warning > 0 ? "warn" : "neutral"}
+          support={
+            pressure
+              ? `${pressure.exceeded} over limit · ${pressure.warning} past warning`
+              : undefined
+          }
+          tone={
+            pressure && pressure.exceeded > 0
+              ? "danger"
+              : pressure && pressure.warning > 0
+                ? "warn"
+                : "neutral"
+          }
           href="/finops/budgets"
         />
       </section>
@@ -387,7 +432,12 @@ export function FinancialDashboard() {
                   { key: "billed", label: "Billed", value: spanCounts.billed },
                   { key: "metered", label: "Metered", value: spanCounts.metered },
                   { key: "estimated", label: "Estimated", value: spanCounts.estimated },
-                  { key: "unavailable", label: "No price", value: spanCounts.unavailable, color: "var(--warn-600)" },
+                  {
+                    key: "unavailable",
+                    label: "No price",
+                    value: spanCounts.unavailable,
+                    color: "var(--warn-600)",
+                  },
                 ]
               : []
           }
@@ -402,8 +452,14 @@ export function FinancialDashboard() {
       </div>
 
       <p className="flex items-center gap-2 text-[11px] text-ink-500">
-        <DataQualityIndicator quality="measured" detail="Billed or metered by the provider or gateway" />
-        <DataQualityIndicator quality="estimated" detail="Computed from list prices; kept separate" />
+        <DataQualityIndicator
+          quality="measured"
+          detail="Billed or metered by the provider or gateway"
+        />
+        <DataQualityIndicator
+          quality="estimated"
+          detail="Computed from list prices; kept separate"
+        />
         <span>Estimated cost is never added to measured spend.</span>
       </p>
       {probe.status === "error" || dash.status === "error" || budgets.status === "error" ? (

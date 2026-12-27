@@ -107,8 +107,8 @@ export function TrajectoryGraphView({
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [typeFilter, setTypeFilter] = useState<string>("ALL");
 
-  const nodes = graph?.nodes ?? [];
-  const edges = graph?.edges ?? [];
+  const nodes = useMemo(() => graph?.nodes ?? [], [graph]);
+  const edges = useMemo(() => graph?.edges ?? [], [graph]);
 
   const grouped = useMemo(() => {
     const map = new Map<string, typeof nodes>();

@@ -15,7 +15,9 @@ class MockSideEffectProbe:
     executed: int = 0
     executions: list[dict[str, Any]] = field(default_factory=list)
 
-    def run_if_allowed(self, *, allowed: bool, context: dict[str, Any] | None = None) -> bool:
+    def run_if_allowed(
+        self, *, allowed: bool, context: dict[str, Any] | None = None
+    ) -> bool:
         """Attempt a side effect; execute only when policy allowed."""
         self.attempted += 1
         if not allowed:

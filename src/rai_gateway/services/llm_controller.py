@@ -9,8 +9,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from rai_gateway import __version__
+from rai_gateway.agent_control.api import router as agent_control_router
 from rai_gateway.approval.api import router as approval_router
 from rai_gateway.assistant.api import register as register_assistant
 from rai_gateway.audit_integrity.api import router as audit_integrity_router
@@ -70,6 +72,7 @@ from rai_gateway.runtime_enforcement.api import router as runtime_enforcement_ro
 from rai_gateway.runtime_sandbox.api import router as runtime_sandbox_router
 from rai_gateway.sdk.api import admin_router as productization_admin_router
 from rai_gateway.sdk.api import router as sdk_router
+from rai_gateway.services import execute_cache, execute_judge, rag_retrieval
 from rai_gateway.services.admin_console import router as admin_router
 from rai_gateway.services.llm_providers import get_llm_provider
 from rai_gateway.services.prompt_catalog import PromptCatalogService
@@ -102,6 +105,7 @@ app.include_router(provider_gateway_router)
 app.include_router(network_enforcement_router)
 app.include_router(discovery_router)
 app.include_router(runtime_sandbox_router)
+app.include_router(agent_control_router)
 app.include_router(client_hooks_router)
 app.include_router(evidence_router)
 app.include_router(trajectory_observability_router)
@@ -534,14 +538,23 @@ async def execute_prompt(
         cache_hit = False
         output = None
 
-        cache_allowed = not _is_sensitive(classification_tags)
-        if (
-            settings.enable_cache
-            and cache_allowed
-            and prompt_config.get("cache_policy", {}).get("enabled", False)
+        cache_key: Optional[str] = None
+        if not _is_sensitive(classification_tags) and execute_cache.cache_enabled(
+            prompt_config
         ):
-            # TODO: Implement cache lookup
-            pass
+            cache_key = execute_cache.cache_key(
+                prompt_config,
+                system_id=request.system_id,
+                module=request.module,
+                variables=request.variables,
+                candidates=_provider_candidates(prompt_config),
+            )
+            entry = await run_in_threadpool(execute_cache.lookup, cache_key)
+            if entry is not None:
+                # The guard still checks a cached answer below.
+                cache_hit = True
+                output = entry.pop("output")
+                llm_result = {k: v for k, v in entry.items() if v}
 
         # Step 6: LLM Generation (if not cached)
         if not cache_hit:
@@ -576,6 +589,20 @@ async def execute_prompt(
                     trace_id=trace_id,
                 )
 
+            template = prompt_config["template"]
+            variables = request.variables
+            passages: list[rag_retrieval.Passage] = []
+            if rag_required:
+                passages = await run_in_threadpool(
+                    rag_retrieval.retrieve,
+                    db,
+                    rag_policy,
+                    rag_retrieval.query_text(rag_policy, request.variables),
+                )
+                template, variables = rag_retrieval.with_context(
+                    template, request.variables, passages
+                )
+
             resolved_provider = "openai"
             llm_model = settings.llm_provider_model
             last_provider_error: Optional[Exception] = None
@@ -585,14 +612,18 @@ async def execute_prompt(
                 try:
                     provider = get_llm_provider(resolved_provider)
                     llm_result = await provider.generate(
-                        prompt=prompt_config["template"],
-                        variables=request.variables,
+                        prompt=template,
+                        variables=variables,
                         model=llm_model,
                     )
                     output = llm_result["output"]
-                    citations_refs = llm_result.get("citations_refs") or llm_result.get(
-                        "citations"
-                    )
+                    if rag_required:
+                        # Only sources we retrieved count, not ones the model names.
+                        citations_refs = rag_retrieval.citations(passages, output)
+                    else:
+                        citations_refs = llm_result.get(
+                            "citations_refs"
+                        ) or llm_result.get("citations")
                     break
                 except Exception as provider_exc:  # noqa: PERF203
                     last_provider_error = provider_exc
@@ -779,6 +810,59 @@ async def execute_prompt(
                 trace_id=trace_id,
             )
 
+        # A cached answer passed the same judge policy before it was stored.
+        if execute_judge.judge_required(prompt_config) and not cache_hit:
+            verdict = None
+            if not settings.enable_judge:
+                judge_reason = "judge_required_disabled"
+            else:
+                try:
+                    verdict = await run_in_threadpool(
+                        execute_judge.judge,
+                        prompt_config["judge_policy"],
+                        variables=request.variables,
+                        output=output,
+                    )
+                    judge_reason = "judge_score_below_threshold"
+                except execute_judge.JudgeUnavailableError as exc:
+                    logger.error("judge_unavailable", trace_id=trace_id, error=str(exc))
+                    judge_reason = "judge_unavailable"
+            if verdict is None or not verdict.passed:
+                audit_record = ExecutionAudit(
+                    execution_id=execution_id,
+                    trace_id=trace_id,
+                    prompt_id=request.prompt_id,
+                    prompt_version=request.prompt_version,
+                    system_id=request.system_id,
+                    system_user_id=request.system_user_id,
+                    module=request.module,
+                    objective=request.objective,
+                    input_hash=input_hash,
+                    output_hash=output_hash,
+                    decision="block",
+                    reason_codes=[judge_reason],
+                    rule_ids=[judge_reason],
+                    policy_version="v1.0",
+                    guard_version="v1.0",
+                    llm_model=llm_result.get("model", settings.llm_provider_model),
+                    cache_hit=cache_hit,
+                    citations_refs=citations_refs,
+                    classification_level=classification_level,
+                    classification_tags=classification_tags,
+                )
+                db.add(audit_record)
+                db.commit()
+                if settings.enable_cases and verdict is not None:
+                    audit_record.case_id = _create_case(
+                        db, execution_id, [judge_reason]
+                    )
+                    db.commit()
+                raise OutputBlockedError(
+                    "Output did not pass the judge",
+                    reason_codes=[judge_reason],
+                    trace_id=trace_id,
+                )
+
         # Step 8: Store execution audit (metadata only)
         audit_record = ExecutionAudit(
             execution_id=execution_id,
@@ -807,6 +891,15 @@ async def execute_prompt(
 
         db.add(audit_record)
         db.commit()
+
+        if (
+            cache_key is not None
+            and not cache_hit
+            and not _is_sensitive(postcheck_result.reason_codes or [])
+        ):
+            await run_in_threadpool(
+                execute_cache.store, cache_key, prompt_config, output, llm_result
+            )
 
         # Step 9: Log to SIEM (metadata only)
         log_siem_event(

@@ -34,6 +34,8 @@ WHERE c.contype = 'f' AND array_length(c.conkey, 1) = 1
   AND ns.nspname = :schema AND parent.relname = :parent
 """
 
+_REFERENCES: dict[tuple[str, str], list] = {}
+
 
 def _purge(conn, schema: str, table: str, condition: str, depth: int = 0) -> None:
     """Delete matching rows after clearing every row that references them.
@@ -45,9 +47,11 @@ def _purge(conn, schema: str, table: str, condition: str, depth: int = 0) -> Non
     """
     if depth > 8:  # pragma: no cover - guards against an unexpected FK cycle
         raise RuntimeError(f"foreign key chain too deep at {table}")
-    for child, column, parent_column, nullable in conn.execute(
-        text(_FOREIGN_KEYS), {"schema": schema, "parent": table}
-    ).all():
+    if (schema, table) not in _REFERENCES:  # the schema does not change in a run
+        _REFERENCES[schema, table] = conn.execute(
+            text(_FOREIGN_KEYS), {"schema": schema, "parent": table}
+        ).all()
+    for child, column, parent_column, nullable in _REFERENCES[schema, table]:
         if child == table:
             continue
         selected = f"SELECT {parent_column} FROM {table} WHERE {condition}"

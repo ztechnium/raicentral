@@ -20,6 +20,7 @@ from rai_gateway.core.database import get_db
 from rai_gateway.main import app
 from rai_gateway.models.database import (
     ApiKey,
+    Case,
     ExecutionAudit,
     Prompt,
     PromptAllowlist,
@@ -177,6 +178,13 @@ def seed_prompt(db_session) -> dict[str, str]:
 
     prompt_id = "test_prompt"
     # Ensure idempotent seeding across tests in the same session.
+    db_session.query(Case).filter(
+        Case.execution_id.in_(
+            db_session.query(ExecutionAudit.execution_id).filter(
+                ExecutionAudit.prompt_id == prompt_id
+            )
+        )
+    ).delete(synchronize_session=False)
     db_session.query(ExecutionAudit).filter(
         ExecutionAudit.prompt_id == prompt_id
     ).delete()

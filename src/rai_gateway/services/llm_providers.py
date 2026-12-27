@@ -9,11 +9,14 @@ Supports all major LLM providers:
 - Ollama (local/on-prem)
 """
 
+import json
 import os
 from abc import ABC, abstractmethod
 from typing import Any, Dict, List, Optional
+from urllib.parse import quote
 
 import httpx
+from starlette.concurrency import run_in_threadpool
 
 from rai_gateway.core.config import settings
 
@@ -285,88 +288,74 @@ class AnthropicProvider(LLMProviderBase):
 
 
 class BedrockProvider(LLMProviderBase):
-    """AWS Bedrock provider (requires boto3)."""
+    """AWS Bedrock provider (Converse API, any chat model)."""
 
     def __init__(self, region: Optional[str] = None):
-        self.region = (
-            region or settings.aws_region or os.environ.get("AWS_REGION", "us-east-1")
-        )
-        self._client = None
+        self.region = region or settings.aws_region
 
     async def generate(
         self, prompt: str, variables: Dict[str, Any], model: str, **kwargs
     ) -> Dict[str, Any]:
+        from rai_gateway.provider_gateway.credentials.aws import (
+            aws_credential_provider,
+        )
+
         prompt_filled = prompt.format(**variables)
-
-        try:
-            import json
-
-            import boto3
-
-            if not self._client:
-                self._client = boto3.client("bedrock-runtime", region_name=self.region)
-
-            # Model-specific payload formatting
-            if "anthropic.claude" in model:
-                body = json.dumps(
-                    {
-                        "anthropic_version": "bedrock-2023-05-31",
-                        "messages": [{"role": "user", "content": prompt_filled}],
-                        "max_tokens": kwargs.get("max_tokens", 1024),
-                        "temperature": kwargs.get("temperature", 0.7),
-                    }
-                )
-            elif "amazon.titan" in model:
-                body = json.dumps(
-                    {
-                        "inputText": prompt_filled,
-                        "textGenerationConfig": {
-                            "maxTokenCount": kwargs.get("max_tokens", 1024),
-                            "temperature": kwargs.get("temperature", 0.7),
-                        },
-                    }
-                )
-            else:
-                raise ValueError(f"Unsupported Bedrock model: {model}")
-
-            response = self._client.invoke_model(modelId=model, body=body)
-
-            result = json.loads(response["body"].read())
-
-            # Parse response based on model
-            if "anthropic.claude" in model:
-                output = result["content"][0]["text"]
-            elif "amazon.titan" in model:
-                output = result["results"][0]["outputText"]
-            else:
-                output = str(result)
-
-            return {
-                "output": output,
-                "model": model,
-                "usage": result.get("usage", {}),
-                "provider": "bedrock",
+        signer = await run_in_threadpool(aws_credential_provider.signer, self.region)
+        base = (
+            settings.bedrock_runtime_url
+            or f"https://bedrock-runtime.{self.region}.amazonaws.com"
+        )
+        url = f"{base.rstrip('/')}/model/{quote(model, safe='')}/converse"
+        body = json.dumps(
+            {
+                "messages": [{"role": "user", "content": [{"text": prompt_filled}]}],
+                "inferenceConfig": {
+                    "maxTokens": kwargs.get("max_tokens", 1024),
+                    "temperature": kwargs.get("temperature", 0.7),
+                },
             }
-
-        except ImportError:
-            raise RuntimeError(
-                "boto3 required for Bedrock provider. Install: pip install boto3"
-            )
+        ).encode("utf-8")
+        headers = signer.sign("POST", url, {"content-type": "application/json"}, body)
+        async with httpx.AsyncClient(timeout=60) as client:
+            resp = await client.post(url, headers=headers, content=body)
+            resp.raise_for_status()
+            data = resp.json()
+        usage = data.get("usage") or {}
+        return {
+            "output": "".join(
+                block.get("text", "")
+                for block in data["output"]["message"].get("content", [])
+            ),
+            "model": model,
+            "usage": {
+                "prompt_tokens": usage.get("inputTokens", 0),
+                "completion_tokens": usage.get("outputTokens", 0),
+            },
+            "provider": "bedrock",
+        }
 
     async def list_models(self) -> Dict[str, Any]:
+        from rai_gateway.provider_gateway.credentials.aws import (
+            aws_credential_provider,
+        )
+
         fallback = [
             "anthropic.claude-3-sonnet-20240229-v1:0",
             "anthropic.claude-3-haiku-20240307-v1:0",
             "amazon.titan-text-express-v1",
         ]
         try:
-            import boto3
-
-            client = boto3.client("bedrock", region_name=self.region)
-            response = client.list_foundation_models()
+            signer = await run_in_threadpool(
+                aws_credential_provider.signer, self.region
+            )
+            url = f"https://bedrock.{self.region}.amazonaws.com/foundation-models"
+            async with httpx.AsyncClient(timeout=10) as client:
+                resp = await client.get(url, headers=signer.sign("GET", url, {}, b""))
+                resp.raise_for_status()
             models = [
-                item.get("modelId", "")
-                for item in response.get("modelSummaries", [])
+                item["modelId"]
+                for item in resp.json().get("modelSummaries", [])
                 if item.get("modelId")
             ]
             return {
@@ -379,54 +368,63 @@ class BedrockProvider(LLMProviderBase):
 
 
 class VertexProvider(LLMProviderBase):
-    """Google Vertex AI provider (requires google-cloud-aiplatform)."""
+    """Google Vertex AI provider (Gemini ``generateContent``)."""
 
     def __init__(
         self, project_id: Optional[str] = None, location: Optional[str] = None
     ):
-        self.project_id = (
-            project_id or settings.gcp_project_id or os.environ.get("GCP_PROJECT_ID")
-        )
-        self.location = (
-            location
-            or settings.gcp_location
-            or os.environ.get("GCP_LOCATION", "us-central1")
-        )
+        self.project_id = project_id or settings.gcp_project_id
+        self.location = location or settings.gcp_location
 
     async def generate(
         self, prompt: str, variables: Dict[str, Any], model: str, **kwargs
     ) -> Dict[str, Any]:
+        from rai_gateway.provider_gateway.credentials.gcp_token import (
+            gcp_token_provider,
+        )
+
+        if not self.project_id:
+            raise RuntimeError("GCP_PROJECT_ID is required for Vertex AI")
         prompt_filled = prompt.format(**variables)
-
-        try:
-            from google.cloud import aiplatform
-            from vertexai.language_models import TextGenerationModel
-
-            aiplatform.init(project=self.project_id, location=self.location)
-
-            model_instance = TextGenerationModel.from_pretrained(
-                model or "text-bison@002"
+        token = await run_in_threadpool(gcp_token_provider.get_token)
+        host = (
+            "aiplatform.googleapis.com"
+            if self.location == "global"
+            else f"{self.location}-aiplatform.googleapis.com"
+        )
+        url = (
+            f"https://{host}/v1/projects/{self.project_id}/locations/{self.location}"
+            f"/publishers/google/models/{quote(model, safe='')}:generateContent"
+        )
+        payload = {
+            "contents": [{"role": "user", "parts": [{"text": prompt_filled}]}],
+            "generationConfig": {
+                "maxOutputTokens": kwargs.get("max_tokens", 1024),
+                "temperature": kwargs.get("temperature", 0.7),
+            },
+        }
+        async with httpx.AsyncClient(timeout=60) as client:
+            resp = await client.post(
+                url, headers={"Authorization": f"Bearer {token}"}, json=payload
             )
-            response = model_instance.predict(
-                prompt_filled,
-                max_output_tokens=kwargs.get("max_tokens", 1024),
-                temperature=kwargs.get("temperature", 0.7),
-            )
-
-            return {
-                "output": response.text,
-                "model": model,
-                "usage": {
-                    "prompt_tokens": 0,
-                    "completion_tokens": 0,
-                },  # Vertex doesn't expose this easily
-                "provider": "vertex",
-            }
-
-        except ImportError:
-            raise RuntimeError(
-                "google-cloud-aiplatform required for Vertex. Install: pip install google-cloud-aiplatform"
-            )
+            resp.raise_for_status()
+            data = resp.json()
+        candidates = data.get("candidates") or []
+        if not candidates:
+            raise RuntimeError("Vertex AI returned no answer")
+        usage = data.get("usageMetadata") or {}
+        return {
+            "output": "".join(
+                part.get("text", "")
+                for part in candidates[0].get("content", {}).get("parts", [])
+            ),
+            "model": data.get("modelVersion", model),
+            "usage": {
+                "prompt_tokens": usage.get("promptTokenCount", 0),
+                "completion_tokens": usage.get("candidatesTokenCount", 0),
+            },
+            "provider": "vertex",
+        }
 
     async def list_models(self) -> Dict[str, Any]:
         return {

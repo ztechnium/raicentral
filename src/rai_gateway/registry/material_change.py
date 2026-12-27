@@ -16,15 +16,15 @@ from rai_gateway.models.registry import (
     MaterialChangeRecord,
     ToolResource,
 )
-from rai_gateway.registry.fingerprint import (
-    build_snapshot,
-    compute_fingerprint,
-    fingerprint_snapshot,
-)
 from rai_gateway.registry.domain import (
     AgentVersionStatus,
     ChangeCategory,
     MaterialChangeStatus,
+)
+from rai_gateway.registry.fingerprint import (
+    build_snapshot,
+    compute_fingerprint,
+    fingerprint_snapshot,
 )
 
 
@@ -239,7 +239,9 @@ class Baseline:
     state: str  # PINNED | FIRST_VERSION | BASELINE_MISSING
 
 
-def _materialize(snapshot: dict[str, Any]) -> tuple[AgentVersion, list[AgentVersionDependency]]:
+def _materialize(
+    snapshot: dict[str, Any],
+) -> tuple[AgentVersion, list[AgentVersionDependency]]:
     """Transient (never session-added) objects rebuilt from a frozen snapshot."""
     frm = AgentVersion(
         configuration_digest=snapshot.get("configuration_digest"),
@@ -291,11 +293,17 @@ def resolve_baseline(db: Session, version: AgentVersion) -> Baseline:
         )
         if pinned is not None and pinned.accepted_snapshot:
             return Baseline(
-                pinned.id, pinned.accepted_fingerprint, pinned.accepted_snapshot, "PINNED"
+                pinned.id,
+                pinned.accepted_fingerprint,
+                pinned.accepted_snapshot,
+                "PINNED",
             )
     if version.accepted_snapshot:
         return Baseline(
-            version.id, version.accepted_fingerprint, version.accepted_snapshot, "PINNED"
+            version.id,
+            version.accepted_fingerprint,
+            version.accepted_snapshot,
+            "PINNED",
         )
     candidate = None
     if version.baseline_version_id:
@@ -319,7 +327,10 @@ def resolve_baseline(db: Session, version: AgentVersion) -> Baseline:
         )
     if candidate is not None:
         return Baseline(
-            candidate.id, candidate.accepted_fingerprint, candidate.accepted_snapshot, "PINNED"
+            candidate.id,
+            candidate.accepted_fingerprint,
+            candidate.accepted_snapshot,
+            "PINNED",
         )
     # Legacy approvals pre-date frozen snapshots: use the latest APPROVED lower
     # version's live rows, flagged LEGACY_LIVE (never a draft).
@@ -434,7 +445,6 @@ def _notify_wp7_material_change(
     """Create or update the open reassessment trigger for a material change."""
     try:
         from rai_gateway.evaluations.domain import (
-            IMPACT_MAP,
             ReassessmentStatus,
             ReassessmentTriggerType,
         )
@@ -486,7 +496,9 @@ def _notify_wp7_material_change(
             open_trigger.impacted_categories = sorted(impacted) if impacted else None
             open_trigger.source_ref = comparison_key
             open_trigger.trigger_type = trigger_type
-            open_trigger.dedupe_key = open_trigger.dedupe_key or f"MATERIAL:{to_version.id}"
+            open_trigger.dedupe_key = (
+                open_trigger.dedupe_key or f"MATERIAL:{to_version.id}"
+            )
             _invalidate_stale_assurance(db, to_version, target_fingerprint)
             return
         db.add(

@@ -15,6 +15,7 @@ from fastapi import Depends, Request
 
 from rai_gateway.core.authorization import (
     _apply_profile_guard,
+    _limit_to_tenant,
     _store_principal,
     require_user,
 )
@@ -105,6 +106,7 @@ def http(db_session, test_client, monkeypatch):
     def _override(request: Request, db=Depends(get_db)) -> Principal:
         principal = current["p"]
         _store_principal(request, principal)
+        _limit_to_tenant(request, db, principal)
         _apply_profile_guard(request, db, principal)
         return principal
 
@@ -514,9 +516,7 @@ def test_security_officer_gets_sanitized_projection(http, world, gov):
         "ai_system_name",
         "created_at",
     }
-    assert sum(
-        n for d in inc["data"]["trend"] for n in d["by_severity"].values()
-    ) >= 1
+    assert sum(n for d in inc["data"]["trend"] for n in d["by_severity"].values()) >= 1
     assert body["widgets"]["findings"]["state"] in ("ready", "no_data")
     # Other roles cannot read the projection.
     for who in ("bo1", "fin", "comp"):
@@ -607,7 +607,9 @@ def test_security_findings_and_control_gaps_use_configured_categories(
     after = read()
     assert after["findings"]["state"] == "ready"
     assert after["findings"]["data"]["open_total"] == f0["open_total"] + 1
-    assert after["findings"]["data"]["open_critical_high"] == f0["open_critical_high"] + 1
+    assert (
+        after["findings"]["data"]["open_critical_high"] == f0["open_critical_high"] + 1
+    )
     assert after["control_gaps"]["state"] == "ready"
     cg = after["control_gaps"]["data"]
     assert cg["applicable"] == c0["applicable"] + 2
@@ -668,7 +670,8 @@ def test_cross_tenant_membership_does_not_leak_scope(http, world, gov, db_sessio
         in_a = c.get("/v1/ai-systems", headers={"X-Tenant-ID": str(tenant_a.id)})
         assert {s["id"] for s in in_a.json()} == {str(world["a1"].id)}
         in_b = c.get("/v1/ai-systems", headers={"X-Tenant-ID": str(tenant_b.id)})
-        assert {s["id"] for s in in_b.json()} == {str(world["a2"].id)}
+        # The system belongs to tenant A, so the wrong assignment shows nothing.
+        assert in_b.status_code == 200 and in_b.json() == []
         # A tenant-B-only user asking for tenant A is not admitted to A's data.
         c = http("b-only")
         r = c.get("/v1/ai-systems", headers={"X-Tenant-ID": str(tenant_a.id)})

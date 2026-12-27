@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 from collections.abc import Iterable
+from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
 from uuid import UUID
@@ -262,7 +262,11 @@ def impacted_categories(change_categories: "Iterable[str]") -> set[str]:
     for cat in change_categories:
         mapped = IMPACT_MAP.get(cat)
         if mapped is None:
-            return {c.value for c in EvaluationCategory if c is not EvaluationCategory.CUSTOM}
+            return {
+                c.value
+                for c in EvaluationCategory
+                if c is not EvaluationCategory.CUSTOM
+            }
         result |= set(mapped)
     return result
 

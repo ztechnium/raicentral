@@ -93,9 +93,7 @@ def main(argv: list[str] | None = None) -> int:
         except (OSError, ValueError, json.JSONDecodeError) as exc:
             print(f"invalid inventory: {exc}", file=sys.stderr)
             return 2
-        errors.extend(
-            check_secrets_inventory(inventory, require_env=args.require_env)
-        )
+        errors.extend(check_secrets_inventory(inventory, require_env=args.require_env))
 
     if args.database_url:
         errors.extend(check_database(args.database_url))

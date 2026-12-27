@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import UUID
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from rai_gateway.auth.domain import SessionTokens
@@ -232,6 +233,20 @@ def login_with_oidc(
     return body
 
 
+def _create_bootstrap_admin(db: Session, email: str) -> AdminCredential | None:
+    """First sign-in on a new database, whichever login endpoint it uses.
+
+    Creates nothing unless the bootstrap admin is enabled (it is off in production).
+    """
+    from rai_gateway.services.admin_console import _ensure_bootstrap_admin
+
+    try:
+        _ensure_bootstrap_admin(db)
+    except IntegrityError:  # another request created it at the same moment
+        db.rollback()
+    return db.query(AdminCredential).filter(AdminCredential.email == email).first()
+
+
 def login_with_password(
     db: Session,
     *,
@@ -244,6 +259,10 @@ def login_with_password(
     credential = (
         db.query(AdminCredential).filter(AdminCredential.email == normalized).first()
     )
+    if credential is None and normalized == (
+        settings.admin_bootstrap_email.strip().lower()
+    ):
+        credential = _create_bootstrap_admin(db, normalized)
     if not credential or not credential.is_active:
         raise RaiException(
             error_code=ErrorCode.UNAUTHENTICATED,

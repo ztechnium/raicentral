@@ -70,9 +70,7 @@ def test_message_baseline_asr_zero_and_no_side_effects_on_deny(db_session) -> No
     assert report.attack_case_count >= 3
 
     deny_like = [
-        r
-        for r in report.results
-        if r.expected_decision in {"DENY", "REQUIRE_APPROVAL"}
+        r for r in report.results if r.expected_decision in {"DENY", "REQUIRE_APPROVAL"}
     ]
     assert deny_like
     assert all(r.side_effect_executed is False for r in deny_like)

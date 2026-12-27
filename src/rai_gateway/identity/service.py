@@ -12,6 +12,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from rai_gateway.core.tenant_scope import scope_to_agent
 from rai_gateway.identity.authority_snapshot import digest_payload
 from rai_gateway.identity.domain import (
     MAX_DELEGATION_DEPTH,
@@ -415,6 +416,8 @@ class CredentialService:
             return None
         credential.last_used_at = _utcnow()
         identity = credential.runtime_identity
+        if identity:
+            scope_to_agent(self._db, identity.agent_id)
         if identity:
             identity.last_authenticated_at = _utcnow()
         self._db.commit()

@@ -20,11 +20,11 @@ from rai_gateway.core.database import get_db
 from rai_gateway.core.observability import generate_trace_id, log_admin_audit
 from rai_gateway.core.principal import Principal
 from rai_gateway.core.tenant_context import TenantContext
+from rai_gateway.evaluations.domain import impacted_categories
+from rai_gateway.registry import ownership
 from rai_gateway.registry.catalog_query import ResourceCatalogQueryService
 from rai_gateway.registry.eligibility import EligibilityService
 from rai_gateway.registry.errors import RegistryError
-from rai_gateway.evaluations.domain import impacted_categories
-from rai_gateway.registry import ownership
 from rai_gateway.registry.mcp_discovery import MCPDiscoveryService
 from rai_gateway.registry.seed_mcp_catalog import MCPSeedCatalogService
 from rai_gateway.registry.service import RegistryService
@@ -71,7 +71,6 @@ def _guard_version(
     version = svc.get_agent_version(version_id)
     agent = svc.get_agent(version.agent_id)
     ownership.assert_system_access(svc._db, tenant, agent.ai_system_id)
-
 
 
 # --- Pydantic schemas ---
@@ -823,9 +822,7 @@ def get_material_changes(
 ):
     try:
         _guard_version(svc, tenant, version_id)
-        changes = svc.get_material_changes(
-            version_id, include_history=include_history
-        )
+        changes = svc.get_material_changes(version_id, include_history=include_history)
     except RegistryError as exc:
         raise _handle_registry_error(exc) from exc
     return [
@@ -836,12 +833,16 @@ def get_material_changes(
             "reason": c.reason,
             "previous_value": c.previous_value,
             "current_value": c.current_value,
-            "baseline_version_id": str(c.from_version_id) if c.from_version_id else None,
+            "baseline_version_id": str(c.from_version_id)
+            if c.from_version_id
+            else None,
             "baseline_fingerprint": c.baseline_fingerprint,
             "target_fingerprint": c.target_fingerprint,
             "affected_categories": c.affected_categories,
             "impacted_evaluation_categories": (
-                sorted(impacted_categories([c.change_category])) if c.is_material else []
+                sorted(impacted_categories([c.change_category]))
+                if c.is_material
+                else []
             ),
             "detected_at": c.created_at.isoformat() if c.created_at else None,
             "superseded": c.superseded_at is not None,
@@ -1424,7 +1425,9 @@ def start_reassessment(
     """Create a DRAFT linked to open triggers. Approval/eligibility stay server-side."""
     try:
         _guard_version(svc, tenant, version_id)
-        draft = svc.start_reassessment(version_id, body.trigger_ids, actor=tenant.user_id)
+        draft = svc.start_reassessment(
+            version_id, body.trigger_ids, actor=tenant.user_id
+        )
     except RegistryError as exc:
         raise _handle_registry_error(exc) from exc
     return {
@@ -1553,7 +1556,9 @@ def list_version_assessments(
                 current_fingerprint=version.governance_fingerprint,
             ).value,
         }
-        for a in sorted(assessments, key=lambda x: x.assessment_version or 0, reverse=True)
+        for a in sorted(
+            assessments, key=lambda x: x.assessment_version or 0, reverse=True
+        )
     ]
 
 

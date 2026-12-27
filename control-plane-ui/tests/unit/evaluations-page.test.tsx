@@ -15,11 +15,7 @@ vi.mock("@/lib/api", () => ({
   createEvaluationSuite: vi.fn(),
 }));
 
-import {
-  getAISystems,
-  listEvaluationRunners,
-  listEvaluationSuites,
-} from "@/lib/api";
+import { getAISystems, listEvaluationRunners, listEvaluationSuites } from "@/lib/api";
 
 describe("Evaluations page (RAI-WP30)", () => {
   beforeEach(() => {

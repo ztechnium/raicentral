@@ -174,7 +174,9 @@ class RiskReviewBridge:
             return self._on_intervention(row)
         return "IGNORED_UNKNOWN_EVENT", {}
 
-    def _version(self, ai_system_id: UUID, version_id: UUID | None) -> AgentVersion | None:
+    def _version(
+        self, ai_system_id: UUID, version_id: UUID | None
+    ) -> AgentVersion | None:
         """Validate identity/ownership: the version must belong to the system."""
         if version_id is None:
             return None
@@ -258,14 +260,19 @@ class RiskReviewBridge:
         )
         if f is None:
             return "SOURCE_MISSING", {}
-        if SEVERITY_RANK.get(f.severity, 0) < SEVERITY_RANK[self._rules.finding_min_severity]:
+        if (
+            SEVERITY_RANK.get(f.severity, 0)
+            < SEVERITY_RANK[self._rules.finding_min_severity]
+        ):
             return "BELOW_THRESHOLD", {}
         version = self._version(f.ai_system_id, f.agent_version_id)
         if version is None:
             # Never fabricate version attribution; humans resolve impacted versions.
             return "UNATTRIBUTED_SYSTEM_SCOPE", {"ai_system_id": str(f.ai_system_id)}
         blocking = f.severity == "CRITICAL" and f.status in (
-            "OPEN", "ACKNOWLEDGED", "MONITORING",
+            "OPEN",
+            "ACKNOWLEDGED",
+            "MONITORING",
         )
         t = self._open_or_escalate(
             version,
@@ -334,7 +341,8 @@ class RiskReviewBridge:
                 else:
                     q = q.filter(Agent.id == UUID(str(iv.scope_id)))
                 return [
-                    v for v in q.all()
+                    v
+                    for v in q.all()
                     if v.lifecycle_status not in _INACTIVE_VERSION_STATES
                 ]
             except ValueError:
@@ -347,7 +355,9 @@ class RiskReviewBridge:
             if iv.scope_type == "AGENT_VERSION":
                 return UUID(str(iv.scope_id))
             if iv.scope_type == "RUNTIME_IDENTITY":
-                from rai_gateway.models.identity import AgentRuntimeIdentity as RuntimeIdentity
+                from rai_gateway.models.identity import (
+                    AgentRuntimeIdentity as RuntimeIdentity,
+                )
 
                 ident = (
                     self._db.query(RuntimeIdentity)
@@ -397,7 +407,9 @@ class RiskReviewBridge:
                 if e not in refs:
                     refs.append(e)
             open_t.evidence_refs = refs[-50:]
-            if SEVERITY_RANK.get(severity, 0) > SEVERITY_RANK.get(open_t.severity or "", -1):
+            if SEVERITY_RANK.get(severity, 0) > SEVERITY_RANK.get(
+                open_t.severity or "", -1
+            ):
                 open_t.severity = severity
             if blocking and not open_t.blocking:
                 open_t.blocking = True
@@ -480,25 +492,36 @@ def finding_still_blocking(db: Session, evidence_refs: list[str] | None) -> bool
         except ValueError:
             continue
         if kind == "finding":
-            f = db.query(RuntimeRiskFinding).filter(RuntimeRiskFinding.id == uid).first()
+            f = (
+                db.query(RuntimeRiskFinding)
+                .filter(RuntimeRiskFinding.id == uid)
+                .first()
+            )
             if f is not None and f.status in ("OPEN", "ACKNOWLEDGED", "MONITORING"):
                 return True
         if kind == "intervention":
-            iv = db.query(InterventionDecision).filter(InterventionDecision.id == uid).first()
+            iv = (
+                db.query(InterventionDecision)
+                .filter(InterventionDecision.id == uid)
+                .first()
+            )
             if iv is not None and iv.status == "EXECUTED":
                 return True
     return False
 
 
 def version_risk_summary(
-    db: Session, *, ai_system_id: UUID, agent_version_id: UUID, now: datetime | None = None
+    db: Session,
+    *,
+    ai_system_id: UUID,
+    agent_version_id: UUID,
+    now: datetime | None = None,
 ) -> dict[str, Any]:
     """Baseline (approved assessment) beside observed risk; never combined."""
+    from rai_gateway.models.registry import RiskAssessment
     from rai_gateway.models.risk_intelligence import RiskState
     from rai_gateway.registry.assessment import resolve_current
     from rai_gateway.risk_intelligence.review_rules import effective_rules
-
-    from rai_gateway.models.registry import RiskAssessment
 
     when = now or datetime.now(timezone.utc)
     cur = resolve_current(
@@ -535,7 +558,8 @@ def version_risk_summary(
         .all()
     )
     findings = [
-        f for f in findings
+        f
+        for f in findings
         if f.agent_version_id is None or f.agent_version_id == agent_version_id
     ]
     baseline_tier = a.risk_tier if a else None
@@ -553,7 +577,9 @@ def version_risk_summary(
             "risk_tier": baseline_tier,
             "overall_score": a.overall_score if a else None,
             "methodology_revision": a.methodology_revision if a else None,
-            "valid_until": a.next_review_at.isoformat() if a and a.next_review_at else None,
+            "valid_until": a.next_review_at.isoformat()
+            if a and a.next_review_at
+            else None,
         },
         "observed_cumulative": {
             "score_type": "OBSERVED_CUMULATIVE",
@@ -566,15 +592,26 @@ def version_risk_summary(
             db, ai_system_id=ai_system_id, agent_version_id=agent_version_id, now=when
         ),
         # categorical only - the two scores use incompatible methods
-        "baseline_vs_observed": "OBSERVED_ABOVE_BASELINE" if discrepancy else "NO_DISCREPANCY",
+        "baseline_vs_observed": "OBSERVED_ABOVE_BASELINE"
+        if discrepancy
+        else "NO_DISCREPANCY",
         "open_findings": [
-            {"id": str(f.id), "severity": f.severity, "title": f.title, "status": f.status}
+            {
+                "id": str(f.id),
+                "severity": f.severity,
+                "title": f.title,
+                "status": f.status,
+            }
             for f in findings[:20]
         ],
         "open_reassessment_triggers": [
             {
-                "id": str(t.id), "trigger_type": t.trigger_type, "status": t.status,
-                "severity": t.severity, "blocking": t.blocking, "reason": t.reason,
+                "id": str(t.id),
+                "trigger_type": t.trigger_type,
+                "status": t.status,
+                "severity": t.severity,
+                "blocking": t.blocking,
+                "reason": t.reason,
                 "evidence_refs": t.evidence_refs or [],
             }
             for t in triggers

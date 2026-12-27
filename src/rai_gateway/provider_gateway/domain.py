@@ -40,6 +40,8 @@ class ProviderCredential:
     headers: Mapping[str, str] = field(default_factory=dict)
     query_params: Mapping[str, str] = field(default_factory=dict)
     credential_ref_id: UUID | None = None
+    # Signs each request instead of sending a fixed secret (AWS SigV4).
+    signer: Any | None = None
 
     def __repr__(self) -> str:  # never leak secrets into logs
         return f"ProviderCredential(provider={self.provider!r}, base_url={self.base_url!r})"

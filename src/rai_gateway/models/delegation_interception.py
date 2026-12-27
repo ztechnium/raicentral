@@ -9,9 +9,10 @@ from sqlalchemy.dialects.postgresql import JSON, UUID
 from sqlalchemy.sql import func
 
 from rai_gateway.models.database import Base
+from rai_gateway.models.tenant_owned import TenantOwned
 
 
-class DelegationHandoffReceipt(Base):
+class DelegationHandoffReceipt(TenantOwned, Base):
     """Evidence that an A2A handoff was authorized or denied before grant creation."""
 
     __tablename__ = "delegation_handoff_receipts"

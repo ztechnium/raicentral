@@ -214,16 +214,31 @@ def evaluate_readiness(
     now = now or datetime.now(timezone.utc)
     version = db.query(AgentVersion).filter(AgentVersion.id == agent_version_id).first()
     agent = (
-        db.query(Agent).filter(Agent.id == version.agent_id).first() if version else None
+        db.query(Agent).filter(Agent.id == version.agent_id).first()
+        if version
+        else None
     )
     if version is None or agent is None:
         chk = ReadinessCheck(
-            "SCOPE", "Scope", CheckStatus.FAIL, True, "VERSION_NOT_FOUND",
+            "SCOPE",
+            "Scope",
+            CheckStatus.FAIL,
+            True,
+            "VERSION_NOT_FOUND",
             "Agent version not found",
         )
         return ReadinessResult(
-            False, ReadinessMode.STRICT, DEFAULT_POLICY_REVISION, environment, [chk],
-            "MISSING", None, None, False, None, now,
+            False,
+            ReadinessMode.STRICT,
+            DEFAULT_POLICY_REVISION,
+            environment,
+            [chk],
+            "MISSING",
+            None,
+            None,
+            False,
+            None,
+            now,
         )
 
     mode, revision = effective_policy(db, agent.ai_system_id, environment)
@@ -242,16 +257,22 @@ def evaluate_readiness(
         )
         checks.append(
             ReadinessCheck(
-                "LIFECYCLE", "Lifecycle",
+                "LIFECYCLE",
+                "Lifecycle",
                 CheckStatus.PASS if life.eligible else CheckStatus.FAIL,
-                True, "LIFECYCLE_OK" if life.eligible else "LIFECYCLE_INELIGIBLE",
+                True,
+                "LIFECYCLE_OK" if life.eligible else "LIFECYCLE_INELIGIBLE",
                 life.reason,
             )
         )
 
-    requirements = [r for r in svc.resolve_requirements(
-        ai_system_id=agent.ai_system_id, environment=environment
-    ) if r.required]
+    requirements = [
+        r
+        for r in svc.resolve_requirements(
+            ai_system_id=agent.ai_system_id, environment=environment
+        )
+        if r.required
+    ]
     has_required = bool(requirements)
 
     # 2. Current approved assessment (exact version + fingerprint)
@@ -263,7 +284,9 @@ def evaluate_readiness(
         .all()
     )
     cur = resolve_current(
-        candidates, now=now, ai_system_id=agent.ai_system_id,
+        candidates,
+        now=now,
+        ai_system_id=agent.ai_system_id,
         agent_version_id=agent_version_id,
         current_fingerprint=version.governance_fingerprint,
     )
@@ -271,7 +294,10 @@ def evaluate_readiness(
     if assessment is not None:
         checks.append(
             ReadinessCheck(
-                "ASSESSMENT", "Risk Assessment", CheckStatus.PASS, strict,
+                "ASSESSMENT",
+                "Risk Assessment",
+                CheckStatus.PASS,
+                strict,
                 "ASSESSMENT_CURRENT",
                 f"Approved revision {assessment.assessment_version} "
                 f"({assessment.risk_tier}, {assessment.overall_score})",
@@ -282,9 +308,12 @@ def evaluate_readiness(
         validity = cur.validity.value if cur.validity else "MISSING"
         checks.append(
             ReadinessCheck(
-                "ASSESSMENT", "Risk Assessment",
+                "ASSESSMENT",
+                "Risk Assessment",
                 CheckStatus.FAIL if strict else CheckStatus.NOT_EVIDENCED,
-                strict, f"ASSESSMENT_{validity}", cur.reason,
+                strict,
+                f"ASSESSMENT_{validity}",
+                cur.reason,
             )
         )
 
@@ -292,9 +321,11 @@ def evaluate_readiness(
     if not has_required:
         checks.append(
             ReadinessCheck(
-                "REQUIREMENTS", "Evaluation Requirements",
+                "REQUIREMENTS",
+                "Evaluation Requirements",
                 CheckStatus.FAIL if strict else CheckStatus.NOT_EVIDENCED,
-                strict, "REQUIREMENTS_NOT_CONFIGURED",
+                strict,
+                "REQUIREMENTS_NOT_CONFIGURED",
                 "No mandatory evaluation requirements configured; "
                 "assurance is NOT VERIFIED"
                 + ("" if strict else " (legacy compatibility exception)"),
@@ -319,7 +350,8 @@ def evaluate_readiness(
         for req in requirements:
             run = next(
                 (
-                    r for r in runs
+                    r
+                    for r in runs
                     if str(r.get("requirement_id")) == str(req.id)
                     and r.get("status") in {"PASSED", "FAILED"}
                 ),
@@ -330,16 +362,30 @@ def evaluate_readiness(
             elif float(run.get("score") or 0) >= float(req.minimum_score) and int(
                 run.get("critical_failures") or 0
             ) <= int(req.maximum_failed_critical_cases):
-                st, rc, detail = CheckStatus.PASS, "REQUIREMENT_MET", f"score={run.get('score')}"
+                st, rc, detail = (
+                    CheckStatus.PASS,
+                    "REQUIREMENT_MET",
+                    f"score={run.get('score')}",
+                )
             else:
                 st, rc = CheckStatus.FAIL, "REQUIREMENT_FAILED"
-                detail = f"score={run.get('score')} critical={run.get('critical_failures')}"
+                detail = (
+                    f"score={run.get('score')} critical={run.get('critical_failures')}"
+                )
             waived = st == CheckStatus.FAIL and rc == "REQUIREMENT_FAILED" and _cond
             if waived:
-                rc, detail = "REQUIREMENT_WAIVED", detail + " (covered by approved waiver)"
+                rc, detail = (
+                    "REQUIREMENT_WAIVED",
+                    detail + " (covered by approved waiver)",
+                )
             checks.append(
                 ReadinessCheck(
-                    f"REQ:{req.id}", req.name, st, not waived, rc, detail,
+                    f"REQ:{req.id}",
+                    req.name,
+                    st,
+                    not waived,
+                    rc,
+                    detail,
                     [str(run["id"])] if run and run.get("id") else [],
                 )
             )
@@ -354,14 +400,18 @@ def evaluate_readiness(
         .all()
     )
     relevant = [
-        f for f in findings
+        f
+        for f in findings
         if f.agent_version_id is None or f.agent_version_id == agent_version_id
     ]
     critical = [f for f in relevant if f.severity == "CRITICAL"]
     if critical:
         checks.append(
             ReadinessCheck(
-                "FINDINGS", "Open Runtime Findings", CheckStatus.FAIL, strict,
+                "FINDINGS",
+                "Open Runtime Findings",
+                CheckStatus.FAIL,
+                strict,
                 "BLOCKING_FINDING_OPEN",
                 f"{len(critical)} open CRITICAL finding(s)",
                 [str(f.id) for f in critical[:10]],
@@ -370,7 +420,10 @@ def evaluate_readiness(
     elif relevant:
         checks.append(
             ReadinessCheck(
-                "FINDINGS", "Open Runtime Findings", CheckStatus.FAIL, False,
+                "FINDINGS",
+                "Open Runtime Findings",
+                CheckStatus.FAIL,
+                False,
                 "NON_BLOCKING_FINDING_OPEN",
                 f"{len(relevant)} open non-critical finding(s) (review, not deny)",
                 [str(f.id) for f in relevant[:10]],
@@ -398,7 +451,10 @@ def evaluate_readiness(
             blocks = bool(blocking_triggers) and (strict or has_required)
             checks.append(
                 ReadinessCheck(
-                    "REASSESSMENT", "Reassessment", CheckStatus.FAIL, blocks,
+                    "REASSESSMENT",
+                    "Reassessment",
+                    CheckStatus.FAIL,
+                    blocks,
                     "REASSESSMENT_OPEN",
                     f"{len(open_triggers)} open reassessment trigger(s)",
                     [str(t.id) for t in open_triggers[:10]],
@@ -418,12 +474,15 @@ def evaluate_readiness(
             .all()
         )
         assurance_row = rows[0] if rows else None
-        assurance_status = assurance_row.status if assurance_row else (
-            "NOT_CONFIGURED" if not has_required else "MISSING"
+        assurance_status = (
+            assurance_row.status
+            if assurance_row
+            else ("NOT_CONFIGURED" if not has_required else "MISSING")
         )
         needed = strict or has_required
         if assurance_row and assurance_row.status in (
-            AssuranceStatus.VALID.value, AssuranceStatus.CONDITIONAL.value
+            AssuranceStatus.VALID.value,
+            AssuranceStatus.CONDITIONAL.value,
         ):
             problems: list[tuple[str, str]] = []
             vu = _aware(assurance_row.valid_until)
@@ -434,13 +493,18 @@ def evaluate_readiness(
                 and version.configuration_digest
                 and assurance_row.config_digest != version.configuration_digest
             ):
-                problems.append(("CONFIG_DIGEST_MISMATCH", "configuration digest changed"))
+                problems.append(
+                    ("CONFIG_DIGEST_MISMATCH", "configuration digest changed")
+                )
             if (
                 assurance_row.governance_fingerprint
                 and version.governance_fingerprint
-                and assurance_row.governance_fingerprint != version.governance_fingerprint
+                and assurance_row.governance_fingerprint
+                != version.governance_fingerprint
             ):
-                problems.append(("FINGERPRINT_MISMATCH", "governance fingerprint changed"))
+                problems.append(
+                    ("FINGERPRINT_MISMATCH", "governance fingerprint changed")
+                )
             if assurance_row.assessment_id and (
                 assessment is None or assurance_row.assessment_id != assessment.id
             ):
@@ -448,38 +512,61 @@ def evaluate_readiness(
                     ("ASSESSMENT_CHANGED", "assurance bound to a different assessment")
                 )
             if strict and not assurance_row.decision_package:
-                problems.append(("ASSURANCE_UNBOUND", "assurance has no bound decision package"))
+                problems.append(
+                    ("ASSURANCE_UNBOUND", "assurance has no bound decision package")
+                )
             if problems:
                 checks.append(
                     ReadinessCheck(
-                        "GATE", "Deployment Gate", CheckStatus.FAIL, needed,
-                        problems[0][0], "; ".join(p[1] for p in problems),
+                        "GATE",
+                        "Deployment Gate",
+                        CheckStatus.FAIL,
+                        needed,
+                        problems[0][0],
+                        "; ".join(p[1] for p in problems),
                         [str(assurance_row.id)],
                     )
                 )
             else:
                 checks.append(
                     ReadinessCheck(
-                        "GATE", "Deployment Gate", CheckStatus.PASS, needed,
+                        "GATE",
+                        "Deployment Gate",
+                        CheckStatus.PASS,
+                        needed,
                         "ASSURANCE_" + assurance_row.status,
                         assurance_row.reason or assurance_row.status,
                         [str(assurance_row.id)],
                     )
                 )
-                bounds = [b for b in (vu, _aware(assessment.next_review_at) if assessment else None) if b]
+                bounds = [
+                    b
+                    for b in (
+                        vu,
+                        _aware(assessment.next_review_at) if assessment else None,
+                    )
+                    if b
+                ]
                 effective_valid_until = min(bounds) if bounds else None
         else:
             if not needed:
                 checks.append(
                     ReadinessCheck(
-                        "GATE", "Deployment Gate", CheckStatus.NOT_APPLICABLE, False,
-                        "GATE_NOT_REQUIRED", "No mandatory requirements (legacy)",
+                        "GATE",
+                        "Deployment Gate",
+                        CheckStatus.NOT_APPLICABLE,
+                        False,
+                        "GATE_NOT_REQUIRED",
+                        "No mandatory requirements (legacy)",
                     )
                 )
             else:
                 checks.append(
                     ReadinessCheck(
-                        "GATE", "Deployment Gate", CheckStatus.FAIL, True,
+                        "GATE",
+                        "Deployment Gate",
+                        CheckStatus.FAIL,
+                        True,
                         f"ASSURANCE_{assurance_status}",
                         (assurance_row.reason if assurance_row else None)
                         or f"No valid assurance ({assurance_status})",
@@ -531,10 +618,14 @@ def readiness_to_dict(
             c for c in checks if c["status"] in ("FAIL", "NOT_EVIDENCED")
         ],
         "blocking_failures": [
-            c for c in checks if c["blocking"] and c["status"] in ("FAIL", "NOT_EVIDENCED")
+            c
+            for c in checks
+            if c["blocking"] and c["status"] in ("FAIL", "NOT_EVIDENCED")
         ],
         "assurance_status": result.assurance_status,
-        "assurance": serialize_assurance(result.assurance) if result.assurance else None,
+        "assurance": serialize_assurance(result.assurance)
+        if result.assurance
+        else None,
         "assessment": result.assessment,
         "reassessment_required": result.reassessment_required,
         "effective_valid_until": result.effective_valid_until.isoformat()

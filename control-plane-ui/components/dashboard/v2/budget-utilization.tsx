@@ -37,7 +37,10 @@ export function BudgetUtilization({
   className?: string;
 }) {
   return (
-    <section aria-label={title} className={cn("rounded-lg border border-base-200 bg-base-50 p-3", className)}>
+    <section
+      aria-label={title}
+      className={cn("rounded-lg border border-base-200 bg-base-50 p-3", className)}
+    >
       <h2 className="mb-2 text-sm font-semibold text-ink-900">{title}</h2>
       {rows.length === 0 ? (
         <DashboardEmptyState
@@ -49,7 +52,8 @@ export function BudgetUtilization({
         <ul className="space-y-3">
           {rows.map((r) => {
             const s = STATUS[r.status] ?? STATUS.UNAVAILABLE;
-            const known = r.limit > 0 && r.status !== "UNAVAILABLE" && r.status !== "NO_ACTIVE_WINDOW";
+            const known =
+              r.limit > 0 && r.status !== "UNAVAILABLE" && r.status !== "NO_ACTIVE_WINDOW";
             const consumed = known ? Math.min(100, (100 * r.consumed) / r.limit) : 0;
             const reserved = known ? Math.min(100 - consumed, (100 * r.reserved) / r.limit) : 0;
             return (
@@ -57,10 +61,13 @@ export function BudgetUtilization({
                 <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-xs">
                   <span className="min-w-0 truncate font-medium text-ink-900">
                     {r.name}
-                    {r.scope ? <span className="font-normal text-ink-500"> · {r.scope}</span> : null}
+                    {r.scope ? (
+                      <span className="font-normal text-ink-500"> · {r.scope}</span>
+                    ) : null}
                   </span>
                   <span className={cn("font-semibold", s.cls)}>
-                    {r.utilizationPct === null ? "—" : `${r.utilizationPct.toFixed(0)}%`} · {s.label}
+                    {r.utilizationPct === null ? "—" : `${r.utilizationPct.toFixed(0)}%`} ·{" "}
+                    {s.label}
                   </span>
                 </div>
                 <div
@@ -72,11 +79,14 @@ export function BudgetUtilization({
                   className="mt-1 flex h-2 w-full overflow-hidden rounded bg-base-200"
                 >
                   <div className={s.bar} style={{ width: `${consumed}%` }} />
-                  <div className="bg-chart-navy-soft opacity-70" style={{ width: `${reserved}%`, background: "var(--chart-navy-soft)" }} />
+                  <div
+                    className="bg-chart-navy-soft opacity-70"
+                    style={{ width: `${reserved}%`, background: "var(--chart-navy-soft)" }}
+                  />
                 </div>
                 <p className="mt-1 text-[11px] text-ink-500">
-                  Limit {r.format(r.limit)} · consumed {r.format(r.consumed)} · reserved {r.format(r.reserved)} ·
-                  remaining {r.format(r.remaining)}
+                  Limit {r.format(r.limit)} · consumed {r.format(r.consumed)} · reserved{" "}
+                  {r.format(r.reserved)} · remaining {r.format(r.remaining)}
                   {r.projection ? ` · ${r.projection}` : ""}
                 </p>
               </li>

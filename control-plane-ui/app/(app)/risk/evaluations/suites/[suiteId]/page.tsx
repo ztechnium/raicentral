@@ -67,10 +67,7 @@ export default function EvaluationSuiteDetailPage() {
       let expected_behavior: Record<string, unknown> = {};
       try {
         input_fixture = JSON.parse(caseForm.input_json || "{}") as Record<string, unknown>;
-        expected_behavior = JSON.parse(caseForm.expected_json || "{}") as Record<
-          string,
-          unknown
-        >;
+        expected_behavior = JSON.parse(caseForm.expected_json || "{}") as Record<string, unknown>;
       } catch {
         setActionError("Dataset JSON must be valid.");
         return;

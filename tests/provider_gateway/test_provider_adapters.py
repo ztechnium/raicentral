@@ -120,18 +120,15 @@ def test_vertex_governance_prefers_configured_project() -> None:
     assert action.parameters["client_declared_project"] == "client-proj"
 
 
-def test_bedrock_extracts_region_and_profile() -> None:
-    adapter = BedrockAdapter()
-    req = _post(
-        "/providers/bedrock/model/us.anthropic.claude/converse",
-        {
-            "modelId": "us.anthropic.claude",
-            "inferenceProfileArn": "arn:aws:bedrock:profile/test",
-        },
+def test_bedrock_takes_the_model_from_the_path() -> None:
+    action = BedrockAdapter().extract_governance_action(
+        _post(
+            "/providers/bedrock/model/us.anthropic.claude/converse",
+            {"modelId": "some.allowed-model"},
+        )
     )
-    action = adapter.extract_governance_action(req)
     assert action.model == "us.anthropic.claude"
-    assert action.parameters["inference_profile"] == "arn:aws:bedrock:profile/test"
+    assert action.operation == "converse"
 
 
 @pytest.mark.parametrize(

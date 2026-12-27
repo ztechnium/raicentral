@@ -177,7 +177,13 @@ export interface RagSourceSummary {
   access_url?: string;
   leakage_risk_level?: string;
   status?: string;
+  content_length?: number;
   created_at?: string;
+}
+
+export interface RagSourceDetail extends RagSourceSummary {
+  domain_id: string;
+  content: string | null;
 }
 
 export interface RagDomainSummary {

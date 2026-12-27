@@ -10,6 +10,7 @@ from sqlalchemy import (
     Column,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -19,6 +20,7 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.sql import func
 
 from rai_gateway.models.database import Base
+from rai_gateway.models.tenant_owned import TenantOwned, tenant_key
 
 
 class RuntimeTrajectory(Base):
@@ -87,13 +89,18 @@ class RuntimeTrajectory(Base):
     )
 
 
-class RuntimeConversation(Base):
+class RuntimeConversation(TenantOwned, Base):
     """Durable conversation projection for enterprise runtime lists."""
 
     __tablename__ = "runtime_conversations"
+    __table_args__ = (
+        Index(
+            "uq_runtime_conversation_key", "conversation_key", tenant_key(), unique=True
+        ),
+    )
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    conversation_key = Column(String, nullable=False, unique=True, index=True)
+    conversation_key = Column(String, nullable=False, index=True)
     external_conversation_id = Column(String, nullable=False, index=True)
     client_integration_id = Column(
         UUID(as_uuid=True),

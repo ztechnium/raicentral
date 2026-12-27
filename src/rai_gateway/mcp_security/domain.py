@@ -69,8 +69,7 @@ def decide_from_findings(
 ) -> str:
     """DENY on HIGH/CRITICAL; REQUIRE_REVIEW on MEDIUM; else ALLOW."""
     if any(
-        f.severity
-        in (McpFindingSeverity.HIGH.value, McpFindingSeverity.CRITICAL.value)
+        f.severity in (McpFindingSeverity.HIGH.value, McpFindingSeverity.CRITICAL.value)
         for f in findings
     ):
         return McpSecurityDecision.DENY.value

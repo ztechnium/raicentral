@@ -16,6 +16,8 @@ and a vulnerability report as release assets. See the
 
 ### Security
 
+- Organization reset is refused when `TENANCY_MODE=multi`. It erased the data of every tenant.
+- Tenant export reports real record counts. They were always 0. Purging a tenant that still owns records is refused.
 - Helm: the runtime worker no longer mounts a Kubernetes API token, and it now requests ephemeral storage.
 - The gateway semantic cache is now off by default. Two prompts that differ in one word or number ("approve order 10" / "reject order 10") could get the same cached answer, and Arabic and other non-Latin text was ignored in the comparison. Exact caching stays on. A cache policy you already stored keeps its setting: check `semantic_enabled` with `GET /v1/providers/cache/policy`. See `docs/developer/GATEWAY_RESPONSE_CACHING.md`.
 - **Breaking:** these endpoints now require authentication. `GET /v1/mcp-gateway/servers/{id}/tools`, `GET /v1/guardrails/providers` and `POST /v1/guardrails/evaluate` need a runtime credential or a signed-in user; `POST /v1/mcp-gateway/servers/{id}/discover` needs a user with `registry:write`. `POST /v1/mcp-gateway/servers/{id}/tools/call` now answers a missing or unknown runtime credential with `401` before it checks the tool or its arguments.
@@ -27,12 +29,44 @@ and a vulnerability report as release assets. See the
 
 ### Added
 
+- `TENANCY_MODE=multi` isolates the registry and everything attached to it: AI systems, agents, evidence, risk, governance, guardrail settings, catalogs, reports, onboarding and webhooks. Tenants shared them before. Existing records stay with the default tenant. Needs migration `d4e5f6a8b9c0`. See `docs/architecture/TENANT_ISOLATION.md`.
+- `SDK_AUTH_FAILURE_LIMIT_PER_MINUTE` limits repeated failures with one credential.
 - Guardrail templates (Risk → Guardrails): ready-made privacy, security, agent, safety and business checks, all off by default, configurable for the organization or one AI system with `OFF` / `OBSERVE` / `ENFORCE`. They run on the AI Gateway, tool calls, tool results and message interception. See `docs/developer/PROGRAMMABLE_GUARDRAILS.md`.
 - Runtime decisions, executions and admin actions are sealed into the tamper-evident audit chain and queued for SIEM export. `GET /v1/audit-integrity/verify` checks the chain. Set `AUDIT_INTEGRITY_HMAC_KEY` in production.
 - `rai-runtime-worker` in Docker Compose and Helm. Approval expiry, webhooks and SIEM export were not running in these deployments before.
 
+- Scheduled maintenance in `rai-runtime-worker`, every `MAINTENANCE_INTERVAL_SECONDS` (default 300): governance exceptions past their end date expire, periodic reviews open when due, scheduled portfolio reports are generated, and the anomaly rules run for AI systems with recent activity (`ANOMALY_DETECTION_ENABLED`, on by default). Nothing ran these on time before. Deleting evidence and prompt text past its retention date is off until you set `RETENTION_PURGE_ENABLED=true`. See `docs/operations/SCHEDULED_MAINTENANCE.md`.
+
+- `/v1/execute` response cache for prompt versions with `cache_policy.enabled` (`ttl_seconds`, default 300). The setting had no effect before. Answers to inputs with personal data are never stored, and a cached answer still goes through the output guard.
+
+- Agent control API (`/v1/agent-control`): an agent asks before it sends a message, hands work to another agent, or acts on an event of OpenAI Agents, LangGraph, Google ADK, CrewAI or Microsoft Agent Framework. An allowed handoff creates the delegation. People with `approvals:approve` grant or reject held messages. These controls existed only as Python code before. See `docs/governance/MESSAGE_INTERCEPTION.md` and `docs/governance/DELEGATION_INTERCEPTION.md`.
+- Retrieval on `/v1/execute` (`rag_policy`): approved documents are searched by words, passed to the model and cited. `ENABLE_RAG` only checked for citations before. RAG Domains has a working page. See `docs/developer/GOVERNED_RETRIEVAL_AND_JUDGE.md`.
+- LLM judge on `/v1/execute` (`judge_policy`, `ENABLE_JUDGE`). These settings had no effect before.
+- `POST /admin/api/prompt-versions` accepts `cache_policy`, `rag_policy` and `judge_policy`. They were always stored as off.
+- `EXTERNAL_SCANNER` evaluation suites call your scanner. They always ended in an error before. `CUSTOM_RUNNER` is no longer offered.
+- `GET /v1/security/owasp-agentic`, `POST /v1/security/policy-redteam/run` and `POST /admin/api/extensions/{id}/license`.
+
+### Changed
+
+- `.env.example` and `.env.production.example` are rewritten: required settings first, a description for each, and every setting in the production file. A test keeps them complete. Placeholder MCP hosts and a Vertex AI evaluator are no longer preset.
+- Removed settings that nothing read: `CACHE_TTL_SECONDS`, `DATA_CLASSIFICATION_URL`, `ENABLE_XAI`, `JWT_ACCESS_TOKEN_EXPIRE_MINUTES` and `PROVIDER_GATEWAY_OLLAMA_ALLOWLIST`. An old `.env` that still has them works.
+- Removed `OBJECT_STORAGE_BACKEND`, `OBJECT_STORAGE_BUCKET`, `OBJECT_STORAGE_ENDPOINT` and the Helm `objectStorage` values. Nothing read them: RAI keeps its data in PostgreSQL and onboarding files on a volume.
+- **Open runtime sandbox sessions are now enforced.** Tool calls by that runtime identity are denied with `SANDBOX_DENIED` when a path, host or command in the arguments is outside the profile. Until now a session had an effect only if somebody called `/v1/runtime-sandbox/authorize`. Close sessions you do not want enforced. This is still not a container: see `docs/developer/RUNTIME_SANDBOX_AND_PEER_TRUST.md`.
+- License signatures are no longer checked with the built-in development key in production. Set `RAI_LICENSE_SIGNING_KEY`.
+
 ### Fixed
 
+- Startup security messages name the real variables (`JWT_SECRET_KEY`, not `RAI_JWT_SECRET_KEY`).
+- Docker Compose lets browsers send `X-Tenant-ID`, and `docker-compose.dev.yml` no longer overrides `ENABLE_RAG` and other feature flags from `.env`.
+- `SDK_RATE_LIMIT_PER_MINUTE` now sets the SDK rate limit. It was fixed at 600.
+- An approved message no longer skips the guardrails, and only the agent that asked can use the approval.
+- Amazon Bedrock works on the AI Gateway and `/v1/execute`. Gateway requests were sent without an AWS signature, so AWS refused them. Policy now decides on the model in the URL, which is the one AWS runs, instead of the one named in the body, and usage is read from Converse, InvokeModel and streamed responses.
+- Vertex AI in `/v1/execute` calls Gemini directly. It needed a package that was not installed and only spoke to retired PaLM models.
+- Provider connections of type `GCP_SERVICE_ACCOUNT` and `AWS_IAM_ROLE` authenticate upstream. A connection key for a provider without a known host is no longer sent to the default OpenAI-compatible URL.
+- Gateway routes to Vertex AI and Google AI used paths that no adapter served.
+- `POST /v1/auth/login` with the bootstrap admin works on a new database. It was refused until somebody signed in through the console once.
+- Evidence retention counts from the last activity, not from the start, so a conversation still in use is not eligible for purge.
+- Purging a trajectory that had a prompt capture record, risk finding or session attached failed. The capture record is now deleted with it; findings, interventions and sessions stay without the link.
 - Onboarding activation and verification now do what they say. Activation turns on exactly the reviewed rules and budgets, or none if one changed. Verification asks the live policy and budget engines, and reports `INCOMPLETE` when a check could not run. Both were placeholders before, and starting them failed. See `docs/onboarding/step-07-activation-verification.md`.
 - Two migrations shared revision `c7d8e9f0a1b2`, so `alembic upgrade head` failed on a new database. The assessment approval migration is now `c8d9e0f1a2b4`.
 

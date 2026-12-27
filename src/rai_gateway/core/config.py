@@ -33,13 +33,11 @@ class Settings(BaseSettings):
     enable_cases: bool = True
     enable_rag: bool = False
     enable_judge: bool = False
-    enable_xai: bool = True
     enable_ethics_eval: bool = True
 
     # Security Configuration
     jwt_secret_key: str = "your-secret-key-change-in-production"
     jwt_algorithm: str = "HS256"
-    jwt_access_token_expire_minutes: int = 30
 
     # External Services - LLM Providers (Multi-Provider Support)
     # OpenAI
@@ -80,10 +78,6 @@ class Settings(BaseSettings):
     # Ollama (local/on-prem)
     ollama_endpoint: str = "http://localhost:11434"
     provider_gateway_ollama_enabled: bool = False
-    provider_gateway_ollama_allowlist: str = "localhost,127.0.0.1"
-
-    # Data Classification Service
-    data_classification_url: Optional[str] = None
 
     # Runtime Auth
     # If true, /v1/execute requires a valid X-API-Key.
@@ -91,7 +85,6 @@ class Settings(BaseSettings):
 
     # Cache Configuration
     redis_url: str = "redis://localhost:6379"
-    cache_ttl_seconds: int = 3600
 
     # Content Rule evaluator (LLM-as-judge). When CONTENT_EVALUATOR_PROVIDER is set it is
     # the default for every AI system that has no evaluator row of its own, and
@@ -207,14 +200,17 @@ class Settings(BaseSettings):
     # WP10 productization
     sdk_rate_limit_per_minute: int = 600
     sdk_auth_failure_limit_per_minute: int = 30
-    object_storage_backend: str = "postgres"  # postgres | s3 | minio
-    object_storage_bucket: Optional[str] = None
-    object_storage_endpoint: Optional[str] = None
     oidc_jwks_url: Optional[str] = None
     fail_closed_on_rai_unavailable: bool = True
     # Runtime gateway rollout posture: OBSERVE | WARN | ENFORCE. Unknown values
     # are treated as ENFORCE (fail closed).
     gateway_enforcement_mode: str = "ENFORCE"
+    # Rules for POST /v1/agent-control/messages, on top of the enabled guardrails.
+    # Destinations are "KIND:identifier"; unset allows any destination. Patterns are
+    # regular expressions. In the environment, write each as a JSON list.
+    agent_message_allowed_destinations: Optional[list[str]] = None
+    agent_message_deny_patterns: list[str] = []
+    agent_message_approval_patterns: list[str] = []
     # Shared secret for /v1/network-observation/events collectors (flow logs, eBPF, etc.).
     network_observation_ingest_token: Optional[str] = None
 
@@ -258,6 +254,12 @@ class Settings(BaseSettings):
     # When true, upstream provider keys come from credential refs + grants only.
     provider_gateway_isolated_credentials: bool = False
     approval_webhooks_enabled: bool = True
+    # Periodic maintenance in the runtime-events worker (workers/maintenance.py).
+    maintenance_interval_seconds: float = 300.0
+    anomaly_detection_enabled: bool = True
+    # Deletes evidence and prompt text past its retention date. Cannot be undone, so an
+    # operator turns it on.
+    retention_purge_enabled: bool = False
     webhook_allow_private_hosts: bool = False
     webhook_allow_http: bool = False
 
@@ -344,8 +346,6 @@ class Settings(BaseSettings):
     cors_allowed_origins: str = "http://localhost:3000"
     cors_allow_credentials: bool = True
     cors_allow_methods: str = "*"
-    # Include X-Admin-Token — control-plane-ui sends it on every fetch when
-    # NEXT_PUBLIC_ADMIN_TOKEN is set; omitting it fails browser preflight (400).
     # Include X-RAI-Agent-Key — the enforcement test console sends the runtime
     # credential from the browser; omitting it fails that preflight (400).
     # Include Idempotency-Key — onboarding writes (AI test, sources) send it directly from the browser.

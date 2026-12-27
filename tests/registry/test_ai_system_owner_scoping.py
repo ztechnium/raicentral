@@ -135,7 +135,9 @@ def http(db_session, test_client, monkeypatch):
     import rai_gateway.core.authorization as authorization
 
     # Mutations need a verified email; that is not what these tests exercise.
-    monkeypatch.setattr(authorization, "is_email_verified_for_mutation", lambda *_: True)
+    monkeypatch.setattr(
+        authorization, "is_email_verified_for_mutation", lambda *_: True
+    )
     current: dict[str, Principal] = {}
 
     app.dependency_overrides[require_user] = lambda: current["p"]
@@ -175,7 +177,9 @@ def test_registry_http_scoping(http, world):
     assert ids == {mine}
     assert client.get(f"/v1/ai-systems/{mine}").status_code == 200
     assert client.get(f"/v1/ai-systems/{other}").status_code == 404
-    assert client.patch(f"/v1/ai-systems/{other}", json={"name": "x"}).status_code == 404
+    assert (
+        client.patch(f"/v1/ai-systems/{other}", json={"name": "x"}).status_code == 404
+    )
     assert client.get(f"/v1/ai-systems/{other}/agents").status_code == 404
 
     client = http(admin)
@@ -220,11 +224,15 @@ def test_incidents_http_scoping(http, world):
     assert client.get(f"/v1/incidents/{other_id}/history").status_code == 404
     # May report on an owned system, not on someone else's, and cannot manage.
     assert (
-        client.post("/v1/incidents", json={"ai_system_id": mine, "title": "n"}).status_code
+        client.post(
+            "/v1/incidents", json={"ai_system_id": mine, "title": "n"}
+        ).status_code
         == 200
     )
     assert (
-        client.post("/v1/incidents", json={"ai_system_id": other, "title": "n"}).status_code
+        client.post(
+            "/v1/incidents", json={"ai_system_id": other, "title": "n"}
+        ).status_code
         == 404
     )
     assert (

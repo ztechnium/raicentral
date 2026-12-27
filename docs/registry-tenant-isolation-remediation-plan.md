@@ -1,6 +1,8 @@
 # Registry tenant isolation: audit and remediation plan (for review)
 
-Status: **proposal, not implemented**. It needs a schema migration and a data backfill, so it is not part of the dashboard PR.
+Status: **done, with a different design**. See "Registry and organization data" in
+[Tenant isolation architecture](architecture/TENANT_ISOLATION.md). The text below is the
+original audit and is kept for history.
 
 ## Audit (HEAD of `feat/role-based-home-dashboards`)
 

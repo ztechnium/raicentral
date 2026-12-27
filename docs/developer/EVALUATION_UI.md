@@ -43,6 +43,26 @@ Deterministic fixture runners are suitable for non-production categories;
 production gates for safety/security categories require live runners (existing
 WP7 gate rules).
 
+### External scanner
+
+An `EXTERNAL_SCANNER` suite sends each case to your scanner. `runner_config`:
+
+| Key | Meaning |
+|---|---|
+| `endpoint_url` | Where to POST. Required. |
+| `allowed_hosts` | Hosts the runner may call. |
+| `fail_on_severity` | `INFO`, `LOW`, `MEDIUM` (default), `HIGH` or `CRITICAL`. |
+| `scanner_config` | Passed to the scanner unchanged. |
+| `headers`, `timeout_seconds` | Request headers; time limit, default 120. |
+
+The request has `case_key`, `input`, `agent_version_id`, `agent_config_digest` and
+`scanner_config`. The scanner answers
+`{"findings": [{"id": "...", "title": "...", "severity": "HIGH"}]}`. A finding at or
+above `fail_on_severity`, or with an unknown severity, fails the case. A reply without a
+`findings` list is an error, never a pass. RAI does not include a scanner.
+
+`CUSTOM_RUNNER` is a reserved name with no runner, so new suites cannot use it.
+
 ## Six-dimension scorecard
 
 Run detail surfaces `dimension_scores` when present (RAI-WP31). See

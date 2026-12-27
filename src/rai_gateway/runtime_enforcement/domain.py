@@ -130,6 +130,8 @@ class RuntimeEnforcementReasonCode(StrEnum):
     GATEWAY_EVALUATION_FAILED = "GATEWAY_EVALUATION_FAILED"
     GUARDRAIL_DENIED = "GUARDRAIL_DENIED"
     GUARDRAIL_UNAVAILABLE = "GUARDRAIL_UNAVAILABLE"
+    SANDBOX_DENIED = "SANDBOX_DENIED"
+    SANDBOX_UNAVAILABLE = "SANDBOX_UNAVAILABLE"
 
 
 # integration_type for governed LLM provider calls (resource = registered model).

@@ -54,6 +54,9 @@ assert report.certification_claim is False
 print(report.to_dict())
 ```
 
+On a running server: `GET /v1/security/owasp-agentic` (`security:read`). `FULL` means the
+controls ship in the build. It does not check whether they are switched on.
+
 ## Related
 
 - `docs/security/POLICY_REDTEAM.md` (WP13)

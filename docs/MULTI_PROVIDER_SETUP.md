@@ -97,7 +97,8 @@ ANTHROPIC_API_KEY=sk-ant-...
 **Environment Variables**:
 ```bash
 AWS_REGION=us-east-1
-# AWS credentials from ~/.aws/credentials or IAM role
+# Credentials come from the standard AWS chain: AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY,
+# a shared config file, IRSA (web identity), an ECS task role or an EC2 instance role.
 ```
 
 **Model Policy**:
@@ -115,10 +116,9 @@ AWS_REGION=us-east-1
 - `mistral.mistral-large-*` - Mistral Large
 - `meta.llama3-70b-*` - Llama 3 70B
 
-**Setup**: Requires `boto3` package:
-```bash
-pip install boto3
-```
+**Setup**: no extra package. The identity needs `bedrock:InvokeModel` and `bedrock:InvokeModelWithResponseStream`. `/v1/execute` uses the Converse API, so any chat model that supports Converse works. Agents call Bedrock through the AI Gateway: see [Amazon Bedrock](developer/UNIFIED_AI_GATEWAY.md#amazon-bedrock).
+
+Checked against the AWS signing specification and simulated responses, not against a live AWS account. Try one call in your account before you depend on it.
 
 **Why Bedrock?**
 - ✅ AWS-native integration (VPC, IAM, CloudWatch)
