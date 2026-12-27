@@ -13,6 +13,11 @@ from sqlalchemy.orm import Session
 from rai_gateway.approval.service import ApprovalService
 from rai_gateway.core.config import settings
 from rai_gateway.core.database import SessionLocal
+from rai_gateway.core.tenant_scope import (
+    scope_for_tenant,
+    tenant_scope,
+    tenant_scopes,
+)
 from rai_gateway.models.events import EventOutbox
 from rai_gateway.workers.maintenance import run_maintenance
 
@@ -60,16 +65,17 @@ def process_outbox_to_webhooks(db: Session, *, limit: int = 50) -> int:
         try:
             payload = row.payload if isinstance(row.payload, dict) else {}
             event_id = str(row.id)
-            webhook.enqueue(
-                event_type=row.event_type,
-                payload=payload,
-                event_id=event_id,
-            )
-            integrations.broadcast(
-                event_type=row.event_type,
-                payload=payload,
-                event_id=event_id,
-            )
+            with tenant_scope(db, scope_for_tenant(db, row.tenant_id)):
+                webhook.enqueue(
+                    event_type=row.event_type,
+                    payload=payload,
+                    event_id=event_id,
+                )
+                integrations.broadcast(
+                    event_type=row.event_type,
+                    payload=payload,
+                    event_id=event_id,
+                )
             row.processed_at = _utcnow()
             row.last_error = None
             processed += 1
@@ -125,7 +131,10 @@ def run_once(db: Session | None = None) -> dict[str, int]:
     own_session = db is None
     session = db or SessionLocal()
     try:
-        expired = ApprovalService(session).expire_due_approvals(limit=100)
+        expired = 0
+        for scope in tenant_scopes(session):
+            with tenant_scope(session, scope):
+                expired += ApprovalService(session).expire_due_approvals(limit=100)
         outbox = process_outbox_to_webhooks(session, limit=50)
         sealed = seal_audit_trail(session, limit=200)
         siem = process_siem_export_outbox(session, limit=200)

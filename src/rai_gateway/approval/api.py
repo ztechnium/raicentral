@@ -36,8 +36,8 @@ from rai_gateway.identity.version_resources import (
     load_version_resource_catalog,
 )
 from rai_gateway.models.governance import OrganizationMembership
-from rai_gateway.registry import ownership
 from rai_gateway.models.registry import MCPServer, ToolResource
+from rai_gateway.registry import ownership
 
 router = APIRouter(
     prefix="/v1",

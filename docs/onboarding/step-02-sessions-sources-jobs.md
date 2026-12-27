@@ -109,8 +109,7 @@ or publish, repeated crashes dead-letter and close the run, and cancel is termin
 Storage is a private filesystem adapter behind a small interface. Keys are server-generated,
 originals are never overwritten, paths are contained under the root with symlinks rejected, and
 the worker removes only stale staging files and finalized objects with no revision row (re-checked
-immediately before deletion). It is not S3/MinIO; the global `OBJECT_STORAGE_BACKEND` flag is not
-used.
+immediately before deletion). It is not S3/MinIO.
 
 ## Failure states
 

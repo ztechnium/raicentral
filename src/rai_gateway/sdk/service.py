@@ -10,6 +10,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy.orm import Session
 
+from rai_gateway.core.config import settings
 from rai_gateway.core.observability import generate_trace_id, log_siem_event
 from rai_gateway.evidence.domain import EvidenceEventType, TrajectoryStatus
 from rai_gateway.evidence.service import TrajectoryService
@@ -54,7 +55,6 @@ from rai_gateway.sdk.domain import (
 )
 from rai_gateway.sdk.errors import SdkError
 from rai_gateway.sdk.rate_limit import (
-    DEFAULT_SDK_LIMIT,
     sdk_rate_limiter,
 )
 
@@ -86,22 +86,36 @@ class SdkService:
         mtls_proxy_authorization: str | None = None,
         integration_id: UUID | None = None,
     ) -> AuthenticatedRuntime:
-        if integration_id:
-            integration = self._get_integration(integration_id)
-            auth = self._auth.authenticate_for_integration(
-                integration,
-                secret=secret,
-                token=token,
-                mtls_identity=mtls_identity,
-                mtls_proxy_authorization=mtls_proxy_authorization,
+        presented = secret or token or mtls_identity or ""
+        failures = f"sdk-auth:{hashlib.sha256(presented.encode()).hexdigest()}"
+        failure_limit = settings.sdk_auth_failure_limit_per_minute
+        if sdk_rate_limiter.exceeded(failures, limit=failure_limit, window_seconds=60):
+            raise SdkError(
+                SdkErrorCode.RATE_LIMITED,
+                "Too many failed attempts with this credential",
+                retryable=True,
+                details={"limit": failure_limit},
             )
-        else:
-            auth = self._auth.authenticate(
-                secret=secret,
-                token=token,
-                mtls_identity=mtls_identity,
-                mtls_proxy_authorization=mtls_proxy_authorization,
-            )
+        try:
+            if integration_id:
+                integration = self._get_integration(integration_id)
+                auth = self._auth.authenticate_for_integration(
+                    integration,
+                    secret=secret,
+                    token=token,
+                    mtls_identity=mtls_identity,
+                    mtls_proxy_authorization=mtls_proxy_authorization,
+                )
+            else:
+                auth = self._auth.authenticate(
+                    secret=secret,
+                    token=token,
+                    mtls_identity=mtls_identity,
+                    mtls_proxy_authorization=mtls_proxy_authorization,
+                )
+        except SdkError:
+            sdk_rate_limiter.check(failures, limit=failure_limit, window_seconds=60)
+            raise
         self._assert_identity_active(auth.runtime_identity)
         self._rate_limit(f"sdk:{auth.runtime_identity.id}")
         return auth
@@ -116,7 +130,9 @@ class SdkService:
             raise SdkError(code, f"Runtime identity is {identity.status}")
 
     def _rate_limit(self, key: str) -> None:
-        result = sdk_rate_limiter.check(key, limit=DEFAULT_SDK_LIMIT, window_seconds=60)
+        result = sdk_rate_limiter.check(
+            key, limit=settings.sdk_rate_limit_per_minute, window_seconds=60
+        )
         if not result.allowed:
             raise SdkError(
                 SdkErrorCode.RATE_LIMITED,

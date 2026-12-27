@@ -26,20 +26,34 @@ def _atlassian_runtime_stack(db_session) -> dict:
     MCPSeedCatalogService(db_session).seed(DEFAULT_SEED_PATH)
     registry = RegistryService(db_session)
 
-    mcp = db_session.query(MCPServer).filter(MCPServer.server_key == "atlassian").one()
+    # Other tests add their own "atlassian" server; this one is the built-in one.
+    mcp = (
+        db_session.query(MCPServer)
+        .filter(MCPServer.server_key == "atlassian", MCPServer.scope == "PLATFORM")
+        .one()
+    )
     tool = (
         db_session.query(ToolResource)
-        .filter(ToolResource.tool_key == "atlassian.getAccessibleAtlassianResources")
+        .filter(
+            ToolResource.tool_key == "atlassian.getAccessibleAtlassianResources",
+            ToolResource.mcp_server_id == mcp.id,
+        )
         .one()
     )
     search_tool = (
         db_session.query(ToolResource)
-        .filter(ToolResource.tool_key == "atlassian.search")
+        .filter(
+            ToolResource.tool_key == "atlassian.search",
+            ToolResource.mcp_server_id == mcp.id,
+        )
         .one()
     )
     jql_tool = (
         db_session.query(ToolResource)
-        .filter(ToolResource.tool_key == "atlassian.searchJiraIssuesUsingJql")
+        .filter(
+            ToolResource.tool_key == "atlassian.searchJiraIssuesUsingJql",
+            ToolResource.mcp_server_id == mcp.id,
+        )
         .one()
     )
     for row in (tool, search_tool, jql_tool):

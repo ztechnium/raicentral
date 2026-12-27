@@ -70,7 +70,6 @@ config:
   GATEWAY_ENFORCEMENT_MODE: ENFORCE
   PROVIDER_GATEWAY_ISOLATED_CREDENTIALS: "false"
   ADMIN_BOOTSTRAP_ENABLED: "false"
-  OBJECT_STORAGE_BACKEND: postgres
   SDK_RATE_LIMIT_PER_MINUTE: "600"
 
 # Back-compat alias used by older overlays / docs
@@ -78,11 +77,6 @@ env: {}
 
 rateLimits:
   sdkPerMinute: 600
-
-objectStorage:
-  backend: postgres # postgres | s3 | minio
-  bucket: ""
-  endpoint: ""
 
 oidc:
   jwksUrl: ""

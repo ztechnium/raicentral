@@ -19,6 +19,12 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from rai_gateway.core.config import settings
+from rai_gateway.core.tenant_scope import (
+    TenantScope,
+    multi_tenant,
+    scope_for_tenant,
+    set_scope,
+)
 from rai_gateway.models.database import AdminAudit
 from rai_gateway.models.onboarding import (
     OnboardingRun,
@@ -339,6 +345,40 @@ def _validate_binding(db: Session, job: BackgroundJob) -> OnboardingRun:
     return run
 
 
+def _job_scope(db: Session, job: BackgroundJob) -> TenantScope | None:
+    """The tenant of the onboarding session a job works for."""
+    if not multi_tenant():
+        return None
+    payload = job.payload if isinstance(job.payload, dict) else {}
+    owner = (
+        db.query(OnboardingSession.tenant_id)
+        .join(OnboardingRun, OnboardingRun.session_id == OnboardingSession.id)
+        .filter(OnboardingRun.job_id == job.id)
+        .one_or_none()
+    )
+    if owner is None and payload.get("session_id"):
+        owner = (
+            db.query(OnboardingSession.tenant_id)
+            .filter(OnboardingSession.id == uuid.UUID(str(payload["session_id"])))
+            .one_or_none()
+        )
+    return scope_for_tenant(db, owner[0]) if owner is not None else None
+
+
+def _scoped_factory(
+    session_factory: SessionFactory, scope: TenantScope | None
+) -> SessionFactory:
+    if scope is None:
+        return session_factory
+
+    def open_session() -> Session:
+        session = session_factory()
+        set_scope(session, scope)
+        return session
+
+    return open_session
+
+
 def process_claimed_job(
     session_factory: SessionFactory,
     store: OnboardingSourceStore,
@@ -350,7 +390,10 @@ def process_claimed_job(
     try:
         job = db.query(BackgroundJob).filter(BackgroundJob.id == job_id).one()
         job_type = job.job_type
+        scope = _job_scope(db, job)
         db.rollback()
+        set_scope(db, scope)
+        session_factory = _scoped_factory(session_factory, scope)
         if job_type == EXTRACT_JOB_TYPE:
             from rai_gateway.onboarding.extraction import process_extraction_job
 

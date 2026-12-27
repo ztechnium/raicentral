@@ -16,19 +16,19 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from rai_gateway.core.authorization import require_permission
+from rai_gateway.core.config import settings
 from rai_gateway.core.database import get_db
 from rai_gateway.core.tenant_context import TenantContext
 from rai_gateway.dashboard import envelope
 from rai_gateway.dashboard.assigned import PERIODS
-from rai_gateway.core.config import settings
 from rai_gateway.models.governance import (
     AIIncident,
     ControlAssessment,
     ControlObjective,
     ControlRequirement,
 )
-from rai_gateway.models.risk_intelligence import RuntimeRiskFinding
 from rai_gateway.models.registry import AISystem
+from rai_gateway.models.risk_intelligence import RuntimeRiskFinding
 
 router = APIRouter(
     prefix="/v1/dashboard/security",
@@ -51,9 +51,7 @@ INVESTIGATION_LIMIT = 8
 SEVERITY_ORDER = {"CRITICAL": 0, "HIGH": 1, "MEDIUM": 2, "LOW": 3}
 
 
-def security_incident_posture(
-    db: Session, period: str = "30d"
-) -> dict[str, Any]:
+def security_incident_posture(db: Session, period: str = "30d") -> dict[str, Any]:
     open_q = db.query(AIIncident).filter(
         AIIncident.category.in_(SECURITY_INCIDENT_CATEGORIES),
         AIIncident.status.notin_(OPEN_STATUSES_EXCLUDED),

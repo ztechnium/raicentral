@@ -158,9 +158,6 @@ services:
       # Onboarding AI targets are deployment-approved. The API and the worker must see the
       # SAME registry; raw keys (ONBOARDING_AI_KEY_<ALIAS>) come from .env, never the UI.
       - ONBOARDING_AI_TARGETS_JSON=${ONBOARDING_AI_TARGETS_JSON:-}
-      - OBJECT_STORAGE_BACKEND=${OBJECT_STORAGE_BACKEND:-postgres}
-      - OBJECT_STORAGE_BUCKET=${OBJECT_STORAGE_BUCKET:-}
-      - OBJECT_STORAGE_ENDPOINT=${OBJECT_STORAGE_ENDPOINT:-}
       - OIDC_JWKS_URL=${OIDC_JWKS_URL:-}
       - CACHE_TTL_SECONDS=${CACHE_TTL_SECONDS:-3600}
       - DATABASE_POOL_SIZE=${DATABASE_POOL_SIZE:-20}

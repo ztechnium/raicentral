@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from rai_gateway.core.config import settings
 from rai_gateway.core.database import SessionLocal
+from rai_gateway.core.tenant_scope import tenant_scope, tenant_scopes
 from rai_gateway.models.database import AdminAudit
 from rai_gateway.models.evidence import EvidenceEvent, RuntimeTrajectory
 from rai_gateway.models.prompt_capture import PromptCaptureRecord
@@ -229,11 +230,13 @@ def run_maintenance(db: Session | None = None) -> dict[str, int]:
             if not acquired:
                 return stats
             for name, task in tasks.items():
-                try:
-                    stats[name] = task(session)
-                except Exception:  # noqa: BLE001 — retried next pass
-                    session.rollback()
-                    logger.exception("Maintenance task failed: %s", name)
+                for scope in tenant_scopes(session):
+                    try:
+                        with tenant_scope(session, scope):
+                            stats[name] = stats.get(name, 0) + task(session)
+                    except Exception:  # noqa: BLE001 — retried next pass
+                        session.rollback()
+                        logger.exception("Maintenance task failed: %s", name)
         return stats
     finally:
         if own_session:

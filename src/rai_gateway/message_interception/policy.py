@@ -8,11 +8,11 @@ from typing import Any, Protocol
 
 from rai_gateway.message_interception.binding import content_bytes
 from rai_gateway.message_interception.domain import (
+    POLICY_EFFECT_PRECEDENCE,
     DestinationBinding,
     MessageDecision,
     MessageInterceptionReasonCode,
     MessagePolicyVerdict,
-    POLICY_EFFECT_PRECEDENCE,
 )
 
 

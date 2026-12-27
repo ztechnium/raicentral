@@ -22,9 +22,10 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.sql import func
 
 from rai_gateway.models.database import Base
+from rai_gateway.models.tenant_owned import TenantOwned, tenant_key
 
 
-class ContentEvaluatorConfig(Base):
+class ContentEvaluatorConfig(TenantOwned, Base):
     """Server-side content evaluator provider configuration."""
 
     __tablename__ = "content_evaluator_configs"
@@ -343,7 +344,7 @@ class ContentEvaluationResult(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
-class RuntimeBudget(Base):
+class RuntimeBudget(TenantOwned, Base):
     """Operational runtime budget / limit configuration."""
 
     __tablename__ = "runtime_budgets"
@@ -373,7 +374,7 @@ class RuntimeBudget(Base):
     )
 
 
-class RuntimeBudgetWindow(Base):
+class RuntimeBudgetWindow(TenantOwned, Base):
     """Locked current usage window for concurrency-safe budget checks."""
 
     __tablename__ = "runtime_budget_windows"
@@ -409,7 +410,7 @@ class RuntimeBudgetWindow(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
-class RuntimeBudgetCheck(Base):
+class RuntimeBudgetCheck(TenantOwned, Base):
     """Evidence record for each budget evaluation."""
 
     __tablename__ = "runtime_budget_checks"
@@ -535,13 +536,17 @@ class RiskReviewOutbox(Base):
     )
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    event_type = Column(String, nullable=False, index=True)  # SIGNAL|FINDING|INTERVENTION_EXECUTED
+    event_type = Column(
+        String, nullable=False, index=True
+    )  # SIGNAL|FINDING|INTERVENTION_EXECUTED
     source_id = Column(UUID(as_uuid=True), nullable=False)
     ai_system_id = Column(
         UUID(as_uuid=True), ForeignKey("ai_systems.id"), nullable=False, index=True
     )
     agent_version_id = Column(UUID(as_uuid=True), nullable=True, index=True)
-    status = Column(String, nullable=False, default="PENDING", server_default="PENDING", index=True)
+    status = Column(
+        String, nullable=False, default="PENDING", server_default="PENDING", index=True
+    )
     attempts = Column(Integer, nullable=False, default=0, server_default="0")
     outcome = Column(String, nullable=True)
     detail = Column(JSON, nullable=True)
@@ -550,7 +555,7 @@ class RiskReviewOutbox(Base):
     processed_at = Column(DateTime(timezone=True), nullable=True)
 
 
-class RiskReviewRuleSet(Base):
+class RiskReviewRuleSet(TenantOwned, Base):
     """Append-only, revisioned risk-review rule overrides.
 
     ``ai_system_id`` NULL = instance (organization) default. The effective rules for
@@ -561,13 +566,17 @@ class RiskReviewRuleSet(Base):
     __tablename__ = "risk_review_rule_sets"
     __table_args__ = (
         Index(
-            "uq_risk_review_rules_system_rev", "ai_system_id", "revision",
+            "uq_risk_review_rules_system_rev",
+            "ai_system_id",
+            "revision",
             unique=True,
             postgresql_where=text("ai_system_id IS NOT NULL"),
             sqlite_where=text("ai_system_id IS NOT NULL"),
         ),
         Index(
-            "uq_risk_review_rules_default_rev", "revision",
+            "uq_risk_review_rules_default_rev",
+            "revision",
+            tenant_key(),
             unique=True,
             postgresql_where=text("ai_system_id IS NULL"),
             sqlite_where=text("ai_system_id IS NULL"),

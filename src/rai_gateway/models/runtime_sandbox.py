@@ -9,19 +9,22 @@ from sqlalchemy import (
     Column,
     DateTime,
     ForeignKey,
+    Index,
     String,
     Text,
-    UniqueConstraint,
 )
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.sql import func
 
 from rai_gateway.models.database import Base
+from rai_gateway.models.tenant_owned import TenantOwned, tenant_key
 
 
-class SandboxProfile(Base):
+class SandboxProfile(TenantOwned, Base):
     __tablename__ = "sandbox_profiles"
-    __table_args__ = (UniqueConstraint("profile_key", name="uq_sandbox_profile_key"),)
+    __table_args__ = (
+        Index("uq_sandbox_profile_key", "profile_key", tenant_key(), unique=True),
+    )
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     profile_key = Column(String, nullable=False, index=True)
@@ -36,7 +39,7 @@ class SandboxProfile(Base):
     )
 
 
-class SandboxSession(Base):
+class SandboxSession(TenantOwned, Base):
     __tablename__ = "sandbox_sessions"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -61,7 +64,7 @@ class SandboxSession(Base):
     )
 
 
-class PeerTrustReceipt(Base):
+class PeerTrustReceipt(TenantOwned, Base):
     __tablename__ = "peer_trust_receipts"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)

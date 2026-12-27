@@ -19,6 +19,7 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.sql import func
 
 from rai_gateway.models.database import Base
+from rai_gateway.models.tenant_owned import TenantOwned
 
 
 class ObservedConnectionEvent(Base):
@@ -54,7 +55,7 @@ class ObservedConnectionEvent(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
-class RuntimeAttestationState(Base):
+class RuntimeAttestationState(TenantOwned, Base):
     __tablename__ = "runtime_attestation_states"
     __table_args__ = (
         UniqueConstraint("runtime_identity_id", name="uq_runtime_attestation_identity"),

@@ -207,9 +207,6 @@ class Settings(BaseSettings):
     # WP10 productization
     sdk_rate_limit_per_minute: int = 600
     sdk_auth_failure_limit_per_minute: int = 30
-    object_storage_backend: str = "postgres"  # postgres | s3 | minio
-    object_storage_bucket: Optional[str] = None
-    object_storage_endpoint: Optional[str] = None
     oidc_jwks_url: Optional[str] = None
     fail_closed_on_rai_unavailable: bool = True
     # Runtime gateway rollout posture: OBSERVE | WARN | ENFORCE. Unknown values

@@ -9,9 +9,10 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.sql import func
 
 from rai_gateway.models.database import Base
+from rai_gateway.models.tenant_owned import TenantOwned
 
 
-class DataAccessPolicy(Base):
+class DataAccessPolicy(TenantOwned, Base):
     """Declarative field/purpose/classification policy for data access."""
 
     __tablename__ = "data_access_policies"
@@ -41,7 +42,7 @@ class DataAccessPolicy(Base):
     )
 
 
-class DataAccessReceipt(Base):
+class DataAccessReceipt(TenantOwned, Base):
     """Evidence that a data-access decision was evaluated (and optionally applied)."""
 
     __tablename__ = "data_access_receipts"

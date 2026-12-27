@@ -9,22 +9,25 @@ from sqlalchemy import (
     Column,
     DateTime,
     ForeignKey,
+    Index,
     String,
     Text,
-    UniqueConstraint,
 )
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.sql import func
 
 from rai_gateway.models.database import Base
+from rai_gateway.models.tenant_owned import TenantOwned, tenant_key
 
 
-class DiscoveryInventoryItem(Base):
+class DiscoveryInventoryItem(TenantOwned, Base):
     __tablename__ = "discovery_inventory_items"
     __table_args__ = (
-        UniqueConstraint(
+        Index(
+            "uq_discovery_inventory_asset_key",
             "asset_key",
-            name="uq_discovery_inventory_asset_key",
+            tenant_key(),
+            unique=True,
         ),
     )
 
