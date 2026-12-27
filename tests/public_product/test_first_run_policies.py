@@ -105,7 +105,6 @@ def _fake_ai(monkeypatch, prompts: list[str]) -> None:
     config = ai_provider.AIConfig(
         provider="openai",
         model="test-model",
-        models=("test-model",),
         api_key="test",
         base_url=None,
         gcp_project_id=None,

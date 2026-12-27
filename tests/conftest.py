@@ -218,7 +218,7 @@ def seed_prompt(db_session) -> dict[str, str]:
                 "properties": {"name": {"type": "string"}},
             },
             expected_output_schema=None,
-            model_policy={"provider": "openai"},
+            model_policy={"provider": "openai", "default_model": "gpt-4o-mini"},
             policy_version="v1",
             created_by="tester",
         )
@@ -262,16 +262,11 @@ def mock_llm_provider(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def _isolate_content_evaluator_env(monkeypatch):
-    """A developer's .env must not change which content evaluator tests see.
+def _isolate_ai_env(monkeypatch):
+    """A developer's .env must not give tests a real AI connection.
 
-    Tests that need an env-configured evaluator set these explicitly.
+    Tests that need one set RAI_AI_* explicitly.
     """
-    monkeypatch.setattr(settings, "content_evaluator_provider", None)
-    monkeypatch.setattr(settings, "content_evaluator_api_key", None)
-    monkeypatch.setattr(settings, "content_evaluator_base_url", None)
-    monkeypatch.setattr(settings, "content_evaluator_service_account_json", None)
-    # The unified RAI_AI_* config feeds the evaluator and onboarding too.
     for name in (
         "rai_ai_provider",
         "rai_ai_model",

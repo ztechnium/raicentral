@@ -7,7 +7,7 @@ from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
 import rai_gateway.models.risk_intelligence  # noqa: F401
@@ -31,11 +31,12 @@ def _svc(db: Session = Depends(get_db)) -> RiskIntelligenceService:
 
 
 class EvaluatorConfigUpsert(BaseModel):
+    model_config = ConfigDict(extra="forbid")  # a key sent here must not look accepted
+
     ai_system_id: UUID | None = None
     provider: str = Field(..., min_length=1)
     model: str = Field(..., min_length=1)
     enabled: bool = True
-    api_key: str | None = None
     temperature: float = 0.0
     timeout_seconds: int = 30
     max_rules_per_call: int = 20
@@ -45,10 +46,6 @@ class EvaluatorConfigUpsert(BaseModel):
     minimum_confidence_to_intervene: float = 0.9
     fail_closed: bool = False
     fallback_provider: str | None = None
-    base_url: str | None = None
-    location: str | None = None
-    gcp_project_id: str | None = None
-    service_account_json: str | None = None
 
 
 class ContentEvaluateRequest(BaseModel):

@@ -204,7 +204,7 @@ def content_enforcement_status(
     repo = RiskIntelligenceRepository(db)
     system_uuid = UUID(str(ai_system_id)) if ai_system_id else None
     config = repo.get_evaluator_config(system_uuid)
-    if not config or not config.enabled:
+    if not config or not repo.evaluator_ready(system_uuid):
         return {
             "status": CONTENT_EVALUATOR_STATUS,
             "reason": CONTENT_EVALUATOR_REASON,

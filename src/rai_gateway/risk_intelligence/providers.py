@@ -6,8 +6,8 @@ import json
 import re
 from dataclasses import dataclass, field
 from typing import Any, Protocol
-from urllib.parse import urlparse
 
+from rai_gateway.core import ai_provider
 from rai_gateway.risk_intelligence.domain import (
     ContentRuleEvaluation,
     EvaluatorFailureType,
@@ -29,11 +29,6 @@ class ProviderConfig:
     temperature: float = 0.0
     timeout_seconds: int = 30
     max_rules_per_call: int = 20
-    api_key: str | None = None
-    base_url: str | None = None
-    location: str | None = None
-    gcp_project_id: str | None = None
-    service_account_json: str | None = None
 
 
 @dataclass
@@ -267,375 +262,32 @@ class MockContentEvaluator:
         return StructuredEvaluatorOutput(evaluations=evaluations)
 
 
-class OpenAIContentEvaluator:
-    """OpenAI Chat Completions adapter with strict JSON schema."""
+class SharedAIContentEvaluator:
+    """The model set by ``RAI_AI_*``, whichever provider that is."""
 
-    name = "openai"
-    api_url = "https://api.openai.com/v1/chat/completions"
-    default_model = "gpt-4o-mini"
+    name = "rai_ai"
 
     def evaluate(
         self, request: EvaluatorRequest, config: ProviderConfig
     ) -> StructuredEvaluatorOutput:
-        return _openai_compatible_evaluate(
-            request,
-            config,
-            provider_label="OpenAI",
-            api_url=_chat_url(config.base_url) if config.base_url else self.api_url,
-            default_model=self.default_model,
-        )
-
-
-class DeepSeekContentEvaluator:
-    """DeepSeek Chat Completions adapter (OpenAI-compatible API)."""
-
-    name = "deepseek"
-    api_url = "https://api.deepseek.com/chat/completions"
-    default_model = "deepseek-chat"
-
-    def evaluate(
-        self, request: EvaluatorRequest, config: ProviderConfig
-    ) -> StructuredEvaluatorOutput:
-        return _openai_compatible_evaluate(
-            request,
-            config,
-            provider_label="DeepSeek",
-            api_url=_chat_url(config.base_url) if config.base_url else self.api_url,
-            default_model=self.default_model,
-        )
-
-
-def _chat_url(base: str) -> str:
-    """Accept a base URL (.../v1) or a full chat-completions URL."""
-    base = base.rstrip("/")
-    return base if base.endswith("/chat/completions") else f"{base}/chat/completions"
-
-
-class OpenAICompatibleContentEvaluator:
-    """Any OpenAI-compatible endpoint (Ollama, vLLM, LiteLLM, Groq, OpenRouter, Azure...)."""
-
-    name = "openai_compatible"
-
-    def evaluate(
-        self, request: EvaluatorRequest, config: ProviderConfig
-    ) -> StructuredEvaluatorOutput:
-        if not config.base_url:
+        shared, problem = ai_provider.try_load_ai_config()
+        if shared is None:
             raise ContentEvaluatorError(
                 EvaluatorFailureType.EVALUATOR_UNAVAILABLE.value,
-                "openai_compatible evaluator needs CONTENT_EVALUATOR_BASE_URL",
+                problem or "No AI connection. Set RAI_AI_* on the server",
             )
-        return _openai_compatible_evaluate(
-            request,
-            config,
-            provider_label="OpenAI-compatible",
-            api_url=_chat_url(config.base_url),
-            default_model=config.model or "default",
-            allow_no_key=True,
-        )
-
-
-class VertexContentEvaluator:
-    """Gemini on Vertex AI: a Google service account (default) or a Cloud API key."""
-
-    name = "vertex"
-
-    def evaluate(
-        self, request: EvaluatorRequest, config: ProviderConfig
-    ) -> StructuredEvaluatorOutput:
-        import urllib.error
-        import urllib.request
-
-        from rai_gateway.core.config import settings
-        from rai_gateway.provider_gateway.credentials.gcp_token import (
-            GcpTokenError,
-            gcp_token_provider,
-        )
-
-        project = config.gcp_project_id or settings.gcp_project_id
-        use_api_key = bool(config.api_key)
-        if not project and not use_api_key:
-            raise ContentEvaluatorError(
-                EvaluatorFailureType.EVALUATOR_UNAVAILABLE.value,
-                "vertex evaluator needs a GCP project (evaluator setting or GCP_PROJECT_ID)",
-            )
-        try:
-            if use_api_key:
-                token = config.api_key
-            elif config.service_account_json:
-                try:
-                    info = json.loads(config.service_account_json)
-                except ValueError as exc:
-                    raise GcpTokenError(
-                        "Evaluator service account JSON is invalid"
-                    ) from exc
-                token = gcp_token_provider.get_token_for_info(info)
-            else:
-                token = gcp_token_provider.get_token()
-        except GcpTokenError as exc:
-            raise ContentEvaluatorError(
-                EvaluatorFailureType.EVALUATOR_UNAVAILABLE.value,
-                f"Vertex credential unavailable: {exc}",
-            ) from exc
-        location = config.location or settings.content_evaluator_location or "global"
-        host = (
-            "aiplatform.googleapis.com"
-            if location == "global"
-            else f"{location}-aiplatform.googleapis.com"
-        )
-        model = config.model or "gemini-2.5-flash"
-        if use_api_key:
-            # Vertex AI express mode: a Google Cloud API key, no project or service account.
-            url = f"https://{host}/v1/publishers/google/models/{model}:generateContent"
-        else:
-            url = (
-                f"https://{host}/v1/projects/{project}/locations/{location}"
-                f"/publishers/google/models/{model}:generateContent"
-            )
-        expected = {str(r["id"]) for r in request.applicable_rules}
         user_prompt = (
             f"Content type: {request.content_type}\n"
             f"Content:\n{request.content}\n\n"
             f"Applicable rules:\n{_build_rules_prompt(request.applicable_rules)}\n"
-        )
-        body = {
-            "systemInstruction": {"parts": [{"text": EVALUATOR_SYSTEM_PROMPT}]},
-            "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
-            "generationConfig": {
-                "temperature": config.temperature,
-                "responseMimeType": "application/json",
-            },
-        }
-        req = urllib.request.Request(
-            url,
-            data=json.dumps(body).encode("utf-8"),
-            headers={
-                **(
-                    {"x-goog-api-key": str(token)}
-                    if use_api_key
-                    else {"Authorization": f"Bearer {token}"}
-                ),
-                "Content-Type": "application/json",
-            },
-            method="POST",
-        )
-        try:
-            # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected -- fixed https:// Google host built from settings
-            with urllib.request.urlopen(req, timeout=config.timeout_seconds) as resp:
-                payload = json.loads(resp.read().decode("utf-8"))
-        except TimeoutError as exc:
-            raise ContentEvaluatorError(
-                EvaluatorFailureType.EVALUATOR_TIMEOUT.value,
-                "Vertex evaluator timed out",
-            ) from exc
-        except urllib.error.HTTPError as exc:
-            detail = exc.read().decode("utf-8", errors="replace")[:500]
-            raise ContentEvaluatorError(
-                EvaluatorFailureType.EVALUATOR_UNAVAILABLE.value,
-                f"Vertex HTTP {exc.code}: {detail}",
-            ) from exc
-        except urllib.error.URLError as exc:
-            raise ContentEvaluatorError(
-                EvaluatorFailureType.EVALUATOR_UNAVAILABLE.value,
-                f"Vertex unavailable: {exc}",
-            ) from exc
-        try:
-            parts = payload["candidates"][0]["content"]["parts"]
-            content = "".join(p.get("text", "") for p in parts)
-        except (KeyError, IndexError, TypeError) as exc:
-            raise ContentEvaluatorError(
-                EvaluatorFailureType.EVALUATOR_INVALID_RESPONSE.value,
-                "Unexpected Vertex response shape",
-            ) from exc
-        return parse_structured_evaluator_output(content, expected_rule_ids=expected)
-
-
-def _openai_compatible_evaluate(
-    request: EvaluatorRequest,
-    config: ProviderConfig,
-    *,
-    provider_label: str,
-    api_url: str,
-    default_model: str,
-    allow_no_key: bool = False,
-) -> StructuredEvaluatorOutput:
-    if not config.api_key and not allow_no_key:
-        raise ContentEvaluatorError(
-            EvaluatorFailureType.EVALUATOR_UNAVAILABLE.value,
-            f"{provider_label} API key not configured",
-        )
-    import urllib.error
-    import urllib.request
-
-    if urlparse(api_url).scheme not in {"http", "https"}:
-        # urllib also opens file:// and other schemes; an evaluator endpoint is HTTP only.
-        raise ContentEvaluatorError(
-            EvaluatorFailureType.EVALUATOR_UNAVAILABLE.value,
-            f"{provider_label} endpoint must use http or https",
-        )
-    expected = {str(r["id"]) for r in request.applicable_rules}
-    user_prompt = (
-        f"Content type: {request.content_type}\n"
-        f"Content:\n{request.content}\n\n"
-        f"Applicable rules:\n{_build_rules_prompt(request.applicable_rules)}\n"
-    )
-    body = {
-        "model": config.model or default_model,
-        "temperature": config.temperature,
-        "response_format": {"type": "json_object"},
-        "messages": [
-            {"role": "system", "content": EVALUATOR_SYSTEM_PROMPT},
-            {"role": "user", "content": user_prompt},
-        ],
-    }
-    req = urllib.request.Request(
-        api_url,
-        data=json.dumps(body).encode("utf-8"),
-        headers={
-            **({"Authorization": f"Bearer {config.api_key}"} if config.api_key else {}),
-            "Content-Type": "application/json",
-        },
-        method="POST",
-    )
-    try:
-        # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected -- scheme checked to be http(s) at the top of this function
-        with urllib.request.urlopen(req, timeout=config.timeout_seconds) as resp:
-            payload = json.loads(resp.read().decode("utf-8"))
-    except TimeoutError as exc:
-        raise ContentEvaluatorError(
-            EvaluatorFailureType.EVALUATOR_TIMEOUT.value,
-            f"{provider_label} evaluator timed out",
-        ) from exc
-    except urllib.error.HTTPError as exc:
-        detail = ""
-        try:
-            detail = exc.read().decode("utf-8", errors="replace")[:500]
-        except Exception:
-            detail = str(exc)
-        raise ContentEvaluatorError(
-            EvaluatorFailureType.EVALUATOR_UNAVAILABLE.value,
-            f"{provider_label} HTTP {exc.code}: {detail}",
-        ) from exc
-    except urllib.error.URLError as exc:
-        raise ContentEvaluatorError(
-            EvaluatorFailureType.EVALUATOR_UNAVAILABLE.value,
-            f"{provider_label} unavailable: {exc}",
-        ) from exc
-
-    try:
-        content = payload["choices"][0]["message"]["content"]
-    except (KeyError, IndexError, TypeError) as exc:
-        raise ContentEvaluatorError(
-            EvaluatorFailureType.EVALUATOR_INVALID_RESPONSE.value,
-            f"Unexpected {provider_label} response shape",
-        ) from exc
-    return parse_structured_evaluator_output(content, expected_rule_ids=expected)
-
-
-class GeminiContentEvaluator:
-    """Google Gemini generateContent adapter with JSON response mime type."""
-
-    name = "gemini"
-
-    def evaluate(
-        self, request: EvaluatorRequest, config: ProviderConfig
-    ) -> StructuredEvaluatorOutput:
-        if not config.api_key:
-            raise ContentEvaluatorError(
-                EvaluatorFailureType.EVALUATOR_UNAVAILABLE.value,
-                "Gemini API key not configured",
-            )
-        import urllib.error
-        import urllib.request
-
-        expected = {str(r["id"]) for r in request.applicable_rules}
-        user_prompt = (
-            f"{EVALUATOR_SYSTEM_PROMPT}\n\n"
-            f"Content type: {request.content_type}\n"
-            f"Content:\n{request.content}\n\n"
-            f"Applicable rules:\n{_build_rules_prompt(request.applicable_rules)}\n"
-        )
-        model = config.model or "gemini-1.5-flash"
-        url = (
-            f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{model}:generateContent?key={config.api_key}"
-        )
-        body = {
-            "contents": [{"parts": [{"text": user_prompt}]}],
-            "generationConfig": {
-                "temperature": config.temperature,
-                "responseMimeType": "application/json",
-            },
-        }
-        req = urllib.request.Request(
-            url,
-            data=json.dumps(body).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
-        try:
-            # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected -- fixed https:// Google host
-            with urllib.request.urlopen(req, timeout=config.timeout_seconds) as resp:
-                payload = json.loads(resp.read().decode("utf-8"))
-        except TimeoutError as exc:
-            raise ContentEvaluatorError(
-                EvaluatorFailureType.EVALUATOR_TIMEOUT.value,
-                "Gemini evaluator timed out",
-            ) from exc
-        except urllib.error.URLError as exc:
-            raise ContentEvaluatorError(
-                EvaluatorFailureType.EVALUATOR_UNAVAILABLE.value,
-                f"Gemini unavailable: {exc}",
-            ) from exc
-
-        try:
-            content = payload["candidates"][0]["content"]["parts"][0]["text"]
-        except (KeyError, IndexError, TypeError) as exc:
-            raise ContentEvaluatorError(
-                EvaluatorFailureType.EVALUATOR_INVALID_RESPONSE.value,
-                "Unexpected Gemini response shape",
-            ) from exc
-        return parse_structured_evaluator_output(content, expected_rule_ids=expected)
-
-
-class AnthropicContentEvaluator:
-    """Claude via the Messages API, through the shared RAI_AI wire format."""
-
-    name = "anthropic"
-
-    def evaluate(
-        self, request: EvaluatorRequest, config: ProviderConfig
-    ) -> StructuredEvaluatorOutput:
-        from rai_gateway.core import ai_provider
-
-        if not config.api_key:
-            raise ContentEvaluatorError(
-                EvaluatorFailureType.EVALUATOR_UNAVAILABLE.value,
-                "Anthropic API key not configured",
-            )
-        expected = {str(r["id"]) for r in request.applicable_rules}
-        user_prompt = (
-            f"Content type: {request.content_type}\n"
-            f"Content:\n{request.content}\n\n"
-            f"Applicable rules:\n{_build_rules_prompt(request.applicable_rules)}\n"
-        )
-        cfg = ai_provider.AIConfig(
-            provider="anthropic",
-            model=config.model,
-            models=(config.model,),
-            api_key=config.api_key,
-            base_url=config.base_url,
-            gcp_project_id=None,
-            location=None,
-            service_account_json=None,
-            timeout_seconds=float(config.timeout_seconds),
-            temperature=config.temperature,
-            max_output_tokens=4096,
-            structured_mode="JSON_PROMPT",
-            allow_private_network=False,
         )
         try:
             result = ai_provider.generate_json_text(
-                cfg, system=EVALUATOR_SYSTEM_PROMPT, user=user_prompt
+                shared,
+                system=EVALUATOR_SYSTEM_PROMPT,
+                user=user_prompt,
+                temperature=config.temperature,
+                timeout_seconds=float(config.timeout_seconds),
             )
         except ai_provider.AIProviderError as exc:
             failure = {
@@ -645,32 +297,21 @@ class AnthropicContentEvaluator:
             }.get(exc.kind, EvaluatorFailureType.EVALUATOR_UNAVAILABLE)
             raise ContentEvaluatorError(failure.value, exc.message) from exc
         return parse_structured_evaluator_output(
-            result.text, expected_rule_ids=expected
+            result.text,
+            expected_rule_ids={str(r["id"]) for r in request.applicable_rules},
         )
 
 
+MOCK_PROVIDER = MockContentEvaluator.name
+_SHARED = SharedAIContentEvaluator()
 _PROVIDERS: dict[str, ContentEvaluatorProvider] = {
-    "mock": MockContentEvaluator(),
-    "openai": OpenAIContentEvaluator(),
-    "deepseek": DeepSeekContentEvaluator(),
-    "gemini": GeminiContentEvaluator(),
-    "google_ai": GeminiContentEvaluator(),
-    "openai_compatible": OpenAICompatibleContentEvaluator(),
-    "vertex": VertexContentEvaluator(),
-    "anthropic": AnthropicContentEvaluator(),
+    MOCK_PROVIDER: MockContentEvaluator()
 }
 
 
 def get_provider(name: str) -> ContentEvaluatorProvider:
-    from rai_gateway.core.ai_provider import normalize_provider
-
-    provider = _PROVIDERS.get(name.lower()) or _PROVIDERS.get(normalize_provider(name))
-    if not provider:
-        raise ContentEvaluatorError(
-            EvaluatorFailureType.EVALUATOR_UNAVAILABLE.value,
-            f"Unknown content evaluator provider: {name}",
-        )
-    return provider
+    """The offline mock (or a registered test provider), else the RAI_AI_* model."""
+    return _PROVIDERS.get(name.lower(), _SHARED)
 
 
 def register_provider(name: str, provider: ContentEvaluatorProvider) -> None:

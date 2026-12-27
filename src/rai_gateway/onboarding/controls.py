@@ -133,8 +133,7 @@ def load_control(
 
 def content_evaluator_ready(db: Session, ai_system_id: uuid.UUID | None) -> bool:
     """Content rules only take effect while an evaluator is configured and enabled."""
-    config = RiskIntelligenceRepository(db).get_evaluator_config(ai_system_id)
-    return bool(config and config.enabled)
+    return RiskIntelligenceRepository(db).evaluator_ready(ai_system_id)
 
 
 def activation_warnings(db: Session, control: Control) -> list[str]:

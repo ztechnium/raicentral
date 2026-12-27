@@ -7,6 +7,7 @@ guard is invoked exactly where ``require_user`` invokes it.
 
 from __future__ import annotations
 
+import re
 import uuid
 from uuid import UUID
 
@@ -771,7 +772,8 @@ def test_business_summary_is_scoped_and_costs_reconcile(http, world, gov, db_ses
     assert r.status_code == 200, r.text
     body = r.json()
     assert [s["ai_system_id"] for s in body["systems"]] == [str(a1)]
-    assert "999" not in r.text and str(a2) not in r.text
+    # Digits on their own: a random id can contain 999.
+    assert not re.search(r"\b999(\.0+)?\b", r.text) and str(a2) not in r.text
     cost = {c["currency"]: c for c in body["widgets"]["cost"]["data"]["by_currency"]}
     assert cost["USD"]["measured"] == 15.0  # billed + metered, not 30
     assert cost["USD"]["estimated"] == 3.0

@@ -43,3 +43,22 @@ def test_default_cors_origin_is_not_a_wildcard():
     assert (
         Settings.model_fields["cors_allowed_origins"].default == "http://localhost:3000"
     )
+
+
+def test_a_retired_content_rule_provider_stops_production(monkeypatch, tmp_path):
+    from rai_gateway.core.config import settings
+    from rai_gateway.core.security_config import validate_production_security
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("CONTENT_EVALUATOR_PROVIDER", "openai")
+    errors, _ = validate_production_security()
+    assert any("RAI_AI_PROVIDER" in e for e in errors)
+
+    monkeypatch.setattr(settings, "rai_ai_provider", "openai")
+    _, warnings = validate_production_security()
+    assert any("RAI_AI_MODEL is required" in w for w in warnings)
+
+    monkeypatch.setattr(settings, "rai_ai_model", "m")
+    monkeypatch.setattr(settings, "rai_ai_api_key", "k")
+    errors, _ = validate_production_security()
+    assert not any("CONTENT_EVALUATOR" in e for e in errors)

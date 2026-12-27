@@ -26,6 +26,9 @@
   "GUARD_UNAVAILABLE": {
     "http": 503
   },
+  "AI_NOT_CONFIGURED": {
+    "http": 503
+  },
   "LLM_TIMEOUT": {
     "http": 504
   },

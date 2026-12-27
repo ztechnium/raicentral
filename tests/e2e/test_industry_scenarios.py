@@ -65,7 +65,7 @@ def eligibility_prompt(db_session):
                 },
             },
             expected_output_schema=None,
-            model_policy={"provider": "openai"},
+            model_policy={"provider": "openai", "default_model": "gpt-4o-mini"},
             policy_version="v1",
             created_by="tester",
             rag_policy={"enabled": True, "require_citations": True},
@@ -133,7 +133,7 @@ def risk_summary_prompt(db_session):
                 "properties": {"employer_name": {"type": "string"}},
             },
             expected_output_schema=None,
-            model_policy={"provider": "openai"},
+            model_policy={"provider": "openai", "default_model": "gpt-4o-mini"},
             policy_version="v1",
             created_by="tester",
         )

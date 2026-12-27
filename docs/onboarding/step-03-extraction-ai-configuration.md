@@ -104,23 +104,19 @@ server-side; historical and excluded-source citations stay readable and are mark
 
 ## AI configuration
 
-One adapter, `OPENAI_COMPATIBLE_CHAT` (non-streaming Chat Completions, `JSON_SCHEMA` or
-`JSON_OBJECT`). There is no default provider/model, ambient key, fallback or mock.
+Onboarding uses the `RAI_AI_*` connection of the server, like the assistant, content rules,
+`/v1/execute` and the judge. There is no default provider or model, fallback or mock.
 
-- **Targets** are deployment-approved: `ONBOARDING_AI_TARGETS_JSON` (a JSON list) binds a key to
-  protocol, exact `https` base URL, allowed models and structured modes, token parameter,
-  onboarding-only credential alias and `credential_version`, timeout and network policy. Invalid
-  entries (non-https, URL credentials/query, metadata hosts, other protocols) are dropped.
-- **Credentials**: alias `X` resolves to env var `ONBOARDING_AI_KEY_X` through the existing
-  low-level resolver. The form cannot name an env var or URL, and `LLM_PROVIDER_API_KEY` is never
-  used. Rotate by changing the secret and bumping `credential_version`.
-- **Save** (`PUT /ai-configuration`) is version-checked and makes no external call.
+- **Set** `RAI_AI_PROVIDER`, `RAI_AI_MODEL` and `RAI_AI_API_KEY` (see `.env.production.example`).
+  The address must be plain `https`; URL credentials, a query and metadata hosts are refused.
+  The screen shows the connection and why it cannot be used, but cannot change it.
+- **Credentials** never reach the database or the browser. `LLM_PROVIDER_API_KEY` is never used.
 - **Test** (`POST /ai-configuration/test`) creates one probe + `ONBOARDING_TEST_PROVIDER` job in a
   single transaction. Concurrent clicks reuse the active probe; a new key after completion is a
   deliberate retest. The worker validates the probe/job/config binding and that its effective target
   fingerprint equals the frozen one **before** resolving a secret, validates and **pins** the
   destination (rejects metadata, loopback, private, link-local, multicast, reserved and IPv4-mapped
-  addresses unless the target explicitly allows private networks; metadata is never allowed), then
+  addresses unless `RAI_AI_ALLOW_PRIVATE_NETWORK` is on; metadata is never allowed), then
   commits `dispatch_started_at` (the authorization point) after re-locking configuration and job.
   It sends once (no retries, no redirects, TLS verified, 64 KiB response cap, 30 s deadline) and
   validates the reply locally (schema, nonce, refusal, truncation).
@@ -132,7 +128,7 @@ One adapter, `OPENAI_COMPATIBLE_CHAT` (non-streaming Chat Completions, `JSON_SCH
 
 ## API and permissions
 
-New under `/v1/productization/onboarding`: `GET /capabilities`, `GET|PUT /ai-configuration`,
+New under `/v1/productization/onboarding`: `GET /capabilities`, `GET /ai-configuration`,
 `GET /provider-targets`, `POST /ai-configuration/test`, `GET /ai-configuration/tests[/{id}]`,
 `POST /ai-configuration/tests/{id}/cancel`; and under `…/sessions/{id}`:
 `PATCH /sources/{sid}/parsing-options`, `POST /extract`, `GET /extractions`,
@@ -145,7 +141,7 @@ only. Generic job listings never show payloads, results, errors or keys for inte
 
 ## Operating it
 
-`rai-worker onboarding` handles all three job types. Keep `ONBOARDING_AI_TARGETS_JSON` and the
+`rai-worker onboarding` handles all three job types. Keep `RAI_AI_*` and the
 parser limits identical for the API and worker (Compose passes them to both). Parser children never
 receive provider secrets. Backup/restore is unchanged from Step 02 (database + source volume).
 

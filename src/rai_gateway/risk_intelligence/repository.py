@@ -9,6 +9,8 @@ from uuid import UUID
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
+from rai_gateway.core.ai_provider import try_load_ai_config
+from rai_gateway.core.config import settings
 from rai_gateway.models.evidence import EvidenceFinding, RuntimeTrajectory
 from rai_gateway.models.governance import (
     AISystemAccountability,
@@ -27,6 +29,7 @@ from rai_gateway.models.risk_intelligence import (
     RuntimeConstraint,
     RuntimeRiskFinding,
 )
+from rai_gateway.risk_intelligence.providers import MOCK_PROVIDER
 
 
 class RiskIntelligenceRepository:
@@ -46,16 +49,17 @@ class RiskIntelligenceRepository:
         self,
         ai_system_id: UUID | None = None,
     ) -> ContentEvaluatorConfig | None:
-        """Evaluator for an AI system: CONTENT_EVALUATOR_* env first, then saved config."""
+        """RAI_AI_* first; without it, a saved row.
+
+        The mock needs no AI. A row that names a real provider dates from when rows had
+        their own connection: it is returned so that its evaluation fails, and is refused
+        when the row is fail-closed, instead of the rules going quiet.
+        """
         env = self._env_evaluator_config()
         if env is not None:
             return env
         if ai_system_id is not None:
-            row = (
-                self._db.query(ContentEvaluatorConfig)
-                .filter(ContentEvaluatorConfig.ai_system_id == ai_system_id)
-                .first()
-            )
+            row = self.get_saved_evaluator_config(ai_system_id)
             if row:
                 return row
         # Platform-global / default (ai_system_id IS NULL) - runtime only
@@ -65,10 +69,17 @@ class RiskIntelligenceRepository:
             .first()
         )
 
+    def evaluator_ready(self, ai_system_id: UUID | None) -> bool:
+        """An evaluator is on and has something to answer with."""
+        config = self.get_evaluator_config(ai_system_id)
+        if not config or not config.enabled:
+            return False
+        return config.provider == MOCK_PROVIDER or try_load_ai_config()[0] is not None
+
     def get_saved_evaluator_config(
         self, ai_system_id: UUID
     ) -> ContentEvaluatorConfig | None:
-        """The UI/API-saved row only (used by the settings screen and upsert)."""
+        """The API-saved row only."""
         return (
             self._db.query(ContentEvaluatorConfig)
             .filter(ContentEvaluatorConfig.ai_system_id == ai_system_id)
@@ -77,26 +88,18 @@ class RiskIntelligenceRepository:
 
     @staticmethod
     def _env_evaluator_config() -> ContentEvaluatorConfig | None:
-        """Detached default built from CONTENT_EVALUATOR_* settings (never persisted)."""
-        from rai_gateway.core.ai_provider import normalize_provider, try_load_ai_config
-        from rai_gateway.core.config import settings
+        """Detached config for the RAI_AI_* model (never persisted).
 
-        # CONTENT_EVALUATOR_* wins when set; otherwise the unified RAI_AI_* applies.
-        unified, _problem = try_load_ai_config()
-        provider = (settings.content_evaluator_provider or "").strip().lower()
-        if provider:
-            same = (
-                unified is not None and normalize_provider(provider) == unified.provider
-            )
-            model = settings.content_evaluator_model or (unified.model if same else "")
-        elif unified is not None:
-            provider, model = unified.provider, unified.model
-        else:
+        A broken RAI_AI_* still counts as configured, so CONTENT_EVALUATOR_FAIL_CLOSED
+        applies to it like to any other failure.
+        """
+        shared, problem = try_load_ai_config()
+        if shared is None and problem is None:
             return None
         return ContentEvaluatorConfig(
             ai_system_id=None,
-            provider=provider,
-            model=model,
+            provider=shared.provider if shared else "unconfigured",
+            model=shared.model if shared else "",
             temperature=settings.content_evaluator_temperature,
             timeout_seconds=settings.content_evaluator_timeout_seconds,
             max_rules_per_call=20,
@@ -128,10 +131,7 @@ class RiskIntelligenceRepository:
             )
         if existing:
             for key, value in fields.items():
-                if value is not None or key in (
-                    "api_key_encrypted",
-                    "fallback_provider",
-                ):
+                if value is not None or key == "fallback_provider":
                     setattr(existing, key, value)
             self._db.flush()
             return existing

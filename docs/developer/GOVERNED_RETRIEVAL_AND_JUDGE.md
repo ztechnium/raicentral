@@ -31,6 +31,9 @@ The search text is `query_variable`, or all variables when it is not set. The pa
 found replace `{rag_context}` in the template, or go at the end when the template does
 not have it. A caller cannot set `rag_context` itself.
 
+The answer comes from the `RAI_AI_*` model, unless the prompt version names a provider in
+`model_policy`. See `docs/MULTI_PROVIDER_SETUP.md`.
+
 The answer must cite a passage we sent, as `[1]`. `citations_refs` in the response lists
 the cited sources. An answer without a valid citation is blocked with
 `rag_citations_missing`, unless `require_citations` is `false`.

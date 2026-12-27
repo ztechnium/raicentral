@@ -249,7 +249,7 @@ export function PoliciesStep({
               {group.family === "content" && rules.length && !status.content_rules_enforced ? (
                 <p className="text-xs text-warn-700">
                   No content evaluator is configured, so content rules are saved but not enforced
-                  until you set RAI_AI_* or CONTENT_EVALUATOR_* in .env.
+                  until you set RAI_AI_* in .env.
                 </p>
               ) : null}
               {group.family === "content" &&

@@ -31,7 +31,12 @@ Keys for OpenAI, Anthropic, Azure, etc. that the gateway uses to call LLM provid
 
 **Current `.env` structure**:
 ```bash
-# Provider API Keys (External Services)
+# RaiCentral's own AI: assistant, onboarding, content rules, /v1/execute, judge
+RAI_AI_PROVIDER=openai
+RAI_AI_MODEL=gpt-4o
+RAI_AI_API_KEY=sk-proj-...
+
+# Provider API Keys for your agents' traffic (External Services)
 LLM_PROVIDER_API_KEY=sk-proj-...           # OpenAI
 ANTHROPIC_API_KEY=sk-ant-...               # Anthropic Claude
 AZURE_OPENAI_API_KEY=...                   # Azure OpenAI

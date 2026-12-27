@@ -18,7 +18,10 @@ from urllib.parse import quote
 import httpx
 from starlette.concurrency import run_in_threadpool
 
+from rai_gateway.core import ai_provider
 from rai_gateway.core.config import settings
+
+DEFAULT_OPENAI_MODEL = "gpt-4o-mini"
 
 
 class LLMProviderBase(ABC):
@@ -141,15 +144,47 @@ class OpenAIProvider(LLMProviderBase):
 
 
 # Provider registry and selector
+class SharedAIProvider(LLMProviderBase):
+    """The RAI_AI_* connection, used for the provider it names."""
+
+    def __init__(self, config: ai_provider.AIConfig):
+        self.config = config
+
+    async def generate(
+        self, prompt: str, variables: Dict[str, Any], model: str, **kwargs
+    ) -> Dict[str, Any]:
+        result = await run_in_threadpool(
+            ai_provider.generate_text,
+            self.config,
+            user=prompt.format(**variables),
+            model=model,
+            max_output_tokens=kwargs.get("max_tokens"),
+            temperature=kwargs.get("temperature"),
+        )
+        return {
+            "output": result.text,
+            "model": model,
+            "usage": result.usage or {},
+            "provider": self.config.provider,
+        }
+
+
 def get_llm_provider(provider_name: str = "openai") -> LLMProviderBase:
-    """Get LLM provider instance by name.
+    """The provider that answers ``/v1/execute``.
 
-    Args:
-        provider_name: One of: openai, azure_openai, anthropic, bedrock, vertex, ollama
-
-    Returns:
-        LLMProviderBase instance
+    RAI_AI_* serves the provider it names. Any other provider needs its own key.
     """
+    shared, _problem = ai_provider.try_load_ai_config()
+    if (
+        shared is not None
+        and ai_provider.normalize_provider(provider_name) == shared.provider
+    ):
+        return SharedAIProvider(shared)
+    return _keyed_provider(provider_name)
+
+
+def _keyed_provider(provider_name: str) -> LLMProviderBase:
+    """A provider with its own key: the ones agents reach through the gateway."""
     providers = {
         "openai": OpenAIProvider,
         "azure_openai": AzureOpenAIProvider,
@@ -163,7 +198,7 @@ def get_llm_provider(provider_name: str = "openai") -> LLMProviderBase:
     if not provider_class:
         raise NotImplementedError(
             f"Provider '{provider_name}' not supported. "
-            f"Available: {', '.join(providers.keys())}"
+            f"Available: {', '.join(providers.keys())}, or the one set by RAI_AI_*"
         )
 
     return provider_class()
@@ -505,7 +540,7 @@ async def list_provider_models(provider_name: str) -> Dict[str, Any]:
     if provider_name == "auto":
         models: List[str] = []
         if settings.llm_provider_api_key:
-            models.append(settings.llm_provider_model)
+            models.append(DEFAULT_OPENAI_MODEL)
         if settings.anthropic_api_key:
             models.append("claude-3-5-sonnet-20241022")
         if settings.azure_openai_deployment:
@@ -523,5 +558,12 @@ async def list_provider_models(provider_name: str) -> Dict[str, Any]:
             "source": "fallback",
         }
 
-    provider = get_llm_provider(provider_name)
-    return await provider.list_models()
+    shared, _problem = ai_provider.try_load_ai_config()
+    if shared and shared.provider in ("gemini", "openai_compatible"):
+        if ai_provider.normalize_provider(provider_name) == shared.provider:
+            return {
+                "provider": shared.provider,
+                "models": [shared.model],
+                "source": "fallback",
+            }
+    return await _keyed_provider(provider_name).list_models()
