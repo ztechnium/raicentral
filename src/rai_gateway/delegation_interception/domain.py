@@ -22,9 +22,13 @@ class HandoffReasonCode:
     PARENT_INACTIVE = "PARENT_INACTIVE"
     PARENT_NOT_FOUND = "PARENT_NOT_FOUND"
     SCOPE_EXCEEDS_PARENT = "SCOPE_EXCEEDS_PARENT"
+    SCOPE_EXCEEDS_SENDER = "SCOPE_EXCEEDS_SENDER"
     DEPTH_EXCEEDED = "DEPTH_EXCEEDED"
     CYCLE_DETECTED = "CYCLE_DETECTED"
     SENDER_NOT_PARENT_DELEGATE = "SENDER_NOT_PARENT_DELEGATE"
+    PAYLOAD_DENIED = "PAYLOAD_DENIED"
+    INVALID_SCOPE = "INVALID_SCOPE"
+    DELEGATION_REFUSED = "DELEGATION_REFUSED"
     EVALUATION_FAILED = "EVALUATION_FAILED"
 
 
@@ -65,6 +69,8 @@ class HandoffAuthorizationResult:
     receipt_id: UUID | None
     effective_scope: dict[str, Any] | None = None
     chain_depth: int | None = None
+    # Set when the caller created the delegation this decision allows.
+    delegation_id: UUID | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -75,4 +81,5 @@ class HandoffAuthorizationResult:
             "receipt_id": str(self.receipt_id) if self.receipt_id else None,
             "effective_scope": self.effective_scope,
             "chain_depth": self.chain_depth,
+            "delegation_id": str(self.delegation_id) if self.delegation_id else None,
         }

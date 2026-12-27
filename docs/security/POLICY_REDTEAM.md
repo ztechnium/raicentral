@@ -34,3 +34,9 @@ For cases with `is_attack=True` and expected decision ≠ `ALLOW`:
 - `MockSideEffectProbe` instead of network or tool execution
 
 Broken-gate negative controls (`force_message_allow=True`) exist only to prove ASR detection.
+
+## Run it on a server
+
+`POST /v1/security/policy-redteam/run` (`policies:write`) runs both suites and returns `passed`
+and each case. The cases bring their own rules, so a pass says the gates work, not that your
+policies are good. Receipts written during the run are undone.

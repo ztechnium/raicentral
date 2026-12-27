@@ -61,6 +61,23 @@ except BypassAttemptError:
 # Only now perform the consequential side effect.
 ```
 
+## Over HTTP
+
+An agent in another process, or another language, sends the same events to the server:
+
+```http
+POST /v1/agent-control/frameworks/langgraph/events
+X-RAI-Agent-Key: <agent credential>
+{"kind": "TOOL", "event_name": "before_tool", "correlation_id": "run-42-tool-1",
+ "payload": {"tool": "search", "parameters": {"q": "inventory"}}}
+```
+
+Tool events are decided by runtime enforcement (policy, guardrails, risk, budget, approval) with
+a receipt. The tool name must match a tool on the agent's version; add `mcp_server` when two
+servers have a tool with that name. Fields in which the caller claims an identity or a decision
+are dropped. The answer includes `native_response` in the framework's own shape.
+`GET /v1/agent-control/frameworks` lists the frameworks and their events.
+
 ## Contract tests
 
 `rai_gateway.framework_integrations.contracts.run_all_framework_contracts()` exercises no-bypass proofs for all five frameworks (DENY blocks, client-hint ignore, execute-without-authorize fails, unsupported events fail closed).

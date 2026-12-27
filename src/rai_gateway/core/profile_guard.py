@@ -131,6 +131,8 @@ ROUTE_RULES: tuple[RouteRule, ...] = (
     _r("GET", r"/v1/dashboard/compliance/summary", "compliance:read"),
     # Security officer: sanitized projections only (never raw incident/risk rows).
     _r("GET", r"/v1/dashboard/security/[a-z-]+", "security:read"),
+    # Facts about this build, no organization data.
+    _r("GET", r"/v1/security/owasp-agentic", "security:read"),
 )
 
 

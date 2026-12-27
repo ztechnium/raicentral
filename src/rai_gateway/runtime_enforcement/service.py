@@ -670,6 +670,21 @@ class RuntimeEnforcementService:
                 action=action,
             )
 
+        sandbox_denial = self._sandbox_denial(authority, request, action)
+        if sandbox_denial:
+            reason_code, explanation = sandbox_denial
+            return self._deny(
+                request,
+                authority=authority,
+                reason_code=reason_code,
+                human_explanation=explanation,
+                correlation_id=correlation_id,
+                trace_id=trace_id,
+                policy_decision=policy_dict,
+                action_digest=action_digest,
+                action=action,
+            )
+
         # WP6 dynamic risk / constraint overlay (does not replace WP4)
         risk_overlay = self._risk_authorization_overlay(authority, request)
         if risk_overlay.get("deny"):
@@ -1205,6 +1220,41 @@ class RuntimeEnforcementService:
                 f"Tool call blocked by guardrail: {', '.join(outcome.blocking_names)}",
             ), outcome.to_dict()
         return None, outcome.to_dict()
+
+    def _sandbox_denial(
+        self,
+        authority: RuntimeAuthorityContext,
+        request: RuntimeActionRequest,
+        action: ProposedAction,
+    ) -> tuple[str, str] | None:
+        """Constraints of the identity's open sandbox sessions, if it has any."""
+        from rai_gateway.runtime_enforcement.domain import MODEL_PROVIDER_INTEGRATION
+        from rai_gateway.runtime_sandbox.enforcement import sandbox_denial
+
+        if request.integration_type == MODEL_PROVIDER_INTEGRATION:
+            return None
+        try:
+            denial = sandbox_denial(
+                self._db,
+                runtime_identity_id=authority.runtime_identity.id,
+                ai_system_id=authority.ai_system.id,
+                content=request.guardrail_content
+                if request.guardrail_content is not None
+                else action.parameters,
+            )
+        except Exception:  # noqa: BLE001 - fail closed
+            logger.exception("Sandbox constraints failed")
+            return (
+                RuntimeEnforcementReasonCode.SANDBOX_UNAVAILABLE.value,
+                "Sandbox constraints could not be evaluated (fail-closed)",
+            )
+        if denial is None:
+            return None
+        return (
+            RuntimeEnforcementReasonCode.SANDBOX_DENIED.value,
+            f"Blocked by sandbox session {denial.get('session_id')}: "
+            f"{denial.get('reason_code')} - {denial.get('message')}",
+        )
 
     def _validate_registered_resources(
         self, request: RuntimeActionRequest

@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from rai_gateway import __version__
+from rai_gateway.agent_control.api import router as agent_control_router
 from rai_gateway.approval.api import router as approval_router
 from rai_gateway.assistant.api import register as register_assistant
 from rai_gateway.audit_integrity.api import router as audit_integrity_router
@@ -104,6 +105,7 @@ app.include_router(provider_gateway_router)
 app.include_router(network_enforcement_router)
 app.include_router(discovery_router)
 app.include_router(runtime_sandbox_router)
+app.include_router(agent_control_router)
 app.include_router(client_hooks_router)
 app.include_router(evidence_router)
 app.include_router(trajectory_observability_router)

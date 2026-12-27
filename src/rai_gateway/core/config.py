@@ -215,6 +215,12 @@ class Settings(BaseSettings):
     # Runtime gateway rollout posture: OBSERVE | WARN | ENFORCE. Unknown values
     # are treated as ENFORCE (fail closed).
     gateway_enforcement_mode: str = "ENFORCE"
+    # Rules for POST /v1/agent-control/messages, on top of the enabled guardrails.
+    # Destinations are "KIND:identifier"; unset allows any destination. Patterns are
+    # regular expressions. In the environment, write each as a JSON list.
+    agent_message_allowed_destinations: Optional[list[str]] = None
+    agent_message_deny_patterns: list[str] = []
+    agent_message_approval_patterns: list[str] = []
     # Shared secret for /v1/network-observation/events collectors (flow logs, eBPF, etc.).
     network_observation_ingest_token: Optional[str] = None
 

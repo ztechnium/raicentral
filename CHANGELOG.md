@@ -35,8 +35,17 @@ and a vulnerability report as release assets. See the
 
 - `/v1/execute` response cache for prompt versions with `cache_policy.enabled` (`ttl_seconds`, default 300). The setting had no effect before. Answers to inputs with personal data are never stored, and a cached answer still goes through the output guard.
 
+- Agent control API (`/v1/agent-control`): an agent asks before it sends a message, hands work to another agent, or acts on an event of OpenAI Agents, LangGraph, Google ADK, CrewAI or Microsoft Agent Framework. An allowed handoff creates the delegation. People with `approvals:approve` grant or reject held messages. These controls existed only as Python code before. See `docs/governance/MESSAGE_INTERCEPTION.md` and `docs/governance/DELEGATION_INTERCEPTION.md`.
+- `GET /v1/security/owasp-agentic`, `POST /v1/security/policy-redteam/run` and `POST /admin/api/extensions/{id}/license`.
+
+### Changed
+
+- **Open runtime sandbox sessions are now enforced.** Tool calls by that runtime identity are denied with `SANDBOX_DENIED` when a path, host or command in the arguments is outside the profile. Until now a session had an effect only if somebody called `/v1/runtime-sandbox/authorize`. Close sessions you do not want enforced. This is still not a container: see `docs/developer/RUNTIME_SANDBOX_AND_PEER_TRUST.md`.
+- License signatures are no longer checked with the built-in development key in production. Set `RAI_LICENSE_SIGNING_KEY`.
+
 ### Fixed
 
+- An approved message no longer skips the guardrails, and only the agent that asked can use the approval.
 - Amazon Bedrock works on the AI Gateway and `/v1/execute`. Gateway requests were sent without an AWS signature, so AWS refused them. Policy now decides on the model in the URL, which is the one AWS runs, instead of the one named in the body, and usage is read from Converse, InvokeModel and streamed responses.
 - Vertex AI in `/v1/execute` calls Gemini directly. It needed a package that was not installed and only spoke to retired PaLM models.
 - Provider connections of type `GCP_SERVICE_ACCOUNT` and `AWS_IAM_ROLE` authenticate upstream. A connection key for a provider without a known host is no longer sent to the default OpenAI-compatible URL.

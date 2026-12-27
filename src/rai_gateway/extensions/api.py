@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import uuid
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from rai_gateway.core.authorization import require_platform_permission
@@ -73,3 +74,71 @@ def get_extension(
         entitlements=entitlements,
         extension_id=extension_id,
     )
+
+
+@router.post("/admin/api/extensions/{extension_id}/license")
+def apply_extension_license(
+    extension_id: str,
+    document: dict[str, Any] = Body(...),
+    principal: Principal = Depends(require_platform_permission("settings:write")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Apply a signed license to a premium extension.
+
+    A document that fails its checks changes nothing, so it cannot switch off a
+    license that is already in place. Core governance never reads this state.
+    """
+    from rai_gateway.licensing.domain import LicenseDocument, LicenseStatus
+    from rai_gateway.licensing.service import LicenseService
+    from rai_gateway.licensing.signing import LicenseKeyMissingError
+    from rai_gateway.models.database import AdminAudit
+    from rai_gateway.models.tenancy import Tenant
+
+    def refuse(code: str, message: str, status: int = 400) -> HTTPException:
+        return HTTPException(
+            status_code=status, detail={"error": code, "message": message}
+        )
+
+    manifest = get_extension_registry().get(extension_id)
+    if manifest is None:
+        raise refuse("EXTENSION_NOT_FOUND", "Extension is not installed", 404)
+    try:
+        license_document = LicenseDocument.from_dict(document)
+        service = LicenseService(db)
+        status = service.evaluate_status(license_document)
+    except ValueError as exc:
+        raise refuse("LICENSE_INVALID", str(exc)) from exc
+    except LicenseKeyMissingError as exc:
+        raise refuse("LICENSE_KEY_MISSING", str(exc), 503) from exc
+    if status == LicenseStatus.INVALID:
+        raise refuse("LICENSE_INVALID", "License signature is not valid")
+    if (
+        license_document.extension_id != extension_id
+        or license_document.extension_version != manifest.version
+    ):
+        raise refuse("LICENSE_MISMATCH", "License is for another extension or version")
+    if license_document.tenant_id is not None and not any(
+        str(row.id) == license_document.tenant_id for row in db.query(Tenant.id)
+    ):
+        raise refuse("LICENSE_MISMATCH", "License is for another organization")
+
+    status = service.apply_license(license_document)
+    db.add(
+        AdminAudit(
+            trace_id=uuid.uuid4().hex,
+            actor_user_id=principal.user_id,
+            actor_role="platform",
+            action="extension.license_applied",
+            target={"extension_id": extension_id, "license_status": status.value},
+        )
+    )
+    db.commit()
+    entitlements = EntitlementService(db)
+    return {
+        "license_status": status.value,
+        **_extension_payload(
+            manifest_dict=manifest.to_dict(),
+            entitlements=entitlements,
+            extension_id=extension_id,
+        ),
+    }
