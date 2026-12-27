@@ -128,6 +128,18 @@ def test_a_key_used_by_another_tenant_is_a_conflict(http, tenants):
     assert res.status_code == 409, res.text
 
 
+def test_one_tenant_cannot_reset_the_installation(http, tenants):
+    kept = _create(http, tenants["b"])
+    name = http.get("/v1/organization/governance-profile", headers=tenants["a"]).json()[
+        "name"
+    ]
+    body = {"confirmation": "DELETE ALL DATA", "organization_name": name}
+    res = http.post("/v1/organization/reset", json=body, headers=tenants["a"])
+    assert res.status_code == 403, res.text
+    res = http.get(f"/v1/ai-systems/{kept['id']}", headers=tenants["b"])
+    assert res.status_code == 200
+
+
 def test_header_cannot_choose_a_foreign_tenant(http, tenants):
     headers = {**tenants["a"], "X-Tenant-ID": str(tenants["b_id"])}
     assert http.get("/v1/ai-systems", headers=headers).status_code == 403

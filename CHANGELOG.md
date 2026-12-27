@@ -16,6 +16,7 @@ and a vulnerability report as release assets. See the
 
 ### Security
 
+- Organization reset is refused when `TENANCY_MODE=multi`. It erased the data of every tenant.
 - Tenant export reports real record counts. They were always 0. Purging a tenant that still owns records is refused.
 - Helm: the runtime worker no longer mounts a Kubernetes API token, and it now requests ephemeral storage.
 - The gateway semantic cache is now off by default. Two prompts that differ in one word or number ("approve order 10" / "reject order 10") could get the same cached answer, and Arabic and other non-Latin text was ignored in the comparison. Exact caching stays on. A cache policy you already stored keeps its setting: check `semantic_enabled` with `GET /v1/providers/cache/policy`. See `docs/developer/GATEWAY_RESPONSE_CACHING.md`.

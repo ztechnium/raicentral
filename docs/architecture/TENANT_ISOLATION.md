@@ -64,6 +64,7 @@ Things to know:
 - Core statements on tables and raw SQL bypass the filter. Do not use them on tenant data.
 - `purge` refuses a tenant that still owns AI systems, runtime identities or policies.
   RAI does not delete them for you.
+- Organization reset is refused in multi mode, because it empties every table.
 - PostgreSQL row-level security is not used. The filter is in the application.
 
 ## Migration from single organization
