@@ -311,7 +311,7 @@ def test_events_reach_only_the_webhooks_of_their_tenant(tenants, db_session):
         )
         db_session.add(hooks[who])
     db_session.commit()
-    enqueue_outbox_event(
+    event = enqueue_outbox_event(
         db_session,
         event_type="approval.expired",
         aggregate_type="approval",
@@ -325,7 +325,7 @@ def test_events_reach_only_the_webhooks_of_their_tenant(tenants, db_session):
     reached = {
         row.endpoint_id
         for row in db_session.query(WebhookDelivery).filter(
-            WebhookDelivery.endpoint_id.in_([h.id for h in hooks.values()])
+            WebhookDelivery.event_id == str(event.id)
         )
     }
     assert reached == {hooks["b"].id}
