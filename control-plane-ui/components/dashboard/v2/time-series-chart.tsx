@@ -1,7 +1,16 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Legend,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import { CHART, SERIES_COLORS, chartTooltipStyle } from "@/components/reporting/chart-colors";
 import { DashboardEmptyState } from "./empty-state";
 import { cn } from "@/lib/utils";
@@ -94,14 +103,19 @@ export function TimeSeriesChart({
     return source.map((p) => ({
       name: label(p.date, granularity),
       ...Object.fromEntries(
-        (metric?.series ?? []).map((s) => [s.key, typeof p.values[s.key] === "number" ? p.values[s.key] : undefined]),
+        (metric?.series ?? []).map((s) => [
+          s.key,
+          typeof p.values[s.key] === "number" ? p.values[s.key] : undefined,
+        ]),
       ),
     }));
   }, [points, granularity, metric]);
 
   const hasValues =
     !!metric &&
-    data.some((row) => metric.series.some((s) => typeof (row as Record<string, unknown>)[s.key] === "number"));
+    data.some((row) =>
+      metric.series.some((s) => typeof (row as Record<string, unknown>)[s.key] === "number"),
+    );
 
   return (
     <section
@@ -111,7 +125,11 @@ export function TimeSeriesChart({
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-semibold text-ink-900">{title}</h2>
         <div className="flex flex-wrap items-center gap-2">
-          <div role="group" aria-label="Metric" className="flex overflow-hidden rounded-md border border-base-200">
+          <div
+            role="group"
+            aria-label="Metric"
+            className="flex overflow-hidden rounded-md border border-base-200"
+          >
             {metrics.map((m) => (
               <button
                 key={m.id}
@@ -122,14 +140,20 @@ export function TimeSeriesChart({
                 onClick={() => setMetricId(m.id)}
                 className={cn(
                   "px-2.5 py-1 text-xs font-medium disabled:cursor-not-allowed disabled:text-ink-300",
-                  m.id === metric?.id ? "bg-accent-600 text-white" : "bg-base-50 text-ink-600 hover:bg-base-100",
+                  m.id === metric?.id
+                    ? "bg-accent-600 text-white"
+                    : "bg-base-50 text-ink-600 hover:bg-base-100",
                 )}
               >
                 {m.label}
               </button>
             ))}
           </div>
-          <div role="group" aria-label="Aggregation" className="flex overflow-hidden rounded-md border border-base-200">
+          <div
+            role="group"
+            aria-label="Aggregation"
+            className="flex overflow-hidden rounded-md border border-base-200"
+          >
             {(["day", "week"] as const).map((g) => (
               <button
                 key={g}
@@ -138,7 +162,9 @@ export function TimeSeriesChart({
                 onClick={() => setGranularity(g)}
                 className={cn(
                   "px-2.5 py-1 text-xs font-medium",
-                  granularity === g ? "bg-accent-600 text-white" : "bg-base-50 text-ink-600 hover:bg-base-100",
+                  granularity === g
+                    ? "bg-accent-600 text-white"
+                    : "bg-base-50 text-ink-600 hover:bg-base-100",
                 )}
               >
                 {g === "day" ? "Daily" : "Weekly"}
@@ -168,7 +194,9 @@ export function TimeSeriesChart({
                 formatter={(v: number, name: string) => [metric.format(v), name]}
                 cursor={{ fill: "var(--base-100)" }}
               />
-              {metric.series.length > 1 ? <Legend iconType="square" wrapperStyle={{ fontSize: 11 }} /> : null}
+              {metric.series.length > 1 ? (
+                <Legend iconType="square" wrapperStyle={{ fontSize: 11 }} />
+              ) : null}
               {metric.series.map((s, i) => (
                 <Bar
                   key={s.key}

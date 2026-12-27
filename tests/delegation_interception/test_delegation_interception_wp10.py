@@ -56,7 +56,9 @@ def test_scope_intersection_helpers() -> None:
 def test_cycle_and_depth_helpers() -> None:
     a, b, c = uuid4(), uuid4(), uuid4()
     assert would_create_cycle(chain_identity_ids=(a, b), receiver_identity_id=a) is True
-    assert would_create_cycle(chain_identity_ids=(a, b), receiver_identity_id=c) is False
+    assert (
+        would_create_cycle(chain_identity_ids=(a, b), receiver_identity_id=c) is False
+    )
     assert depth_exceeded(parent_chain_depth=10, max_depth=10) is True
     assert depth_exceeded(parent_chain_depth=9, max_depth=10) is False
 

@@ -33,14 +33,22 @@ export function DistributionChart({
 }) {
   const shown = items.filter((i) => i.value > 0);
   const total = shown.reduce((sum, i) => sum + i.value, 0);
-  const colored = shown.map((i, n) => ({ ...i, color: i.color ?? SERIES_COLORS[n % SERIES_COLORS.length] }));
+  const colored = shown.map((i, n) => ({
+    ...i,
+    color: i.color ?? SERIES_COLORS[n % SERIES_COLORS.length],
+  }));
   return (
-    <section aria-label={title} className={cn("rounded-lg border border-base-200 bg-base-50 p-3", className)}>
+    <section
+      aria-label={title}
+      className={cn("rounded-lg border border-base-200 bg-base-50 p-3", className)}
+    >
       <h2 className="mb-2 text-sm font-semibold text-ink-900">{title}</h2>
       {total === 0 ? (
         <DashboardEmptyState title={emptyTitle} reason={emptyReason} />
       ) : (
-        <div className={cn("flex gap-4", variant === "donut" ? "flex-wrap items-center" : "flex-col")}>
+        <div
+          className={cn("flex gap-4", variant === "donut" ? "flex-wrap items-center" : "flex-col")}
+        >
           {variant === "donut" ? (
             <div className="relative h-32 w-32 shrink-0" aria-hidden>
               <ResponsiveContainer width="100%" height="100%" minWidth={0}>
@@ -68,12 +76,12 @@ export function DistributionChart({
               </div>
             </div>
           ) : (
-            <div
-              aria-hidden
-              className="flex h-3 w-full overflow-hidden rounded bg-base-200"
-            >
+            <div aria-hidden className="flex h-3 w-full overflow-hidden rounded bg-base-200">
               {colored.map((i) => (
-                <div key={i.key} style={{ width: `${(100 * i.value) / total}%`, background: i.color }} />
+                <div
+                  key={i.key}
+                  style={{ width: `${(100 * i.value) / total}%`, background: i.color }}
+                />
               ))}
             </div>
           )}
@@ -81,7 +89,11 @@ export function DistributionChart({
             {colored.map((i) => (
               <li key={i.key} className="flex items-center justify-between gap-2">
                 <span className="flex min-w-0 items-center gap-1.5 text-ink-700">
-                  <span aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: i.color }} />
+                  <span
+                    aria-hidden
+                    className="h-2.5 w-2.5 shrink-0 rounded-sm"
+                    style={{ background: i.color }}
+                  />
                   <span className="truncate">{i.label}</span>
                 </span>
                 <span className="shrink-0 font-mono text-ink-900">

@@ -132,7 +132,9 @@ export function OrganizationAdminDashboard() {
   const metrics = portfolio.status === "ready" ? portfolio.data.summary.metrics : null;
   const runtime = portfolio.status === "ready" ? portfolio.data.runtime_activity : null;
   const governed =
-    summary.status === "ready" ? summary.data.governed_actions.value : (runtime?.governed_actions ?? null);
+    summary.status === "ready"
+      ? summary.data.governed_actions.value
+      : (runtime?.governed_actions ?? null);
   const currency = currencyOf(totals);
 
   const systems = inventory.status === "ready" ? inventory.data.items : null;
@@ -149,15 +151,20 @@ export function OrganizationAdminDashboard() {
       }))
     : [];
 
-  const assurance: DistributionItem[] = portfolio.status === "ready"
-    ? Object.entries(portfolio.data.assurance_posture.by_status).map(([k, v]) => ({
-        key: k,
-        label: titleCase(k),
-        value: v,
-        color:
-          k === "VALID" ? "var(--chart-teal)" : k === "FAILED" || k === "EXPIRED" ? "var(--danger-600)" : undefined,
-      }))
-    : [];
+  const assurance: DistributionItem[] =
+    portfolio.status === "ready"
+      ? Object.entries(portfolio.data.assurance_posture.by_status).map(([k, v]) => ({
+          key: k,
+          label: titleCase(k),
+          value: v,
+          color:
+            k === "VALID"
+              ? "var(--chart-teal)"
+              : k === "FAILED" || k === "EXPIRED"
+                ? "var(--danger-600)"
+                : undefined,
+        }))
+      : [];
   const validPct =
     metrics && metrics.total_ai_systems > 0
       ? Math.round((100 * metrics.valid_assurance) / metrics.total_ai_systems)
@@ -207,12 +214,14 @@ export function OrganizationAdminDashboard() {
     ? "…"
     : totals.currency === "MIXED"
       ? (totals.by_currency ?? [])
-          .map((c) => formatAmount(
+          .map((c) =>
+            formatAmount(
               c.billed_cost === null && c.metered_cost === null
                 ? null
                 : (c.billed_cost ?? 0) + (c.metered_cost ?? 0),
               c.currency,
-            ))
+            ),
+          )
           .join(" · ")
       : totals.actual_cost === null && totals.estimated_cost === null
         ? "Unavailable"
@@ -268,7 +277,10 @@ export function OrganizationAdminDashboard() {
         </section>
       ) : null}
 
-      <section aria-label="Key metrics" className="grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-6">
+      <section
+        aria-label="Key metrics"
+        className="grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-6"
+      >
         <MetricCard
           title="AI systems"
           icon={Layers}
@@ -287,23 +299,51 @@ export function OrganizationAdminDashboard() {
         <MetricCard
           title="Governed actions"
           icon={Activity}
-          value={governed === null ? (summary.status === "loading" ? "…" : "Unavailable") : formatCount(governed)}
+          value={
+            governed === null
+              ? summary.status === "loading"
+                ? "…"
+                : "Unavailable"
+              : formatCount(governed)
+          }
           support={PERIODS[period].label}
           href="/runtime/trajectories"
         />
         <MetricCard
           title="Critical & high findings"
           icon={TriangleAlert}
-          value={risk.status === "ready" ? String(risk.data.critical_findings + risk.data.high_findings) : risk.status === "loading" ? "…" : "Unavailable"}
-          support={risk.status === "ready" ? `${risk.data.critical_findings} critical · ${risk.data.high_findings} high · open` : undefined}
-          tone={risk.status === "ready" ? (risk.data.critical_findings > 0 ? "danger" : risk.data.high_findings > 0 ? "warn" : "neutral") : "neutral"}
+          value={
+            risk.status === "ready"
+              ? String(risk.data.critical_findings + risk.data.high_findings)
+              : risk.status === "loading"
+                ? "…"
+                : "Unavailable"
+          }
+          support={
+            risk.status === "ready"
+              ? `${risk.data.critical_findings} critical · ${risk.data.high_findings} high · open`
+              : undefined
+          }
+          tone={
+            risk.status === "ready"
+              ? risk.data.critical_findings > 0
+                ? "danger"
+                : risk.data.high_findings > 0
+                  ? "warn"
+                  : "neutral"
+              : "neutral"
+          }
           href="/risk/findings?status=OPEN"
         />
         <MetricCard
           title="Valid assurance coverage"
           icon={ShieldCheck}
           value={validPct === null ? (loadingMetrics ? "…" : "Unavailable") : `${validPct}%`}
-          support={metrics ? `${metrics.valid_assurance} of ${metrics.total_ai_systems} systems` : undefined}
+          support={
+            metrics
+              ? `${metrics.valid_assurance} of ${metrics.total_ai_systems} systems`
+              : undefined
+          }
           progress={validPct}
           href="/portfolio"
         />
@@ -313,13 +353,19 @@ export function OrganizationAdminDashboard() {
           value={spendValue}
           support={mixed ? "Per currency, never combined" : "billed + metered"}
           quality={totals ? (totals.cost_complete ? "measured" : "partial") : undefined}
-          tone={finops.status === "ready" && finops.data.budget_pressure.exceeded > 0 ? "danger" : "neutral"}
+          tone={
+            finops.status === "ready" && finops.data.budget_pressure.exceeded > 0
+              ? "danger"
+              : "neutral"
+          }
           href="/finops"
         />
         <MetricCard
           title="Gateway traffic share"
           icon={Network}
-          value={gwShare === null ? (traffic.status === "loading" ? "…" : "Unavailable") : `${gwShare}%`}
+          value={
+            gwShare === null ? (traffic.status === "loading" ? "…" : "Unavailable") : `${gwShare}%`
+          }
           support={
             traffic.status === "ready" && gwShare !== null
               ? `${traffic.data.via_gateway} of ${traffic.data.observed_ai_connections} observed connections`
@@ -340,7 +386,10 @@ export function OrganizationAdminDashboard() {
             {(data) => (
               <TimeSeriesChart
                 title="New findings over time"
-                points={data.finding_trends.map((p) => ({ date: p.timestamp, values: { findings: p.value } }))}
+                points={data.finding_trends.map((p) => ({
+                  date: p.timestamp,
+                  values: { findings: p.value },
+                }))}
                 metrics={[
                   {
                     id: "findings",
@@ -381,7 +430,13 @@ export function OrganizationAdminDashboard() {
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
         <WidgetBody state={inventory} label="lifecycle" onRetry={retryInventory}>
-          {() => <DistributionChart title="Lifecycle" items={lifecycle} emptyTitle="No AI systems registered" />}
+          {() => (
+            <DistributionChart
+              title="Lifecycle"
+              items={lifecycle}
+              emptyTitle="No AI systems registered"
+            />
+          )}
         </WidgetBody>
         <DistributionChart
           title="Findings by severity"
@@ -427,26 +482,44 @@ export function OrganizationAdminDashboard() {
               rows={spendRows}
               columns={[{ id: "cost", header: "Known cost", metric: "cost" }]}
               emptyTitle="No attributed spend in this period"
-              footer={mixed ? "Several currencies are recorded; this view shows one and never combines them." : undefined}
+              footer={
+                mixed
+                  ? "Several currencies are recorded; this view shows one and never combines them."
+                  : undefined
+              }
             />
           )}
         </WidgetBody>
       </div>
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
-        <section aria-label="Missing accountability" className="rounded-lg border border-base-200 bg-base-50 p-3">
+        <section
+          aria-label="Missing accountability"
+          className="rounded-lg border border-base-200 bg-base-50 p-3"
+        >
           <h2 className="mb-1 text-sm font-semibold text-ink-900">
-            Ownership gaps{systems ? <span className="ml-1.5 font-mono text-xs text-ink-500">{gaps.length}</span> : null}
+            Ownership gaps
+            {systems ? (
+              <span className="ml-1.5 font-mono text-xs text-ink-500">{gaps.length}</span>
+            ) : null}
           </h2>
           {!systems ? (
-            <p className="text-xs text-ink-500">{inventory.status === "loading" ? "Loading…" : "Unavailable"}</p>
+            <p className="text-xs text-ink-500">
+              {inventory.status === "loading" ? "Loading…" : "Unavailable"}
+            </p>
           ) : gaps.length === 0 ? (
-            <DashboardEmptyState title="Every system has an accountable owner" className="min-h-[64px]" />
+            <DashboardEmptyState
+              title="Every system has an accountable owner"
+              className="min-h-[64px]"
+            />
           ) : (
             <ul className="divide-y divide-base-200 text-xs">
               {gaps.slice(0, 5).map((s) => (
                 <li key={s.ai_system_id} className="py-1.5">
-                  <Link href={`/governance/registry/${s.ai_system_id}`} className="font-medium text-ink-900 hover:text-accent-700">
+                  <Link
+                    href={`/governance/registry/${s.ai_system_id}`}
+                    className="font-medium text-ink-900 hover:text-accent-700"
+                  >
                     {s.name}
                   </Link>
                 </li>
@@ -454,7 +527,10 @@ export function OrganizationAdminDashboard() {
             </ul>
           )}
         </section>
-        <section aria-label="Overdue reviews" className="rounded-lg border border-base-200 bg-base-50 p-3">
+        <section
+          aria-label="Overdue reviews"
+          className="rounded-lg border border-base-200 bg-base-50 p-3"
+        >
           <h2 className="mb-1 text-sm font-semibold text-ink-900">
             Overdue reviews
             <span className="ml-1.5 font-mono text-xs text-ink-500">
@@ -462,10 +538,13 @@ export function OrganizationAdminDashboard() {
             </span>
           </h2>
           {!systems ? (
-            <p className="text-xs text-ink-500">{inventory.status === "loading" ? "Loading…" : "Unavailable"}</p>
+            <p className="text-xs text-ink-500">
+              {inventory.status === "loading" ? "Loading…" : "Unavailable"}
+            </p>
           ) : overdue.length === 0 && metrics && metrics.overdue_reviews > 0 ? (
             <p className="text-xs text-ink-700">
-              {metrics.overdue_reviews} governance review{metrics.overdue_reviews === 1 ? " is" : "s are"} overdue.{" "}
+              {metrics.overdue_reviews} governance review
+              {metrics.overdue_reviews === 1 ? " is" : "s are"} overdue.{" "}
               <Link href="/risk/reviews" className="font-semibold text-accent-700">
                 Open reviews →
               </Link>
@@ -476,24 +555,37 @@ export function OrganizationAdminDashboard() {
             <ul className="divide-y divide-base-200 text-xs">
               {overdue.slice(0, 5).map((s) => (
                 <li key={s.ai_system_id} className="flex justify-between gap-2 py-1.5">
-                  <Link href={`/governance/registry/${s.ai_system_id}`} className="truncate font-medium text-ink-900 hover:text-accent-700">
+                  <Link
+                    href={`/governance/registry/${s.ai_system_id}`}
+                    className="truncate font-medium text-ink-900 hover:text-accent-700"
+                  >
                     {s.name}
                   </Link>
-                  <span className="shrink-0 text-ink-500">due {new Date(s.next_review_at as string).toLocaleDateString()}</span>
+                  <span className="shrink-0 text-ink-500">
+                    due {new Date(s.next_review_at as string).toLocaleDateString()}
+                  </span>
                 </li>
               ))}
             </ul>
           )}
         </section>
-        <section aria-label="Critical incidents" className="rounded-lg border border-base-200 bg-base-50 p-3">
+        <section
+          aria-label="Critical incidents"
+          className="rounded-lg border border-base-200 bg-base-50 p-3"
+        >
           <h2 className="mb-1 text-sm font-semibold text-ink-900">Critical incidents</h2>
           {!metrics ? (
             <p className="text-xs text-ink-500">{loadingMetrics ? "Loading…" : "Unavailable"}</p>
           ) : (
             <>
-              <p className="font-mono text-2xl font-semibold text-ink-900">{metrics.critical_incidents}</p>
+              <p className="font-mono text-2xl font-semibold text-ink-900">
+                {metrics.critical_incidents}
+              </p>
               <p className="text-[11px] text-ink-500">of {metrics.open_incidents} open incidents</p>
-              <Link href="/risk/incidents" className="mt-1 inline-block text-xs font-semibold text-accent-700">
+              <Link
+                href="/risk/incidents"
+                className="mt-1 inline-block text-xs font-semibold text-accent-700"
+              >
                 Open incidents →
               </Link>
             </>

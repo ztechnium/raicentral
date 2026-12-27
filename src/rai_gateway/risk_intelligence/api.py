@@ -982,7 +982,9 @@ def version_risk_governance(
 
     version = db.query(AgentVersion).filter(AgentVersion.id == version_id).first()
     agent = (
-        db.query(Agent).filter(Agent.id == version.agent_id).first() if version else None
+        db.query(Agent).filter(Agent.id == version.agent_id).first()
+        if version
+        else None
     )
     if agent is None:
         raise HTTPException(status_code=404, detail="Agent version not found")
@@ -1034,12 +1036,16 @@ def _put_rules(db, tenant, system_id, body):
 
     try:
         set_rules(
-            db, ai_system_id=system_id, overrides=body.rules, reason=body.reason,
+            db,
+            ai_system_id=system_id,
+            overrides=body.rules,
+            reason=body.reason,
             actor=tenant.principal.user_id or tenant.principal.email,
         )
     except InvalidRulesError as exc:
         raise HTTPException(
-            status_code=422, detail={"error": "INVALID_REVIEW_RULES", "message": str(exc)}
+            status_code=422,
+            detail={"error": "INVALID_REVIEW_RULES", "message": str(exc)},
         ) from exc
     return _rules_view(db, system_id)
 

@@ -34,16 +34,22 @@ def upgrade() -> None:
         ),
     )
     op.create_index(
-        "ix_risk_review_rule_sets_ai_system_id", "risk_review_rule_sets", ["ai_system_id"]
+        "ix_risk_review_rule_sets_ai_system_id",
+        "risk_review_rule_sets",
+        ["ai_system_id"],
     )
     op.create_index(
-        "uq_risk_review_rules_system_rev", "risk_review_rule_sets",
-        ["ai_system_id", "revision"], unique=True,
+        "uq_risk_review_rules_system_rev",
+        "risk_review_rule_sets",
+        ["ai_system_id", "revision"],
+        unique=True,
         sqlite_where=sa.text("ai_system_id IS NOT NULL"),
         postgresql_where=sa.text("ai_system_id IS NOT NULL"),
     )
     op.create_index(
-        "uq_risk_review_rules_default_rev", "risk_review_rule_sets", ["revision"],
+        "uq_risk_review_rules_default_rev",
+        "risk_review_rule_sets",
+        ["revision"],
         unique=True,
         sqlite_where=sa.text("ai_system_id IS NULL"),
         postgresql_where=sa.text("ai_system_id IS NULL"),

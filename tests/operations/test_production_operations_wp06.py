@@ -11,8 +11,8 @@ from sqlalchemy.exc import OperationalError
 from rai_gateway.alert_integrations.service import AlertIntegrationService
 from rai_gateway.core import health as health_module
 from rai_gateway.events.alert_catalog import (
-    ENFORCEMENT_DENY,
     ALERT_EVENT_GROUPS,
+    ENFORCEMENT_DENY,
     event_type_matches,
 )
 from rai_gateway.provider_gateway.production.metrics import GatewayMetrics
@@ -20,7 +20,9 @@ from rai_gateway.provider_gateway.production.metrics import GatewayMetrics
 REPO = Path(__file__).resolve().parents[2]
 DOC = REPO / "docs" / "operations" / "PRODUCTION_OPERATIONS.md"
 HA_VALUES = REPO / "deploy" / "helm" / "rai-control-plane" / "values-ha.yaml"
-DEPLOY_TPL = REPO / "deploy" / "helm" / "rai-control-plane" / "templates" / "deployment.yaml"
+DEPLOY_TPL = (
+    REPO / "deploy" / "helm" / "rai-control-plane" / "templates" / "deployment.yaml"
+)
 DRILL = REPO / "scripts" / "ops" / "outage_drill.sh"
 
 
@@ -143,7 +145,9 @@ def test_alert_delivery_failure_recorded(db_session, monkeypatch) -> None:
         created_by="wp06-drill",
     )
     svc.broadcast(
-        event_type=ENFORCEMENT_DENY, payload={"reason_code": "DRILL"}, event_id="drill-1"
+        event_type=ENFORCEMENT_DENY,
+        payload={"reason_code": "DRILL"},
+        event_id="drill-1",
     )
     listed = {i["id"]: i for i in svc.list_integrations()}
     assert listed[row["id"]]["last_event_status"] == "FAILED"

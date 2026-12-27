@@ -13,7 +13,6 @@ from rai_gateway.owasp_agentic.catalog import category_ids
 from rai_gateway.owasp_agentic.evidence import EVIDENCE_PLANS, module_present
 from rai_gateway.owasp_agentic.mapper import assert_complete_catalog
 
-
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -27,7 +26,9 @@ def test_catalog_has_exactly_asi01_to_asi10() -> None:
 def test_mapping_report_never_claims_certification() -> None:
     report = build_owasp_agentic_mapping(repo_root=REPO_ROOT)
     assert report.certification_claim is False
-    assert "certification" in report.notes.lower() or "not claim" in report.notes.lower()
+    assert (
+        "certification" in report.notes.lower() or "not claim" in report.notes.lower()
+    )
     payload = report.to_dict()
     assert payload["certification_claim"] is False
     assert set(payload["counts"]) == {"FULL", "PARTIAL", "MISSING"}

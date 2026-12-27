@@ -107,8 +107,7 @@ export default function RiskReviewsPage() {
               <StatusBadge status={selected.status} />
             </div>
             <p className="text-sm text-ink-600">
-              Decision: {selected.decision || "Pending"} · Reason:{" "}
-              {selected.decision_reason || "—"}
+              Decision: {selected.decision || "Pending"} · Reason: {selected.decision_reason || "—"}
             </p>
             <div className="flex flex-wrap gap-2">
               <button

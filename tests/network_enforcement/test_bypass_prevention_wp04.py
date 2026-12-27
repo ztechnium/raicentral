@@ -162,7 +162,9 @@ def test_observe_mode_does_not_deny_policy_outage() -> None:
 
 
 def test_invalid_rollout_mode_fails_closed_to_enforce() -> None:
-    assert gateway_network_rollout_mode("not-a-mode") is GatewayNetworkRolloutMode.ENFORCE
+    assert (
+        gateway_network_rollout_mode("not-a-mode") is GatewayNetworkRolloutMode.ENFORCE
+    )
 
 
 @pytest.mark.parametrize(

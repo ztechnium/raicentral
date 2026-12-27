@@ -42,21 +42,21 @@ def test_failed_attempts_are_limited_per_credential(monkeypatch):
 
     def reject(*, secret, **_):
         calls.append(secret)
-        raise SdkError("INVALID_CREDENTIAL", "no")
+        raise SdkError("AUTHENTICATION_FAILED", "no")
 
     service = _service(reject)
     bad = f"bad-{uuid.uuid4()}"
     for _ in range(2):
         assert (
             _code(lambda: service.authenticate(secret=bad, token=None))
-            == "INVALID_CREDENTIAL"
+            == "AUTHENTICATION_FAILED"
         )
     assert _code(lambda: service.authenticate(secret=bad, token=None)) == "RATE_LIMITED"
     assert calls == [bad, bad]
     other = f"bad-{uuid.uuid4()}"
     assert (
         _code(lambda: service.authenticate(secret=other, token=None))
-        == "INVALID_CREDENTIAL"
+        == "AUTHENTICATION_FAILED"
     )
 
 

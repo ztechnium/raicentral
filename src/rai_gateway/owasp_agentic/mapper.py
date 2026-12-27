@@ -208,7 +208,9 @@ def build_owasp_agentic_mapping(
     )
 
 
-def assert_complete_catalog(categories: list[AgenticCategory] | tuple[AgenticCategory, ...] = AGENTIC_TOP10) -> None:
+def assert_complete_catalog(
+    categories: list[AgenticCategory] | tuple[AgenticCategory, ...] = AGENTIC_TOP10,
+) -> None:
     ids = [c.id for c in categories]
     expected = [f"ASI{i:02d}" for i in range(1, 11)]
     if ids != expected:

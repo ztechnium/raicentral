@@ -40,11 +40,21 @@ def upgrade() -> None:
             "created_at", sa.DateTime(timezone=True), server_default=sa.func.now()
         ),
         sa.Column("processed_at", sa.DateTime(timezone=True), nullable=True),
-        sa.UniqueConstraint("event_type", "source_id", name="uq_risk_review_outbox_event"),
+        sa.UniqueConstraint(
+            "event_type", "source_id", name="uq_risk_review_outbox_event"
+        ),
     )
-    op.create_index("ix_risk_review_outbox_event_type", "risk_review_outbox", ["event_type"])
-    op.create_index("ix_risk_review_outbox_ai_system_id", "risk_review_outbox", ["ai_system_id"])
-    op.create_index("ix_risk_review_outbox_agent_version_id", "risk_review_outbox", ["agent_version_id"])
+    op.create_index(
+        "ix_risk_review_outbox_event_type", "risk_review_outbox", ["event_type"]
+    )
+    op.create_index(
+        "ix_risk_review_outbox_ai_system_id", "risk_review_outbox", ["ai_system_id"]
+    )
+    op.create_index(
+        "ix_risk_review_outbox_agent_version_id",
+        "risk_review_outbox",
+        ["agent_version_id"],
+    )
     op.create_index("ix_risk_review_outbox_status", "risk_review_outbox", ["status"])
 
 

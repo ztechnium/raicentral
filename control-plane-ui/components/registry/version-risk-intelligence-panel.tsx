@@ -37,7 +37,11 @@ export function VersionRiskIntelligencePanel({
     );
   }
 
-  const { observed_cumulative: cum, observed_recent: rec, open_reassessment_triggers: triggers } = governance;
+  const {
+    observed_cumulative: cum,
+    observed_recent: rec,
+    open_reassessment_triggers: triggers,
+  } = governance;
   const noTelemetry = rec.coverage === "UNKNOWN" && cum.signal_count === 0;
   const openIds = triggers.map((t) => t.id);
 
@@ -71,13 +75,16 @@ export function VersionRiskIntelligencePanel({
           </dd>
         </div>
         <div>
-          <dt className="text-xs uppercase text-ink-400">Observed cumulative (cap {cum.score_cap})</dt>
+          <dt className="text-xs uppercase text-ink-400">
+            Observed cumulative (cap {cum.score_cap})
+          </dt>
           <dd data-testid="observed-cumulative">
             {noTelemetry ? (
               <StatusBadge status="UNKNOWN" />
             ) : (
               <>
-                {cum.score ?? 0} · <StatusBadge status={cum.level ?? "NONE"} /> · {cum.signal_count} signals
+                {cum.score ?? 0} · <StatusBadge status={cum.level ?? "NONE"} /> · {cum.signal_count}{" "}
+                signals
               </>
             )}
           </dd>
@@ -93,7 +100,8 @@ export function VersionRiskIntelligencePanel({
               </>
             )}{" "}
             <span className="text-xs text-ink-500">
-              coverage <StatusBadge status={rec.coverage} /> as of {new Date(rec.as_of).toLocaleString()}
+              coverage <StatusBadge status={rec.coverage} /> as of{" "}
+              {new Date(rec.as_of).toLocaleString()}
             </span>
           </dd>
         </div>
@@ -118,7 +126,11 @@ export function VersionRiskIntelligencePanel({
       {governance.open_findings.length > 0 && (
         <div className="mb-3">
           <p className="text-xs uppercase text-ink-400">
-            Open findings (<Link className="text-brand-600 hover:underline" href="/risk/findings">view</Link>)
+            Open findings (
+            <Link className="text-brand-600 hover:underline" href="/risk/findings">
+              view
+            </Link>
+            )
           </p>
           <ul className="mt-1 space-y-1 text-sm">
             {governance.open_findings.map((f) => (
@@ -139,7 +151,8 @@ export function VersionRiskIntelligencePanel({
           <ul className="mt-1 space-y-2 text-sm" data-testid="open-triggers">
             {triggers.map((t) => (
               <li key={t.id} className="rounded-lg border border-base-100 bg-base-50 p-2">
-                <StatusBadge status={t.blocking ? "BLOCKING" : "REVIEW"} /> {t.reason ?? t.trigger_type}
+                <StatusBadge status={t.blocking ? "BLOCKING" : "REVIEW"} />{" "}
+                {t.reason ?? t.trigger_type}
                 {t.evidence_refs.length > 0 && (
                   <span className="ml-2 font-mono text-xs text-ink-400">
                     {t.evidence_refs.slice(0, 3).join(", ")}

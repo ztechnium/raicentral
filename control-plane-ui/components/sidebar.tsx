@@ -113,8 +113,11 @@ export function Sidebar() {
   const { organizations } = useAuth();
   const { activeOrganization } = useOrganization();
   const { tenant } = usePermissions();
-  const { isPreviewing, effectiveRoles, effectiveIsPlatformAdmin: isPlatformAdmin } =
-    useRolePreview();
+  const {
+    isPreviewing,
+    effectiveRoles,
+    effectiveIsPlatformAdmin: isPlatformAdmin,
+  } = useRolePreview();
   const onboardingVisibility = useOnboardingVisibility();
 
   const userRoles = useMemo(() => {

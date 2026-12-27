@@ -2269,9 +2269,7 @@ class TrajectoryService:
             ),
             "prompt_id": attribution.get("prompt_id")
             or (
-                payload_ids.get("prompt_id")
-                if isinstance(payload_ids, dict)
-                else None
+                payload_ids.get("prompt_id") if isinstance(payload_ids, dict) else None
             ),
             "prompt_version": attribution.get("prompt_version")
             or (

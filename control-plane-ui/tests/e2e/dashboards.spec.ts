@@ -52,7 +52,7 @@ const PROFILES: Profile[] = [
     role: "FINANCIAL_OFFICER",
     permissions: ["finops:read", "finops:export"],
     heading: "AI economics",
-    expectText: ["Known measured spend", "$15.00", "Budget exceptions", "Cost coverage"],
+    expectText: ["Known expenditure", "$15.00", "Budget exceptions", "Cost coverage"],
     forbidden: [/\/v1\/reports\//, /\/v1\/incidents/, /\/v1\/risk\//, /\/v1\/governance-/],
     mocks: {
       "/v1/finops/dashboard": {
@@ -201,7 +201,7 @@ const PROFILES: Profile[] = [
     role: "RAI_OFFICER",
     permissions: ["reports:read", "risk:read"],
     heading: "Responsible AI operations",
-    expectText: ["Open critical + high findings", "Policy intervention rate", "Governed actions"],
+    expectText: ["Open critical + high", "Policy denial · intervention", "Governed actions"],
     forbidden: [/\/v1\/finops/, /\/v1\/dashboard\//],
     mocks: {
       "/v1/reports/risk": {
@@ -209,12 +209,19 @@ const PROFILES: Profile[] = [
         high_findings: 3,
         new_findings: 4,
         open_findings: 9,
+        severity_distribution: { CRITICAL: 2, HIGH: 3, MEDIUM: 4 },
+        category_distribution: { privacy: 9 },
         finding_trends: [],
         risk_by_ai_system: [],
         attention: [],
       },
       "/v1/reports/summary": { governed_actions: { value: 42 }, attention: [] },
-      "/v1/reports/policies": { intervention_rate: 0.1, deny_rate: 0.05, evaluations: 200 },
+      "/v1/reports/policies": {
+        intervention_rate: 0.1,
+        deny_rate: 0.05,
+        evaluations: 200,
+        effects: { allow: 180, monitor: 0, require_approval: 10, deny: 10, suspend: 0 },
+      },
     },
   },
   {

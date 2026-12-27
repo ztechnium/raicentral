@@ -27,7 +27,9 @@ def scope(registry, test_organization):
         system_key=f"as-{uuid.uuid4().hex[:8]}", name="S", created_by="t"
     )
     agent = registry.create_agent(
-        system.id, agent_key=f"a-{uuid.uuid4().hex[:6]}", name="A",
+        system.id,
+        agent_key=f"a-{uuid.uuid4().hex[:6]}",
+        name="A",
         created_by="t",
     )
     version = registry.create_agent_version(agent.id, created_by="t")
@@ -53,7 +55,14 @@ def _approve(registry, a, actor="approver", **kw):
 
 def test_tier_bands_inclusive():
     assert [tier_for_score(s) for s in (0, 24, 25, 49, 50, 74, 75, 100)] == [
-        "LOW", "LOW", "MEDIUM", "MEDIUM", "HIGH", "HIGH", "CRITICAL", "CRITICAL",
+        "LOW",
+        "LOW",
+        "MEDIUM",
+        "MEDIUM",
+        "HIGH",
+        "HIGH",
+        "CRITICAL",
+        "CRITICAL",
     ]
 
 
@@ -83,7 +92,10 @@ def test_approve_new_supersedes_old_atomically_with_unique_revisions(registry, s
     assert a1.status == "SUPERSEDED" and a1.superseded_by_id == a2.id
     assert a1.superseded_at is not None
     assert (a1.assessment_version, a2.assessment_version) == (1, 2)
-    assert registry.resolve_current_assessment(system.id, version.id).assessment.id == a2.id
+    assert (
+        registry.resolve_current_assessment(system.id, version.id).assessment.id
+        == a2.id
+    )
 
 
 def test_approval_validation_rejects(registry, scope):
@@ -99,7 +111,9 @@ def test_approval_validation_rejects(registry, scope):
         registry.transition_risk_assessment(no_rat.id, "APPROVED", actor="x")
 
     past = _draft(
-        registry, system, version,
+        registry,
+        system,
+        version,
         next_review_at=(datetime.now(timezone.utc) - timedelta(days=1)).isoformat(),
     )
     registry.transition_risk_assessment(past.id, "SUBMITTED")
@@ -138,7 +152,9 @@ def test_expiry_fingerprint_and_scope(registry, scope):
     )
     # system-only record cannot satisfy exact-version requirement
     sys_only = _approve(registry, _draft(registry, system, None))
-    assert registry.resolve_current_assessment(system.id, version.id).assessment.id == a.id
+    assert (
+        registry.resolve_current_assessment(system.id, version.id).assessment.id == a.id
+    )
     assert resolve_current([sys_only], now=now, **kw).assessment is None
 
 

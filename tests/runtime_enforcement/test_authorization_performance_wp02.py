@@ -29,7 +29,9 @@ from runtime_enforcement.fakes import FakeAdapter
 
 ROOT = Path(__file__).resolve().parents[2]
 PERF_DOC = ROOT / "docs" / "operations" / "AUTHORIZATION_PERFORMANCE.md"
-SAMPLE_REPORT = ROOT / "docs" / "operations" / "perf" / "authorization_bench_sample.json"
+SAMPLE_REPORT = (
+    ROOT / "docs" / "operations" / "perf" / "authorization_bench_sample.json"
+)
 
 
 def _request(stack, **kwargs) -> RuntimeActionRequest:
@@ -211,6 +213,7 @@ def test_authorize_allow_and_deny_publish_percentiles(
         assert scenario["p50_ms"] <= scenario["p95_ms"] <= scenario["p99_ms"]
         assert scenario["throughput_rps"] > 0
         assert scenario["iterations"] == iterations
+
 
 def test_published_sample_report_schema():
     sample = json.loads(SAMPLE_REPORT.read_text(encoding="utf-8"))

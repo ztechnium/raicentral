@@ -93,7 +93,9 @@ def _run_alembic(database_url: str) -> None:
             os.environ["TEST_DATABASE_URL"] = previous
 
 
-def _seed_dr_probe(db, *, suffix: str, webhook_secret: str, credential_hash: str, evidence_marker: str):
+def _seed_dr_probe(
+    db, *, suffix: str, webhook_secret: str, credential_hash: str, evidence_marker: str
+):
     registry = RegistryService(db)
     system = registry.create_ai_system(
         system_key=f"dr-sys-{suffix}",

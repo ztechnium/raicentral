@@ -44,11 +44,16 @@ for (const role of roles) {
       for (const s of sizes) {
         await page.setViewportSize({ width: s.width, height: s.height });
         await page.evaluate((t) => {
-          document.querySelectorAll(".console").forEach((el) => el.classList.toggle("console-dark", t === "dark"));
+          document
+            .querySelectorAll(".console")
+            .forEach((el) => el.classList.toggle("console-dark", t === "dark"));
         }, theme);
         await page.waitForLoadState("networkidle");
         await page.waitForTimeout(800);
-        await page.screenshot({ path: `${out}/${role}-${s.name}-${theme}.png`, fullPage: s.name !== "desktop" });
+        await page.screenshot({
+          path: `${out}/${role}-${s.name}-${theme}.png`,
+          fullPage: s.name !== "desktop",
+        });
       }
     }
   });

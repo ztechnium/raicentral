@@ -121,7 +121,10 @@ export function VersionRiskAssessmentPanel({
       data-testid="risk-assessment-panel"
     >
       <div id="risk-assessment" />
-      <section aria-label="Current approved assessment" className="mb-4 rounded-lg border border-base-100 bg-base-50 p-3 text-sm">
+      <section
+        aria-label="Current approved assessment"
+        className="mb-4 rounded-lg border border-base-100 bg-base-50 p-3 text-sm"
+      >
         {current ? (
           <dl className="grid gap-2 sm:grid-cols-2">
             <div>
@@ -168,7 +171,11 @@ export function VersionRiskAssessmentPanel({
               value={form.overall_score}
               onChange={(e) => {
                 const score = Number(e.target.value);
-                setForm({ ...form, overall_score: score, risk_tier: tierForScore(score) ?? form.risk_tier });
+                setForm({
+                  ...form,
+                  overall_score: score,
+                  risk_tier: tierForScore(score) ?? form.risk_tier,
+                });
               }}
             />
           </FormField>
@@ -210,7 +217,11 @@ export function VersionRiskAssessmentPanel({
       ) : null}
 
       {approving && (
-        <div className="mb-4 space-y-2 rounded-lg border border-accent-500/35 bg-accent-50 p-3" role="group" aria-label="Approve assessment">
+        <div
+          className="mb-4 space-y-2 rounded-lg border border-accent-500/35 bg-accent-50 p-3"
+          role="group"
+          aria-label="Approve assessment"
+        >
           <p className="text-sm font-medium">
             Approve revision {approving.assessment_version ?? ""} ({approving.risk_tier},{" "}
             {approving.overall_score}). This supersedes the previous approved record.
@@ -231,7 +242,15 @@ export function VersionRiskAssessmentPanel({
 
       {assessments.length > 0 && (
         <Table
-          columns={["Status", "Rev", "Risk Tier", "Score", "Validity", "Approved by", "Valid until"]}
+          columns={[
+            "Status",
+            "Rev",
+            "Risk Tier",
+            "Score",
+            "Validity",
+            "Approved by",
+            "Valid until",
+          ]}
           rows={assessments.map((a) => {
             const next = allowedAssessmentTransitions(a, canWrite);
             return [

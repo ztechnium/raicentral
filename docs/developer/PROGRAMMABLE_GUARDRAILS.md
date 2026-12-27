@@ -98,6 +98,7 @@ from rai_gateway.guardrails import (
     register_guardrail_provider,
 )
 
+
 def block_acme(request: GuardrailRequest) -> GuardrailResult:
     text = str(request.content or "")
     if "acme-forbidden" in text.lower():
@@ -111,6 +112,7 @@ def block_acme(request: GuardrailRequest) -> GuardrailResult:
         surface=request.surface,
         reason_codes=["custom_ok"],
     )
+
 
 register_guardrail_provider("acme", block_acme)
 result = GuardrailService().evaluate(

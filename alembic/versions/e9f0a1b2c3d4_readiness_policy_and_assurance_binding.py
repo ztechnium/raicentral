@@ -97,7 +97,9 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.drop_index("uq_reassessment_open_dedupe", table_name="reassessment_triggers")
-    op.drop_index("ix_reassessment_triggers_dedupe_key", table_name="reassessment_triggers")
+    op.drop_index(
+        "ix_reassessment_triggers_dedupe_key", table_name="reassessment_triggers"
+    )
     with op.batch_alter_table("reassessment_triggers") as batch:
         for c in reversed(_TRIGGER):
             batch.drop_column(c.name)
