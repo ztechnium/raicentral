@@ -212,6 +212,9 @@ class Settings(BaseSettings):
     object_storage_endpoint: Optional[str] = None
     oidc_jwks_url: Optional[str] = None
     fail_closed_on_rai_unavailable: bool = True
+    # CALENDAR / ROLLING / LIFETIME budget windows (FIXED is unaffected). Gates
+    # creating or editing such rules; existing rules keep enforcing either way.
+    budget_windows_v2_enabled: bool = True
     # Runtime gateway rollout posture: OBSERVE | WARN | ENFORCE. Unknown values
     # are treated as ENFORCE (fail closed).
     gateway_enforcement_mode: str = "ENFORCE"

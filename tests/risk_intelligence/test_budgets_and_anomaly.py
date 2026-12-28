@@ -118,11 +118,11 @@ def test_budget_amount_sum_and_unavailable_tokens(db_session, runtime_stack):
         tool_name="create_order",
         amount=900,
         parameters={"amount": 900},
-        # token_usage omitted → UNAVAILABLE, never invented
+        # token_usage omitted on a tool call -> NOT_APPLICABLE (not a model call)
     )
     statuses = {c["metric"]: c["status"] for c in result["checks"]}
     assert statuses[BudgetMetric.AMOUNT.value] == BudgetStatus.WARNING.value
-    assert statuses[BudgetMetric.TOKEN_USAGE.value] == BudgetStatus.UNAVAILABLE.value
+    assert statuses[BudgetMetric.TOKEN_USAGE.value] == BudgetStatus.NOT_APPLICABLE.value
     assert result["require_approval"] is False
 
     result2 = svc.check_and_consume(

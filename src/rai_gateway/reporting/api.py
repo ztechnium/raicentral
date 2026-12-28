@@ -102,7 +102,9 @@ def strict_params(*allowed: str) -> Callable[[Request], None]:
     return _check
 
 
-def _scope_reports(db: Session, tenant: TenantContext, ai_system_id: UUID | None) -> None:
+def _scope_reports(
+    db: Session, tenant: TenantContext, ai_system_id: UUID | None
+) -> None:
     """Owner-scoped callers (AI_SYSTEM_OWNER only) see reports for their own systems.
 
     They must name an owned ``ai_system_id``; organization-wide aggregates are

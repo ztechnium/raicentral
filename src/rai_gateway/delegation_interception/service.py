@@ -66,7 +66,9 @@ class DelegationInterceptionService:
         self._lookup = lookup
         self._max_depth = max_depth
 
-    def authorize_handoff(self, proposal: HandoffProposal) -> HandoffAuthorizationResult:
+    def authorize_handoff(
+        self, proposal: HandoffProposal
+    ) -> HandoffAuthorizationResult:
         try:
             return self._authorize(proposal)
         except Exception as exc:  # fail closed

@@ -80,6 +80,9 @@ class ApprovalRequest(Base):
     created_by = Column(String, nullable=False)
     # Optional client-supplied key so retries while pending reuse one APR.
     runtime_idempotency_key = Column(String, nullable=True, index=True)
+    # Budget-override evidence: exactly what an approver is relaxing (budget ids,
+    # revisions, window keys, used/reserved/projected/limit, overage cap).
+    budget_override_envelope = Column(JSON, nullable=True)
 
     decisions = relationship(
         "ApprovalDecision",

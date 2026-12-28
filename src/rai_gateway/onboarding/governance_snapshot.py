@@ -64,7 +64,7 @@ def capture_governance_baseline(db: Session) -> GovernanceBaseline:
                 "id": str(r.id),
                 "name": r.name,
                 "metric": r.metric,
-                "limit_value": r.limit_value,
+                "limit_value": float(r.limit_value),
             }
             for r in budgets
         ],

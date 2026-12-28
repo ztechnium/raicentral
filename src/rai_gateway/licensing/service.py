@@ -89,9 +89,7 @@ class LicenseService:
         premium entitlements inactive (safe downgrade).
         """
         status = self.evaluate_status(document)
-        entitlement_status = (
-            "ACTIVE" if status == LicenseStatus.ACTIVE else "INACTIVE"
-        )
+        entitlement_status = "ACTIVE" if status == LicenseStatus.ACTIVE else "INACTIVE"
         self._entitlements.upsert_entitlement(
             extension_id=document.extension_id,
             status=entitlement_status,

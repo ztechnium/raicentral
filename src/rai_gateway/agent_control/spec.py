@@ -46,9 +46,7 @@ def negotiate_acs_version(requested: str | None) -> AcsNegotiation:
 
     major = _parse_major(req)
     if ACS_MIN_COMPATIBLE_MAJOR <= major <= ACS_MAX_COMPATIBLE_MAJOR:
-        return AcsNegotiation(
-            requested=req, selected=ACS_VERSION, compatible=True
-        )
+        return AcsNegotiation(requested=req, selected=ACS_VERSION, compatible=True)
 
     raise RaiException(
         error_code=ErrorCode.INVALID_REQUEST,

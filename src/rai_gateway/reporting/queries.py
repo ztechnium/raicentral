@@ -724,6 +724,8 @@ def get_budget_utilization(
             RuntimeBudgetWindow.usage_value,
             RuntimeBudgetWindow.status,
             RuntimeBudgetWindow.window_start,
+            RuntimeBudgetWindow.id.label("window_id"),
+            RuntimeBudget.window_type,
         )
         .join(RuntimeBudgetWindow, RuntimeBudgetWindow.budget_id == RuntimeBudget.id)
         .join(AISystem, RuntimeBudget.ai_system_id == AISystem.id)
@@ -742,9 +744,20 @@ def get_budget_utilization(
     # each budget appears once. Utilization is only comparable within a metric.
     worst: dict[UUID, dict] = {}
     for row in query.all():
+        usage_value = row.usage_value
+        if row.window_type == "ROLLING":
+            # Rolling counters are cumulative accounts; report the in-span usage.
+            from rai_gateway.risk_intelligence.budgets import BudgetService
+
+            budget_obj = db.get(RuntimeBudget, row.id)
+            window_obj = db.get(RuntimeBudgetWindow, row.window_id)
+            if budget_obj is not None and window_obj is not None:
+                usage_value = BudgetService(db)._effective_usage(
+                    budget_obj, window_obj, _utc_now()
+                )
         utilization_pct = 0.0
         if row.limit_value and row.limit_value > 0:
-            utilization_pct = (row.usage_value / row.limit_value) * 100
+            utilization_pct = float(usage_value / row.limit_value) * 100
         current = worst.get(row.id)
         if current is not None and current["utilization_pct"] >= utilization_pct:
             continue
@@ -752,8 +765,8 @@ def get_budget_utilization(
             "id": row.id,
             "name": row.name,
             "metric": row.metric,
-            "current_usage": row.usage_value,
-            "limit_value": row.limit_value,
+            "current_usage": float(usage_value),
+            "limit_value": float(row.limit_value),
             "warning_threshold": row.warning_threshold,
             "utilization_pct": round(utilization_pct, 2),
             "status": row.status,

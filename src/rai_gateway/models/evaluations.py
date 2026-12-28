@@ -377,14 +377,17 @@ class ReadinessPolicy(Base):
         # (a tie would make the effective mode ambiguous).
         Index(
             "uq_readiness_policy_rev_system",
-            "ai_system_id", "environment", "revision",
+            "ai_system_id",
+            "environment",
+            "revision",
             unique=True,
             postgresql_where=text("ai_system_id IS NOT NULL"),
             sqlite_where=text("ai_system_id IS NOT NULL"),
         ),
         Index(
             "uq_readiness_policy_rev_default",
-            "environment", "revision",
+            "environment",
+            "revision",
             unique=True,
             postgresql_where=text("ai_system_id IS NULL"),
             sqlite_where=text("ai_system_id IS NULL"),

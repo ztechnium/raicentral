@@ -77,9 +77,7 @@ class MockBackupAdapter:
         return restored
 
 
-def probe_migration_restore(
-    db: Session, pair: SyntheticTenantPair
-) -> SurfaceResult:
+def probe_migration_restore(db: Session, pair: SyntheticTenantPair) -> SurfaceResult:
     """Verify default-tenant migration path and mocked restore isolation."""
     details: dict[str, Any] = {}
 

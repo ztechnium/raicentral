@@ -1870,7 +1870,9 @@ class EvaluationService:
         if cur.assessment is None or cur.assessment.approved_at is None:
             return False
         approved = cur.assessment.approved_at
-        approved = approved if approved.tzinfo else approved.replace(tzinfo=timezone.utc)
+        approved = (
+            approved if approved.tzinfo else approved.replace(tzinfo=timezone.utc)
+        )
         open_rows = (
             self._db.query(ReassessmentTrigger)
             .filter(
@@ -1887,7 +1889,9 @@ class EvaluationService:
         for t in open_rows:
             created = t.created_at
             if created is not None:
-                created = created if created.tzinfo else created.replace(tzinfo=timezone.utc)
+                created = (
+                    created if created.tzinfo else created.replace(tzinfo=timezone.utc)
+                )
                 if approved < created:
                     return False
         return True

@@ -141,6 +141,7 @@ def classify_deny_controls(
     if reason_code in {
         RuntimeEnforcementReasonCode.BUDGET_EXCEEDED.value,
         RuntimeEnforcementReasonCode.BUDGET_MEASUREMENT_UNAVAILABLE.value,
+        RuntimeEnforcementReasonCode.BUDGET_APPROVAL_ROUTE_MISSING.value,
     }:
         controls.append(
             ControlDecisionInput(

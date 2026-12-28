@@ -80,6 +80,7 @@ class ApprovalService:
         force: bool = False,
         stages: list[ApprovalStageSpec] | list[dict[str, Any]] | None = None,
         runtime_idempotency_key: str | None = None,
+        budget_override_envelope: dict[str, Any] | None = None,
     ) -> ApprovalRequest:
         delegation_id = (
             authority.delegation_chain[-1].delegation_id
@@ -151,6 +152,7 @@ class ApprovalService:
             correlation_id=correlation_id,
             created_by=created_by,
             runtime_idempotency_key=runtime_idempotency_key,
+            budget_override_envelope=budget_override_envelope,
         )
         self._db.add(request)
         self._db.flush()
@@ -196,6 +198,8 @@ class ApprovalService:
         correlation_id: str | None = None,
         ttl_minutes: int = DEFAULT_APPROVAL_TTL_MINUTES,
         runtime_idempotency_key: str | None = None,
+        stages: list[ApprovalStageSpec] | list[dict[str, Any]] | None = None,
+        budget_override_envelope: dict[str, Any] | None = None,
     ) -> ApprovalRequest:
         """Return matching APPROVED/PENDING request, or create a new PENDING APR.
 
@@ -229,6 +233,19 @@ class ApprovalService:
         )
         _, digest = canonicalize_action(action)
         now = _utcnow()
+        # A budget override is evidence-bound: only a still-PENDING request that
+        # carries an envelope may be reused. An earlier APPROVED request was
+        # decided against a different breach, so it is never recycled.
+        reusable = (
+            {ApprovalStatus.PENDING.value}
+            if budget_override_envelope
+            else {ApprovalStatus.APPROVED.value, ApprovalStatus.PENDING.value}
+        )
+
+        def _usable(row: ApprovalRequest) -> bool:
+            if budget_override_envelope and not row.budget_override_envelope:
+                return False
+            return row.status in reusable and row.expires_at > now
 
         if runtime_idempotency_key:
             keyed = (
@@ -247,14 +264,7 @@ class ApprovalService:
                     raise ApprovalConflictError(
                         "runtime_idempotency_key reused with a different action digest"
                     )
-                if (
-                    keyed.status
-                    in {
-                        ApprovalStatus.APPROVED.value,
-                        ApprovalStatus.PENDING.value,
-                    }
-                    and keyed.expires_at > now
-                ):
+                if _usable(keyed):
                     return keyed
                 # Free the key so a fresh request can reuse it after terminal/expired.
                 keyed.runtime_idempotency_key = None
@@ -277,14 +287,7 @@ class ApprovalService:
         )
         for existing in candidates:
             self._expire_if_needed(existing)
-            if (
-                existing.status
-                in {
-                    ApprovalStatus.APPROVED.value,
-                    ApprovalStatus.PENDING.value,
-                }
-                and existing.expires_at > now
-            ):
+            if _usable(existing):
                 return existing
 
         return self.create_request(
@@ -303,7 +306,9 @@ class ApprovalService:
             correlation_id=correlation_id,
             ttl_minutes=ttl_minutes,
             force=True,
+            stages=stages,
             runtime_idempotency_key=runtime_idempotency_key,
+            budget_override_envelope=budget_override_envelope,
         )
 
     def get_request(

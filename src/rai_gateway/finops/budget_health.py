@@ -9,6 +9,7 @@ enforcement state, and never sums budgets of different metrics together.
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
@@ -203,6 +204,7 @@ def budget_health(
         for window in current:
             items.append(
                 _item(
+                    db,
                     budget,
                     system_name,
                     window,
@@ -215,6 +217,7 @@ def budget_health(
 
 
 def _item(
+    db: Session,
     budget: RuntimeBudget,
     system_name: str | None,
     window: RuntimeBudgetWindow | None,
@@ -236,7 +239,11 @@ def _item(
         "tool_name": budget.tool_name,
         "limit_value": limit,
         "window_seconds": budget.window_seconds,
+        "window_type": budget.window_type or "FIXED",
+        "calendar_unit": budget.calendar_unit,
+        "timezone": budget.timezone,
         "warning_threshold": budget.warning_threshold,
+        "warning_thresholds": budget.warning_thresholds,
         "effect_on_exceed": budget.effect_on_exceed,
         "enforcement_mode": budget.enforcement_mode,
         "blocking": blocking,
@@ -270,22 +277,48 @@ def _item(
         )
     if window is None:
         return item
+    from rai_gateway.risk_intelligence.budgets import BudgetService
+    from rai_gateway.risk_intelligence.domain import BudgetWindowType
+
+    kind = budget.window_type or BudgetWindowType.FIXED.value
+    resets = kind in (BudgetWindowType.FIXED.value, BudgetWindowType.CALENDAR.value)
     start, end = _utc(window.window_start), _utc(window.window_end)
-    usage = float(window.usage_value or 0.0)
+    svc = BudgetService(db, clock=lambda: now)
+    # Rolling counters are cumulative accounts; the usage that counts is derived.
+    usage = float(svc._effective_usage(budget, window, now))
     reserved = float(window.reserved_value or 0.0)
+    release = svc.next_release_at(budget, window.scope_id, now)
     item["window"] = {
-        "start": start.isoformat(),
-        "end": end.isoformat(),
+        "type": kind,
+        "start": start.isoformat() if resets else None,
+        # FIXED/CALENDAR reset at `end`; ROLLING frees capacity at `next_release_at`;
+        # LIFETIME never resets. Never a single misleading "reset" for all of them.
+        "end": end.isoformat() if resets else None,
+        "next_release_at": release.isoformat() if release else None,
+        "never_resets": kind == BudgetWindowType.LIFETIME.value,
+        "timezone": budget.timezone,
         "usage": usage,
         "reserved": reserved,
+        # Negative headroom is a real overrun; it is not clipped to zero.
         "headroom": round(limit - usage - reserved, 8),
         "utilization_pct": round(usage / limit * 100, 1) if limit > 0 else None,
         "scope_id": window.scope_id,
     }
-    item["status"] = window.status
-    item["projection"] = project_window(
-        usage=usage, limit=limit, window_start=start, window_end=end, now=now
-    )
+    item["status"] = svc._window_status(budget, Decimal(str(usage))) or window.status
+    if resets:
+        item["projection"] = project_window(
+            usage=usage, limit=limit, window_start=start, window_end=end, now=now
+        )
+    else:
+        # A run-rate only means something inside a window that resets.
+        item["projection"] = {
+            "status": "unsupported",
+            "method": None,
+            "reason": (
+                "Rolling windows free capacity continuously and lifetime pools never "
+                "reset, so a within-window run-rate would be invented."
+            ),
+        }
     return item
 
 

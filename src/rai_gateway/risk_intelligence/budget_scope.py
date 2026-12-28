@@ -12,6 +12,13 @@ from rai_gateway.models.risk_intelligence import RuntimeBudget
 from rai_gateway.risk_intelligence.domain import RiskScopeType
 
 
+MAX_APPLICABLE_BUDGETS = 2000
+
+
+class BudgetResolutionLimitError(RuntimeError):
+    """Too many applicable budgets to evaluate safely; callers must fail closed."""
+
+
 @dataclass
 class BudgetEvaluationContext:
     ai_system_id: UUID | None = None
@@ -182,5 +189,12 @@ def resolve_applicable_budgets(
             | (RuntimeBudget.ai_system_id == ctx.ai_system_id)
             | (RuntimeBudget.scope_type == RiskScopeType.ORGANIZATION.value)
         )
-    candidates = q.limit(500).all()
-    return [b for b in candidates if budget_matches(b, ctx)]
+    # No silent candidate cap: a dropped mandatory budget would be a bypass.
+    # Exceeding the hard ceiling raises so callers fail closed.
+    matched = [b for b in q.order_by(RuntimeBudget.id).all() if budget_matches(b, ctx)]
+    if len(matched) > MAX_APPLICABLE_BUDGETS:
+        raise BudgetResolutionLimitError(
+            f"BUDGET_RESOLUTION_LIMIT: {len(matched)} applicable budgets exceed "
+            f"the ceiling of {MAX_APPLICABLE_BUDGETS}"
+        )
+    return matched

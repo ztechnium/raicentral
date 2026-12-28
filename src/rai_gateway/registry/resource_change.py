@@ -23,17 +23,49 @@ logger = logging.getLogger(__name__)
 
 # resource_type -> (change category for impact mapping, governance-relevant fields)
 GOVERNANCE_FIELDS: dict[str, tuple[str, tuple[str, ...]]] = {
-    "model": ("MODEL", ("provider", "model_name", "model_version", "deployment_reference", "hosting_type")),
-    "tool": ("TOOL", (
-        "provider", "sensitivity", "consequential_action", "status", "category",
-        "capability_type", "side_effect", "default_risk", "default_requires_approval",
-    )),
-    "mcp_server": ("MCP_SERVER", ("provider", "environment", "endpoint_reference", "trust_classification")),
-    "data_source": ("DATA_SOURCE", (
-        "classification", "contains_personal_data", "contains_sensitive_data",
-        "jurisdiction", "status", "owner",
-    )),
-    "external_service": ("EXTERNAL_SERVICE", ("provider", "status", "trust_classification", "data_sensitivity")),
+    "model": (
+        "MODEL",
+        (
+            "provider",
+            "model_name",
+            "model_version",
+            "deployment_reference",
+            "hosting_type",
+        ),
+    ),
+    "tool": (
+        "TOOL",
+        (
+            "provider",
+            "sensitivity",
+            "consequential_action",
+            "status",
+            "category",
+            "capability_type",
+            "side_effect",
+            "default_risk",
+            "default_requires_approval",
+        ),
+    ),
+    "mcp_server": (
+        "MCP_SERVER",
+        ("provider", "environment", "endpoint_reference", "trust_classification"),
+    ),
+    "data_source": (
+        "DATA_SOURCE",
+        (
+            "classification",
+            "contains_personal_data",
+            "contains_sensitive_data",
+            "jurisdiction",
+            "status",
+            "owner",
+        ),
+    ),
+    "external_service": (
+        "EXTERNAL_SERVICE",
+        ("provider", "status", "trust_classification", "data_sensitivity"),
+    ),
 }
 _INACTIVE = frozenset({"RETIRED", "ARCHIVED", "REJECTED"})
 
@@ -42,7 +74,10 @@ def snapshot_resource(resource_type: str, resource: Any) -> dict[str, Any]:
     """Governance-field values of a resource right now (tool metadata flattened)."""
     _, fields = GOVERNANCE_FIELDS[resource_type]
     meta = dict(getattr(resource, "metadata_", None) or {})
-    return {f: getattr(resource, f, meta.get(f)) if hasattr(resource, f) else meta.get(f) for f in fields}
+    return {
+        f: getattr(resource, f, meta.get(f)) if hasattr(resource, f) else meta.get(f)
+        for f in fields
+    }
 
 
 def changed_fields(before: dict[str, Any], after: dict[str, Any]) -> list[str]:
@@ -72,16 +107,26 @@ def flag_dependent_versions(
             impacted_categories,
         )
         from rai_gateway.models.evaluations import ReassessmentTrigger
-        from rai_gateway.models.registry import Agent, AgentVersion, AgentVersionDependency
+        from rai_gateway.models.registry import (
+            Agent,
+            AgentVersion,
+            AgentVersionDependency,
+        )
 
         category = GOVERNANCE_FIELDS[resource_type][0]
         impacted = sorted(impacted_categories([category]))
         episode = hashlib.sha256(
-            json.dumps({"f": fields, "a": {k: str(after.get(k)) for k in fields}}, sort_keys=True).encode()
+            json.dumps(
+                {"f": fields, "a": {k: str(after.get(k)) for k in fields}},
+                sort_keys=True,
+            ).encode()
         ).hexdigest()[:16]
         rows = (
             db.query(AgentVersion, Agent.ai_system_id)
-            .join(AgentVersionDependency, AgentVersionDependency.agent_version_id == AgentVersion.id)
+            .join(
+                AgentVersionDependency,
+                AgentVersionDependency.agent_version_id == AgentVersion.id,
+            )
             .join(Agent, Agent.id == AgentVersion.agent_id)
             .filter(
                 AgentVersionDependency.resource_type == resource_type,
@@ -95,16 +140,17 @@ def flag_dependent_versions(
                 continue
             affected.append(version.id)
             dedupe = f"RESOURCE:{resource_type}:{resource_id}:{version.id}"
-            reason = (
-                f"Shared {resource_type} governance attribute(s) changed: {', '.join(fields)}"
-            )
+            reason = f"Shared {resource_type} governance attribute(s) changed: {', '.join(fields)}"
             evidence = [f"resource:{resource_type}:{resource_id}", f"change:{episode}"]
             open_trigger = (
                 db.query(ReassessmentTrigger)
                 .filter(
                     ReassessmentTrigger.dedupe_key == dedupe,
                     ReassessmentTrigger.status.in_(
-                        [ReassessmentStatus.REQUIRED.value, ReassessmentStatus.IN_PROGRESS.value]
+                        [
+                            ReassessmentStatus.REQUIRED.value,
+                            ReassessmentStatus.IN_PROGRESS.value,
+                        ]
                     ),
                 )
                 .first()
@@ -136,5 +182,9 @@ def flag_dependent_versions(
             db.flush()
         return affected
     except Exception:  # noqa: BLE001 - detection must never break the catalog update
-        logger.exception("shared-resource change detection failed for %s %s", resource_type, resource_id)
+        logger.exception(
+            "shared-resource change detection failed for %s %s",
+            resource_type,
+            resource_id,
+        )
         return []

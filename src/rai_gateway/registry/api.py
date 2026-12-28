@@ -73,7 +73,6 @@ def _guard_version(
     ownership.assert_system_access(svc._db, tenant, agent.ai_system_id)
 
 
-
 # --- Pydantic schemas ---
 class AISystemCreate(BaseModel):
     system_key: str = Field(..., min_length=1)
@@ -823,9 +822,7 @@ def get_material_changes(
 ):
     try:
         _guard_version(svc, tenant, version_id)
-        changes = svc.get_material_changes(
-            version_id, include_history=include_history
-        )
+        changes = svc.get_material_changes(version_id, include_history=include_history)
     except RegistryError as exc:
         raise _handle_registry_error(exc) from exc
     return [
@@ -836,12 +833,16 @@ def get_material_changes(
             "reason": c.reason,
             "previous_value": c.previous_value,
             "current_value": c.current_value,
-            "baseline_version_id": str(c.from_version_id) if c.from_version_id else None,
+            "baseline_version_id": str(c.from_version_id)
+            if c.from_version_id
+            else None,
             "baseline_fingerprint": c.baseline_fingerprint,
             "target_fingerprint": c.target_fingerprint,
             "affected_categories": c.affected_categories,
             "impacted_evaluation_categories": (
-                sorted(impacted_categories([c.change_category])) if c.is_material else []
+                sorted(impacted_categories([c.change_category]))
+                if c.is_material
+                else []
             ),
             "detected_at": c.created_at.isoformat() if c.created_at else None,
             "superseded": c.superseded_at is not None,
@@ -1424,7 +1425,9 @@ def start_reassessment(
     """Create a DRAFT linked to open triggers. Approval/eligibility stay server-side."""
     try:
         _guard_version(svc, tenant, version_id)
-        draft = svc.start_reassessment(version_id, body.trigger_ids, actor=tenant.user_id)
+        draft = svc.start_reassessment(
+            version_id, body.trigger_ids, actor=tenant.user_id
+        )
     except RegistryError as exc:
         raise _handle_registry_error(exc) from exc
     return {
@@ -1553,7 +1556,9 @@ def list_version_assessments(
                 current_fingerprint=version.governance_fingerprint,
             ).value,
         }
-        for a in sorted(assessments, key=lambda x: x.assessment_version or 0, reverse=True)
+        for a in sorted(
+            assessments, key=lambda x: x.assessment_version or 0, reverse=True
+        )
     ]
 
 

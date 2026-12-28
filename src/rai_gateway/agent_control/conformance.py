@@ -160,7 +160,11 @@ def run_acs_conformance_suite(db: Session) -> ConformanceReport:
             and decision.authoritative is True
             and decision.receipt_id is not None
         )
-        return ok, "MESSAGE DENY preserved; client ALLOW hint ignored", decision.to_dict()
+        return (
+            ok,
+            "MESSAGE DENY preserved; client ALLOW hint ignored",
+            decision.to_dict(),
+        )
 
     def handoff_deny_ignores_hint() -> tuple[bool, str, dict[str, Any]]:
         decision = adapter.evaluate(
@@ -230,6 +234,8 @@ def run_acs_conformance_suite(db: Session) -> ConformanceReport:
     results.append(_case("acs.message.deny_ignores_hint", message_deny_ignores_hint))
     results.append(_case("acs.handoff.deny_ignores_hint", handoff_deny_ignores_hint))
     results.append(_case("acs.handoff.allow", handoff_allow))
-    results.append(_case("acs.tool_hook.deny_ignores_hint", tool_hook_deny_ignores_hint))
+    results.append(
+        _case("acs.tool_hook.deny_ignores_hint", tool_hook_deny_ignores_hint)
+    )
 
     return ConformanceReport(acs_version=ACS_VERSION, results=results)

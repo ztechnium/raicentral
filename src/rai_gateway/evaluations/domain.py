@@ -262,7 +262,11 @@ def impacted_categories(change_categories: "Iterable[str]") -> set[str]:
     for cat in change_categories:
         mapped = IMPACT_MAP.get(cat)
         if mapped is None:
-            return {c.value for c in EvaluationCategory if c is not EvaluationCategory.CUSTOM}
+            return {
+                c.value
+                for c in EvaluationCategory
+                if c is not EvaluationCategory.CUSTOM
+            }
         result |= set(mapped)
     return result
 

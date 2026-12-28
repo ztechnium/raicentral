@@ -105,11 +105,21 @@ class BudgetCreate(BaseModel):
     tool_id: UUID | None = None
     resource_filter: dict[str, Any] | None = None
     limit_value: float
-    window_seconds: int | None = 3600
+    # FIXED is the default; omit window_seconds for LIFETIME/CALENDAR.
+    window_seconds: int | None = None
     window: str | None = None
+    window_type: str | None = None  # FIXED | CALENDAR | ROLLING | LIFETIME
+    calendar_unit: str | None = None  # DAY | WEEK | MONTH (CALENDAR only)
+    timezone: str | None = None  # IANA name (CALENDAR only)
     warning_threshold: float = 0.8
+    warning_thresholds: list[float] | None = None  # e.g. [50, 80, 100]
     effect_on_exceed: str = "DENY"
     amount_parameter_path: str | None = None
+    currency_code: str | None = None
+    currency_parameter_path: str | None = None
+    approval_role: str | None = None  # who may approve a REQUIRE_APPROVAL overage
+    approval_ttl_seconds: int | None = Field(default=None, gt=0)
+    max_allowed_overage: float | None = Field(default=None, ge=0)
     enforcement_mode: str = "BEST_EFFORT"
     enabled: bool = True
 
@@ -122,9 +132,18 @@ class BudgetPatch(BaseModel):
     limit_value: float | None = None
     window_seconds: int | None = None
     window: str | None = None
+    window_type: str | None = None
+    calendar_unit: str | None = None
+    timezone: str | None = None
     warning_threshold: float | None = None
+    warning_thresholds: list[float] | None = None
     effect_on_exceed: str | None = None
     amount_parameter_path: str | None = None
+    currency_code: str | None = None
+    currency_parameter_path: str | None = None
+    approval_role: str | None = None
+    approval_ttl_seconds: int | None = Field(default=None, gt=0)
+    max_allowed_overage: float | None = Field(default=None, ge=0)
     enforcement_mode: str | None = None
     enabled: bool | None = None
 
@@ -482,6 +501,36 @@ def budget_scope_options(
     }
 
 
+class BudgetPreviewRequest(BaseModel):
+    ai_system_id: UUID | None = None
+    runtime_identity_id: UUID | None = None
+    agent_id: UUID | None = None
+    agent_version_id: UUID | None = None
+    delegation_id: UUID | None = None
+    model_resource_id: UUID | None = None
+    tool_id: UUID | None = None
+    tool_name: str | None = None
+    provider: str | None = None
+    model: str | None = None
+    environment: str | None = None
+    parameters: dict[str, Any] | None = None
+    amount: float | None = Field(default=None, ge=0)
+    token_usage: float | None = Field(default=None, ge=0)
+    cost: float | None = Field(default=None, ge=0)
+    currency: str | None = None
+    operation_kind: str | None = None
+
+
+@router.post("/risk/budgets/preview")
+def preview_budgets(
+    payload: BudgetPreviewRequest,
+    tenant: TenantContext = Depends(require_permission("risk:read")),
+    svc: RiskIntelligenceService = Depends(_svc),
+):
+    """Read-only dry run of the budget controls for one prospective operation."""
+    return svc.preview_budgets(**payload.model_dump(exclude_none=True))
+
+
 @router.post("/risk/budgets")
 def create_budget(
     payload: BudgetCreate,
@@ -494,6 +543,8 @@ def create_budget(
         )
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @router.get("/risk/budgets/{budget_id}")
@@ -544,6 +595,165 @@ def patch_budget(
         )
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+class ReservationCorrection(BaseModel):
+    actual_value: float = Field(..., ge=0, allow_inf_nan=False)
+    reason: str = Field(..., min_length=3)
+
+
+def _budget_service(db: Session):
+    from rai_gateway.risk_intelligence.budgets import BudgetService
+
+    return BudgetService(db)
+
+
+@router.get("/risk/budgets/{budget_id}/ledger")
+def list_budget_ledger(
+    budget_id: UUID,
+    limit: int = 100,
+    offset: int = 0,
+    tenant: TenantContext = Depends(require_permission("risk:read")),
+    db: Session = Depends(get_db),
+):
+    """Append-only ledger of every counter change for one budget."""
+    svc = _budget_service(db)
+    if not svc.get_budget(budget_id):
+        raise HTTPException(status_code=404, detail="Budget not found")
+    items, total = svc.list_ledger(
+        budget_id, limit=max(1, min(limit, 500)), offset=max(0, offset)
+    )
+    return {"items": items, "total": total, "limit": limit, "offset": offset}
+
+
+@router.get("/risk/budgets/{budget_id}/ledger/verify")
+def verify_budget_ledger(
+    budget_id: UUID,
+    tenant: TenantContext = Depends(require_permission("risk:read")),
+    db: Session = Depends(get_db),
+):
+    """Re-derive every window from the ledger and report any mismatch."""
+    from rai_gateway.models.risk_intelligence import RuntimeBudgetWindow
+
+    svc = _budget_service(db)
+    if not svc.get_budget(budget_id):
+        raise HTTPException(status_code=404, detail="Budget not found")
+    windows = (
+        db.query(RuntimeBudgetWindow.id)
+        .filter(RuntimeBudgetWindow.budget_id == budget_id)
+        .all()
+    )
+    reports = [svc.verify_window(w.id) for w in windows]
+    return {
+        "budget_id": str(budget_id),
+        "consistent": all(r["consistent"] for r in reports),
+        "windows": reports,
+    }
+
+
+@router.get("/risk/budgets/{budget_id}/threshold-events")
+def list_budget_threshold_events(
+    budget_id: UUID,
+    delivery_status: str | None = None,
+    limit: int = 100,
+    offset: int = 0,
+    tenant: TenantContext = Depends(require_permission("risk:read")),
+    db: Session = Depends(get_db),
+):
+    """Deduplicated threshold/exceeded notifications with their delivery state."""
+    svc = _budget_service(db)
+    if not svc.get_budget(budget_id):
+        raise HTTPException(status_code=404, detail="Budget not found")
+    items, total = svc.list_threshold_events(
+        budget_id,
+        delivery_status=delivery_status,
+        limit=max(1, min(limit, 500)),
+        offset=max(0, offset),
+    )
+    return {"items": items, "total": total, "limit": limit, "offset": offset}
+
+
+@router.post("/risk/budget-threshold-events/retry")
+def retry_budget_threshold_events(
+    tenant: TenantContext = Depends(require_permission("risk:manage")),
+    db: Session = Depends(get_db),
+):
+    """Retry undelivered threshold notifications (bounded attempts, idempotent)."""
+    from rai_gateway.risk_intelligence.service import RiskIntelligenceService
+
+    result = RiskIntelligenceService(db).deliver_threshold_events()
+    db.commit()
+    return result
+
+
+@router.get("/risk/budget-reservations")
+def list_budget_reservations(
+    status: str | None = None,
+    budget_id: UUID | None = None,
+    limit: int = 100,
+    offset: int = 0,
+    tenant: TenantContext = Depends(require_permission("risk:read")),
+    db: Session = Depends(get_db),
+):
+    items, total = _budget_service(db).list_reservations(
+        status=status,
+        budget_id=budget_id,
+        limit=max(1, min(limit, 500)),
+        offset=max(0, offset),
+    )
+    return {"items": items, "total": total, "limit": limit, "offset": offset}
+
+
+@router.post("/risk/budget-reservations/{reservation_id}/correct")
+def correct_budget_reservation(
+    reservation_id: UUID,
+    payload: ReservationCorrection,
+    tenant: TenantContext = Depends(require_permission("risk:manage")),
+    db: Session = Depends(get_db),
+):
+    """Audited resolution of a PENDING_RECONCILIATION hold.
+
+    The actor is the authenticated principal, never a request field.
+    """
+    from rai_gateway.core.observability import generate_trace_id, log_admin_audit
+
+    try:
+        result = _budget_service(db).correct_pending_reservation(
+            reservation_id,
+            actual_value=payload.actual_value,
+            actor=tenant.user_id,
+            reason=payload.reason,
+        )
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    log_admin_audit(
+        trace_id=generate_trace_id(),
+        actor_user_id=tenant.user_id,
+        actor_role="rai_officer",
+        action="budget.reservation_corrected",
+        target={
+            "reservation_id": str(reservation_id),
+            "actual_value": payload.actual_value,
+            "reason": payload.reason,
+        },
+    )
+    db.commit()
+    return result
+
+
+@router.post("/risk/budget-reservations/expire")
+def expire_budget_reservations(
+    tenant: TenantContext = Depends(require_permission("risk:manage")),
+    db: Session = Depends(get_db),
+):
+    """Run the expiry sweep: stale holds become PENDING_RECONCILIATION."""
+    expired = _budget_service(db).expire_stale_reservations()
+    db.commit()
+    return {"expired": len(expired), "items": expired}
 
 
 @router.get("/risk/anomalies")
@@ -982,7 +1192,9 @@ def version_risk_governance(
 
     version = db.query(AgentVersion).filter(AgentVersion.id == version_id).first()
     agent = (
-        db.query(Agent).filter(Agent.id == version.agent_id).first() if version else None
+        db.query(Agent).filter(Agent.id == version.agent_id).first()
+        if version
+        else None
     )
     if agent is None:
         raise HTTPException(status_code=404, detail="Agent version not found")
@@ -1034,12 +1246,16 @@ def _put_rules(db, tenant, system_id, body):
 
     try:
         set_rules(
-            db, ai_system_id=system_id, overrides=body.rules, reason=body.reason,
+            db,
+            ai_system_id=system_id,
+            overrides=body.rules,
+            reason=body.reason,
             actor=tenant.principal.user_id or tenant.principal.email,
         )
     except InvalidRulesError as exc:
         raise HTTPException(
-            status_code=422, detail={"error": "INVALID_REVIEW_RULES", "message": str(exc)}
+            status_code=422,
+            detail={"error": "INVALID_REVIEW_RULES", "message": str(exc)},
         ) from exc
     return _rules_view(db, system_id)
 

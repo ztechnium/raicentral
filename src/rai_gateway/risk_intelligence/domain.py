@@ -72,6 +72,9 @@ class BudgetReservationStatus(StrEnum):
     SETTLED = "SETTLED"
     RELEASED = "RELEASED"
     EXPIRED = "EXPIRED"
+    # Dispatched but actual measurement missing: keeps counting at the reserved
+    # value (conservative) until settled or corrected by an audited action.
+    PENDING_RECONCILIATION = "PENDING_RECONCILIATION"
 
 
 # Combined effect precedence when multiple budgets apply (highest severity wins).
@@ -88,6 +91,47 @@ class BudgetStatus(StrEnum):
     WARNING = "WARNING"
     EXCEEDED = "EXCEEDED"
     UNAVAILABLE = "UNAVAILABLE"
+    # Metric is irrelevant for this operation (e.g. TOOL_COUNT on a model call).
+    NOT_APPLICABLE = "NOT_APPLICABLE"
+
+
+class BudgetWindowType(StrEnum):
+    """How a budget's counting period is defined.
+
+    FIXED     epoch-aligned fixed duration (the original behavior).
+    CALENDAR  local calendar day / ISO week / month in a declared IANA timezone.
+    ROLLING   the preceding ``window_seconds``; usage ages out event by event.
+    LIFETIME  one non-resetting pool.
+    """
+
+    FIXED = "FIXED"
+    CALENDAR = "CALENDAR"
+    ROLLING = "ROLLING"
+    LIFETIME = "LIFETIME"
+
+
+class BudgetCalendarUnit(StrEnum):
+    DAY = "DAY"
+    WEEK = "WEEK"  # ISO week, Monday start
+    MONTH = "MONTH"
+
+
+class BudgetOperationKind(StrEnum):
+    """Server-derived operation identity used for metric applicability."""
+
+    MODEL_CALL = "MODEL_CALL"
+    TOOL_CALL = "TOOL_CALL"
+    OTHER_GOVERNED = "OTHER_GOVERNED"
+
+
+class BudgetCurrencyState(StrEnum):
+    SET = "SET"
+    # Pre-existing financial rule with no declared currency. Never guessed.
+    LEGACY_UNSPECIFIED = "LEGACY_UNSPECIFIED"
+    NOT_APPLICABLE = "NOT_APPLICABLE"
+
+
+FINANCIAL_METRICS: frozenset[str] = frozenset({"AMOUNT", "COST"})
 
 
 class BudgetEnforcementMode(StrEnum):

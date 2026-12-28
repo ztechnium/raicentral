@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID
 
@@ -707,6 +708,40 @@ class RiskIntelligenceService:
         )
         return self._budgets.serialize_budget(row, check_stats=stats)
 
+    def preview_budgets(self, **kwargs: Any) -> dict[str, Any]:
+        """Read-only evaluation: what *would* happen for this operation.
+
+        Writes nothing: no window, check row, ledger entry, threshold event,
+        evidence event, approval, alert or suspension.
+        """
+        result = self._budgets.check_and_consume(preview=True, commit_usage=False, **kwargs)
+        if result.get("suspend"):
+            outcome = "SUSPEND"
+        elif result.get("deny"):
+            outcome = "DENY"
+        elif result.get("require_approval"):
+            outcome = "REQUIRE_APPROVAL"
+        elif any(c.get("decision") == "ALLOW_FLAGGED" for c in result["checks"]):
+            outcome = "ALLOW_FLAGGED"
+        else:
+            outcome = "ALLOW"
+        unavailable = [
+            c for c in result["checks"] if c.get("status") == "UNAVAILABLE"
+        ]
+        return {
+            "outcome": outcome,
+            "read_only": True,
+            "deny_reason": result.get("deny_reason"),
+            "applicable_budget_count": result["applicable_budget_count"],
+            "operation_kind": result["operation_kind"],
+            "controls": result["checks"],
+            "missing_measurement": [
+                {"budget_id": c["budget_id"], "reason": c.get("reason")}
+                for c in unavailable
+            ],
+            "approval_envelope": result.get("override_envelope"),
+        }
+
     def check_budgets(self, **kwargs: Any) -> dict[str, Any]:
         result = self._budgets.check_and_consume(**kwargs)
         # Project budget evidence events
@@ -732,7 +767,103 @@ class RiskIntelligenceService:
                     ai_system_id=kwargs.get("ai_system_id"),
                     runtime_identity_id=kwargs.get("runtime_identity_id"),
                 )
+        # One notification per threshold crossing (deduplicated in the budget
+        # engine): deliver exactly the events this admission created.
+        new_ids = [
+            UUID(ev["id"])
+            for check in result.get("checks") or []
+            for ev in check.get("threshold_events") or []
+        ]
+        if new_ids:
+            self.deliver_threshold_events(
+                event_ids=new_ids,
+                trajectory_id=kwargs.get("trajectory_id"),
+                runtime_identity_id=kwargs.get("runtime_identity_id"),
+            )
         return result
+
+    def deliver_threshold_events(
+        self,
+        *,
+        event_ids: list[UUID] | None = None,
+        trajectory_id: UUID | None = None,
+        runtime_identity_id: UUID | None = None,
+        limit: int = 200,
+    ) -> dict[str, Any]:
+        """Project pending threshold events to the evidence stream, once each.
+
+        Delivery state is persisted: PENDING -> DELIVERED, or FAILED with a bounded
+        retry count. Rows are claimed with SKIP LOCKED so concurrent workers never
+        double-deliver. The payload carries counters only, never action arguments.
+        """
+        from rai_gateway.evidence.domain import EvidenceEventType, EvidenceSourceType
+        from rai_gateway.models.risk_intelligence import (
+            RuntimeBudget,
+            RuntimeBudgetThresholdEvent,
+        )
+        from rai_gateway.risk_intelligence.budgets import (
+            MAX_THRESHOLD_DELIVERY_ATTEMPTS,
+        )
+
+        q = self._db.query(RuntimeBudgetThresholdEvent).filter(
+            RuntimeBudgetThresholdEvent.delivery_status.in_(("PENDING", "FAILED")),
+            RuntimeBudgetThresholdEvent.delivery_attempts
+            < MAX_THRESHOLD_DELIVERY_ATTEMPTS,
+        )
+        if event_ids:
+            q = q.filter(RuntimeBudgetThresholdEvent.id.in_(event_ids))
+        rows = (
+            q.order_by(RuntimeBudgetThresholdEvent.created_at)
+            .limit(limit)
+            .with_for_update(skip_locked=True)
+            .all()
+        )
+        delivered = failed = 0
+        for ev in rows:
+            budget = self._db.get(RuntimeBudget, ev.budget_id)
+            event_type = (
+                EvidenceEventType.BUDGET_EXCEEDED.value
+                if ev.event_kind == "EXCEEDED"
+                else EvidenceEventType.BUDGET_WARNING.value
+            )
+            payload = {
+                "threshold_event_id": str(ev.id),
+                "budget_id": str(ev.budget_id),
+                "budget_name": budget.name if budget else None,
+                "metric": ev.metric,
+                "currency_code": ev.currency_code,
+                "scope_id": ev.scope_id,
+                "window_key": ev.window_key,
+                "event_kind": ev.event_kind,
+                "threshold_pct": ev.threshold_pct,
+                "pressure_pct": ev.pressure_pct,
+                "at_capacity": ev.event_kind == "THRESHOLD" and ev.threshold_pct >= 100,
+                "used": float(ev.used),
+                "reserved": float(ev.reserved),
+                "limit_value": float(ev.limit_value),
+            }
+            ev.delivery_attempts = (ev.delivery_attempts or 0) + 1
+            try:
+                with self._db.begin_nested():
+                    project_operational_event(
+                        self._db,
+                        event_type=event_type,
+                        source_type=EvidenceSourceType.RAI_AUTHORITATIVE.value,
+                        payload=payload,
+                        trajectory_id=trajectory_id,
+                        ai_system_id=budget.ai_system_id if budget else None,
+                        runtime_identity_id=runtime_identity_id,
+                    )
+                ev.delivery_status = "DELIVERED"
+                ev.delivered_at = datetime.now(timezone.utc)
+                ev.delivery_error = None
+                delivered += 1
+            except Exception as exc:  # delivery must never fail the admission
+                ev.delivery_status = "FAILED"
+                ev.delivery_error = str(exc)[:500]
+                failed += 1
+        self._db.flush()
+        return {"delivered": delivered, "failed": failed, "examined": len(rows)}
 
     def list_anomalies(self, **kwargs: Any) -> list[dict[str, Any]]:
         return [
@@ -871,11 +1002,23 @@ class RiskIntelligenceService:
         amount: float | None = None,
         token_usage: float | None = None,
         cost: float | None = None,
+        currency: str | None = None,
+        operation_kind: str | None = None,
+        logical_operation_id: str | None = None,
+        attempt_id: str | None = None,
+        request_digest: str | None = None,
         trajectory_id: UUID | None = None,
         idempotency_key: str | None = None,
         finops_usage_reservation_id: UUID | None = None,
+        override: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         result = self.check_budgets(
+            override=override,
+            currency=currency,
+            operation_kind=operation_kind,
+            logical_operation_id=logical_operation_id,
+            attempt_id=attempt_id,
+            request_digest=request_digest,
             model_resource_id=model_resource_id,
             ai_system_id=ai_system_id,
             runtime_identity_id=runtime_identity_id,

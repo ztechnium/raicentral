@@ -13,6 +13,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    Numeric,
     String,
     Text,
     UniqueConstraint,
@@ -22,6 +23,10 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.sql import func
 
 from rai_gateway.models.database import Base
+
+# Exact fixed-point storage for every budget quantity (counts, tokens, money).
+# 12 fractional digits covers sub-cent token pricing without float drift.
+Quantity = Numeric(38, 12)
 
 
 class ContentEvaluatorConfig(Base):
@@ -359,11 +364,31 @@ class RuntimeBudget(Base):
     tool_name = Column(String, nullable=True, index=True)
     tool_id = Column(UUID(as_uuid=True), ForeignKey("tool_resources.id"), nullable=True)
     resource_filter = Column(JSON, nullable=True)
-    limit_value = Column(Float, nullable=False)
+    limit_value = Column(Quantity, nullable=False)
     window_seconds = Column(Integer, nullable=False, default=3600)
+    # FIXED (legacy, epoch-aligned) | CALENDAR | ROLLING | LIFETIME
+    window_type = Column(
+        String, nullable=False, default="FIXED", server_default="FIXED"
+    )
+    calendar_unit = Column(String, nullable=True)  # DAY | WEEK | MONTH
+    timezone = Column(String, nullable=True)  # IANA name, CALENDAR only
     warning_threshold = Column(Float, nullable=False, default=0.8)
+    # Ordered percentages that raise exactly one notification each per window
+    # (e.g. [50, 80, 100]); null = derive from the legacy single threshold.
+    warning_thresholds = Column(JSON, nullable=True)
     effect_on_exceed = Column(String, nullable=False, default="DENY")
+    # REQUIRE_APPROVAL routing: who may approve an over-limit action, how long
+    # the approval stays valid, and the largest overage an approval can cover.
+    approval_role = Column(String, nullable=True)
+    approval_ttl_seconds = Column(Integer, nullable=True)
+    max_allowed_overage = Column(Quantity, nullable=True)
     amount_parameter_path = Column(String, nullable=True)
+    # ISO 4217 code; only for AMOUNT/COST. Never defaulted or guessed.
+    currency_code = Column(String(3), nullable=True)
+    # SET | LEGACY_UNSPECIFIED | NOT_APPLICABLE (null is read as derived-by-metric)
+    currency_state = Column(String, nullable=True)
+    # Dot path to the currency in action parameters (e.g. refund.currency).
+    currency_parameter_path = Column(String, nullable=True)
     # BEST_EFFORT: missing measurement → SKIP; MANDATORY → DENY
     enforcement_mode = Column(String, nullable=False, default="BEST_EFFORT")
     enabled = Column(Boolean, nullable=False, default=True, index=True)
@@ -400,8 +425,8 @@ class RuntimeBudgetWindow(Base):
     scope_id = Column(String, nullable=False, index=True)
     window_start = Column(DateTime(timezone=True), nullable=False, index=True)
     window_end = Column(DateTime(timezone=True), nullable=False)
-    usage_value = Column(Float, nullable=False, default=0.0)
-    reserved_value = Column(Float, nullable=False, default=0.0)
+    usage_value = Column(Quantity, nullable=False, default=0.0)
+    reserved_value = Column(Quantity, nullable=False, default=0.0)
     status = Column(String, nullable=False, default="OK", index=True)
     updated_at = Column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -447,10 +472,10 @@ class RuntimeBudgetCheck(Base):
     reconciliation_status = Column(String, nullable=True)
     metric = Column(String, nullable=False)
     window_seconds = Column(Integer, nullable=False)
-    usage_before = Column(Float, nullable=False)
-    attempted_increment = Column(Float, nullable=False)
-    projected_usage = Column(Float, nullable=False)
-    limit_value = Column(Float, nullable=False)
+    usage_before = Column(Quantity, nullable=False)
+    attempted_increment = Column(Quantity, nullable=False)
+    projected_usage = Column(Quantity, nullable=False)
+    limit_value = Column(Quantity, nullable=False)
     status = Column(String, nullable=False)
     decision = Column(String, nullable=False)
     effect = Column(String, nullable=True)
@@ -489,14 +514,130 @@ class RuntimeBudgetReservation(Base):
     enforcement_receipt_id = Column(UUID(as_uuid=True), nullable=True, index=True)
     finops_usage_reservation_id = Column(UUID(as_uuid=True), nullable=True, index=True)
     idempotency_key = Column(String, nullable=False, index=True)
+    # Stable logical operation + per-attempt identity. Settlement/release address
+    # reservations by id or (logical_operation_id, attempt_id), never by a bare
+    # shared correlation key.
+    logical_operation_id = Column(String, nullable=True, index=True)
+    attempt_id = Column(String, nullable=True)
+    request_digest = Column(String, nullable=True)
     metric = Column(String, nullable=False)
-    reserved_value = Column(Float, nullable=False, default=0.0)
-    settled_value = Column(Float, nullable=True)
-    delta_value = Column(Float, nullable=True)
+    reserved_value = Column(Quantity, nullable=False, default=0.0)
+    settled_value = Column(Quantity, nullable=True)
+    delta_value = Column(Quantity, nullable=True)
     status = Column(String, nullable=False, default="RESERVED", index=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     settled_at = Column(DateTime(timezone=True), nullable=True)
     expires_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class RuntimeBudgetLedgerEntry(Base):
+    """Append-only budget ledger: the durable source behind window counters.
+
+    Window rows are a cache. Every mutation of a window's usage/reserved value
+    writes exactly one entry here in the same transaction, so a window can always
+    be re-derived and verified: usage = SUM(usage_delta), reserved = SUM(reserved_delta).
+    """
+
+    __tablename__ = "runtime_budget_ledger_entries"
+    __table_args__ = (
+        # Exactly-once terminal transition (settle/release/write-off) per reservation.
+        UniqueConstraint(
+            "terminal_for_reservation_id", name="uq_budget_ledger_terminal_once"
+        ),
+        # Replay protection for explicit logical operations.
+        UniqueConstraint(
+            "budget_id",
+            "logical_operation_id",
+            "attempt_id",
+            "entry_type",
+            name="uq_budget_ledger_operation_entry",
+        ),
+        Index("ix_budget_ledger_window_time", "budget_window_id", "occurred_at"),
+        Index("ix_budget_ledger_budget_scope_time", "budget_id", "scope_id", "occurred_at"),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    budget_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("runtime_budgets.id"),
+        nullable=False,
+        index=True,
+    )
+    budget_window_id = Column(
+        UUID(as_uuid=True), ForeignKey("runtime_budget_windows.id"), nullable=False
+    )
+    scope_id = Column(String, nullable=False)
+    reservation_id = Column(UUID(as_uuid=True), nullable=True, index=True)
+    # RESERVE | COMMIT | SETTLE | PENDING | RELEASE | ADJUSTMENT | OPENING_BALANCE
+    entry_type = Column(String, nullable=False, index=True)
+    metric = Column(String, nullable=False)
+    currency_code = Column(String(3), nullable=True)
+    usage_delta = Column(Quantity, nullable=False, default=0)
+    reserved_delta = Column(Quantity, nullable=False, default=0)
+    logical_operation_id = Column(String, nullable=True, index=True)
+    attempt_id = Column(String, nullable=True)
+    request_digest = Column(String, nullable=True)
+    terminal_for_reservation_id = Column(UUID(as_uuid=True), nullable=True)
+    trajectory_id = Column(UUID(as_uuid=True), nullable=True, index=True)
+    enforcement_receipt_id = Column(UUID(as_uuid=True), nullable=True)
+    metering_span_id = Column(UUID(as_uuid=True), nullable=True)
+    approval_request_id = Column(UUID(as_uuid=True), nullable=True)
+    actor = Column(String, nullable=True)
+    reason = Column(String, nullable=True)
+    occurred_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class RuntimeBudgetThresholdEvent(Base):
+    """One notification per (budget, scope, window instance, threshold).
+
+    The partial unique index below is the cross-worker dedup guarantee. Rolling and
+    lifetime pools have no reset, so an event is *re-armed* (``rearmed_at`` set)
+    once pressure falls back below the threshold by the hysteresis margin, which
+    lets the next crossing notify again.
+    """
+
+    __tablename__ = "runtime_budget_threshold_events"
+    __table_args__ = (
+        Index(
+            "uq_budget_threshold_active",
+            "budget_id",
+            "scope_id",
+            "window_key",
+            "threshold_pct",
+            "event_kind",
+            unique=True,
+            postgresql_where=text("rearmed_at IS NULL"),
+        ),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    budget_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("runtime_budgets.id"),
+        nullable=False,
+        index=True,
+    )
+    budget_window_id = Column(
+        UUID(as_uuid=True), ForeignKey("runtime_budget_windows.id"), nullable=False
+    )
+    scope_id = Column(String, nullable=False)
+    window_key = Column(String, nullable=False)
+    # THRESHOLD (reached/passed a configured percentage) | EXCEEDED (> 100%)
+    event_kind = Column(String, nullable=False, default="THRESHOLD")
+    threshold_pct = Column(Float, nullable=False)
+    pressure_pct = Column(Float, nullable=False)
+    used = Column(Quantity, nullable=False)
+    reserved = Column(Quantity, nullable=False)
+    limit_value = Column(Quantity, nullable=False)
+    metric = Column(String, nullable=False)
+    currency_code = Column(String(3), nullable=True)
+    # PENDING -> DELIVERED, or FAILED with a bounded retry count.
+    delivery_status = Column(String, nullable=False, default="PENDING", index=True)
+    delivery_attempts = Column(Integer, nullable=False, default=0)
+    delivery_error = Column(String, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    delivered_at = Column(DateTime(timezone=True), nullable=True)
+    rearmed_at = Column(DateTime(timezone=True), nullable=True)
 
 
 class EmergingRiskCandidate(Base):
@@ -535,13 +676,17 @@ class RiskReviewOutbox(Base):
     )
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    event_type = Column(String, nullable=False, index=True)  # SIGNAL|FINDING|INTERVENTION_EXECUTED
+    event_type = Column(
+        String, nullable=False, index=True
+    )  # SIGNAL|FINDING|INTERVENTION_EXECUTED
     source_id = Column(UUID(as_uuid=True), nullable=False)
     ai_system_id = Column(
         UUID(as_uuid=True), ForeignKey("ai_systems.id"), nullable=False, index=True
     )
     agent_version_id = Column(UUID(as_uuid=True), nullable=True, index=True)
-    status = Column(String, nullable=False, default="PENDING", server_default="PENDING", index=True)
+    status = Column(
+        String, nullable=False, default="PENDING", server_default="PENDING", index=True
+    )
     attempts = Column(Integer, nullable=False, default=0, server_default="0")
     outcome = Column(String, nullable=True)
     detail = Column(JSON, nullable=True)
@@ -561,13 +706,16 @@ class RiskReviewRuleSet(Base):
     __tablename__ = "risk_review_rule_sets"
     __table_args__ = (
         Index(
-            "uq_risk_review_rules_system_rev", "ai_system_id", "revision",
+            "uq_risk_review_rules_system_rev",
+            "ai_system_id",
+            "revision",
             unique=True,
             postgresql_where=text("ai_system_id IS NOT NULL"),
             sqlite_where=text("ai_system_id IS NOT NULL"),
         ),
         Index(
-            "uq_risk_review_rules_default_rev", "revision",
+            "uq_risk_review_rules_default_rev",
+            "revision",
             unique=True,
             postgresql_where=text("ai_system_id IS NULL"),
             sqlite_where=text("ai_system_id IS NULL"),

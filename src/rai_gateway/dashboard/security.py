@@ -51,9 +51,7 @@ INVESTIGATION_LIMIT = 8
 SEVERITY_ORDER = {"CRITICAL": 0, "HIGH": 1, "MEDIUM": 2, "LOW": 3}
 
 
-def security_incident_posture(
-    db: Session, period: str = "30d"
-) -> dict[str, Any]:
+def security_incident_posture(db: Session, period: str = "30d") -> dict[str, Any]:
     open_q = db.query(AIIncident).filter(
         AIIncident.category.in_(SECURITY_INCIDENT_CATEGORIES),
         AIIncident.status.notin_(OPEN_STATUSES_EXCLUDED),

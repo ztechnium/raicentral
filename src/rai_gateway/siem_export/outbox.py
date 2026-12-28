@@ -96,9 +96,7 @@ def enqueue_export_event(
     return row, True
 
 
-def claim_pending(
-    db: Session, *, limit: int = 50
-) -> list[SiemExportOutbox]:
+def claim_pending(db: Session, *, limit: int = 50) -> list[SiemExportOutbox]:
     now = _utcnow()
     query = (
         db.query(SiemExportOutbox)

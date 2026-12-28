@@ -33,6 +33,7 @@ from rai_gateway.models.registry import MCPServer, ModelResource, ToolResource
 from rai_gateway.policy.domain import PolicyEffect
 from rai_gateway.policy.evaluation import PolicyEvaluationService
 from rai_gateway.registry.eligibility import EligibilityService, runtime_environment
+from rai_gateway.risk_intelligence.budgets import BudgetIdempotencyConflict
 from rai_gateway.runtime_enforcement.adapters.base import RuntimeAdapterRegistry
 from rai_gateway.runtime_enforcement.adapters.mcp import MCPToolExecutionAdapter
 from rai_gateway.runtime_enforcement.canonical_receipt import (
@@ -231,7 +232,10 @@ class RuntimeEnforcementService:
             return {}
 
     def _budget_authorization_check(
-        self, authority: Any, request: RuntimeActionRequest
+        self,
+        authority: Any,
+        request: RuntimeActionRequest,
+        action_digest: str | None = None,
     ) -> dict[str, Any]:
         """WP6 pre-execution budget check — concurrency-safe via BudgetService.
 
@@ -256,26 +260,17 @@ class RuntimeEnforcementService:
                 )
                 tool_name = tool.name if tool else None
             params = request.parameters if isinstance(request.parameters, dict) else {}
+            # Invalid/negative/non-finite values stay None (= unavailable); a
+            # mandatory budget then denies instead of counting a forged value.
+            from rai_gateway.risk_intelligence.budgets import parse_measurement
+
             amount = None
             for key in ("amount", "total", "value"):
                 if key in params:
-                    try:
-                        amount = float(params[key])
-                    except (TypeError, ValueError):
-                        amount = None
+                    amount = parse_measurement(params[key])
                     break
-            token_usage = None
-            cost = None
-            if "token_usage" in params:
-                try:
-                    token_usage = float(params["token_usage"])
-                except (TypeError, ValueError):
-                    token_usage = None
-            if "cost" in params:
-                try:
-                    cost = float(params["cost"])
-                except (TypeError, ValueError):
-                    cost = None
+            token_usage = parse_measurement(params.get("token_usage"))
+            cost = parse_measurement(params.get("cost"))
 
             finops = FinOpsService(self._db)
             estimate = finops.estimate_from_parameters(params)
@@ -310,7 +305,9 @@ class RuntimeEnforcementService:
                 )
                 reservation_id = str(reservation.id)
 
+            override = self._find_budget_override(identity.id, action_digest)
             overlay = RiskIntelligenceService(self._db).budget_authorization_check(
+                override=override,
                 ai_system_id=agent.ai_system_id,
                 runtime_identity_id=identity.id,
                 agent_id=agent.id,
@@ -325,6 +322,18 @@ class RuntimeEnforcementService:
                 amount=amount,
                 token_usage=token_usage,
                 cost=cost,
+                currency=params.get("currency")
+                if isinstance(params.get("currency"), str)
+                else estimate.get("currency"),
+                operation_kind="TOOL_CALL" if request.tool_id else None,
+                # Stable logical operation (client idempotency key) + per-attempt id,
+                # bound to the canonical action digest: a retry never double-counts
+                # and the same key for a different action is refused.
+                logical_operation_id=request.idempotency_key,
+                attempt_id=(request.client_context or {}).get("attempt_id")
+                if request.idempotency_key
+                else None,
+                request_digest=action_digest if request.idempotency_key else None,
                 trajectory_id=None,
                 idempotency_key=request.correlation_id
                 or (f"receipt-pending:{agent.ai_system_id}:{identity.id}"),
@@ -332,6 +341,9 @@ class RuntimeEnforcementService:
                 if reservation_id
                 else None,
             )
+            if overlay and overlay.get("override_applied") and override:
+                overlay = dict(overlay)
+                overlay["override_approval_id"] = override["approval_request_id"]
             if reservation_id:
                 overlay = dict(overlay or {})
                 overlay["finops_reservation_id"] = reservation_id
@@ -356,6 +368,12 @@ class RuntimeEnforcementService:
                         ctx["budget_idempotency_key"] = request.correlation_id
                     request.client_context = ctx
             return overlay
+        except BudgetIdempotencyConflict as exc:
+            return {
+                "deny": True,
+                "deny_reason": str(exc),
+                "idempotency_conflict": True,
+            }
         except Exception as exc:
             from rai_gateway.core.config import settings
 
@@ -682,10 +700,14 @@ class RuntimeEnforcementService:
             }
 
         # WP6 budget check before approval / execution
-        budget_overlay = self._budget_authorization_check(authority, request)
+        budget_overlay = self._budget_authorization_check(
+            authority, request, action_digest
+        )
         if budget_overlay.get("deny"):
             reason_code = RuntimeEnforcementReasonCode.BUDGET_EXCEEDED.value
-            if budget_overlay.get("control_error"):
+            if budget_overlay.get("idempotency_conflict"):
+                reason_code = RuntimeEnforcementReasonCode.DUPLICATE_RUNTIME_ACTION.value
+            elif budget_overlay.get("control_error"):
                 reason_code = (
                     RuntimeEnforcementReasonCode.RISK_CONTROL_UNAVAILABLE.value
                 )
@@ -714,11 +736,53 @@ class RuntimeEnforcementService:
                 monitoring_instruction="WP6 budget exceeded",
             )
         if budget_overlay.get("require_approval"):
+            envelope = budget_overlay.get("override_envelope") or {}
+            if not envelope.get("budgets") or any(
+                not item.get("approval_role") for item in envelope["budgets"]
+            ):
+                # An over-limit action may only be released by a named approver
+                # role. No route -> fail closed; nothing is consumed.
+                return self._deny(
+                    request,
+                    authority=authority,
+                    reason_code=(
+                        RuntimeEnforcementReasonCode.BUDGET_APPROVAL_ROUTE_MISSING.value
+                    ),
+                    human_explanation=(
+                        "Budget requires approval but no approver role is "
+                        "configured (BUDGET_APPROVAL_ROUTE_MISSING)"
+                    ),
+                    correlation_id=correlation_id,
+                    trace_id=trace_id,
+                    policy_decision={
+                        **policy_dict,
+                        "budget_checks": budget_overlay.get("checks"),
+                    },
+                    action_digest=action_digest,
+                    action=action,
+                    monitor=True,
+                    monitoring_instruction="Budget approval route missing",
+                )
             policy_dict = {
                 **policy_dict,
                 "budget_require_approval": True,
                 "budget_checks": budget_overlay.get("checks"),
+                "budget_override_envelope": envelope,
             }
+        if budget_overlay.get("override_applied"):
+            policy_dict = {
+                **policy_dict,
+                "budget_override_applied": {
+                    "approval_request_id": str(budget_overlay.get("override_approval_id")),
+                    "budget_ids": budget_overlay.get("override_budget_ids"),
+                },
+                "budget_checks": budget_overlay.get("checks")
+                or policy_dict.get("budget_checks"),
+            }
+            monitor = True
+            monitoring_instruction = (
+                monitoring_instruction or "Budget overage admitted by approval"
+            )
         if (
             budget_overlay.get("monitor")
             or budget_overlay.get("dominant_effect") == "MONITOR"
@@ -779,14 +843,34 @@ class RuntimeEnforcementService:
             or policy_decision.effect == PolicyEffect.REQUIRE_APPROVAL.value
             or bool(risk_overlay.get("require_approval"))
             or bool(budget_overlay.get("require_approval"))
+            or bool(budget_overlay.get("override_applied"))
+        )
+        budget_hold = bool(budget_overlay.get("require_approval"))
+        override_id = (
+            UUID(str(budget_overlay["override_approval_id"]))
+            if budget_overlay.get("override_applied")
+            and budget_overlay.get("override_approval_id")
+            else None
         )
 
         if needs_approval and not execute_downstream:
-            consumed = self._consume_approved_match(
-                authority,
-                action,
-                correlation_id=correlation_id,
-            )
+            # A budget hold is released only by an approval that carries a budget
+            # envelope; a generic approval of the same action never relaxes it.
+            if budget_hold:
+                consumed = None
+            elif override_id:
+                consumed = self._consumption.consume(
+                    authority,
+                    action,
+                    approval_request_id=override_id,
+                    correlation_id=correlation_id,
+                )
+            else:
+                consumed = self._consume_approved_match(
+                    authority,
+                    action,
+                    correlation_id=correlation_id,
+                )
             if consumed is not None and consumed.allowed:
                 return self._allowed_without_execution(
                     request,
@@ -822,13 +906,31 @@ class RuntimeEnforcementService:
         approval_consumed = False
         approval_request_id = request.approval_request_id
 
+        if needs_approval and execute_downstream and budget_hold:
+            return self._approval_required(
+                request,
+                authority=authority,
+                action=action,
+                action_digest=action_digest,
+                policy_decision=policy_dict,
+                correlation_id=correlation_id,
+                trace_id=trace_id,
+                human_explanation=requirement.reason
+                or policy_decision.human_explanation
+                or "Budget limit exceeded: human approval required",
+                monitor=monitor,
+                monitoring_instruction=monitoring_instruction
+                or requirement.monitoring_instruction,
+                enforcement_mode=EnforcementMode.PROXY_ENFORCED.value,
+            )
+
         if needs_approval and execute_downstream:
             try:
-                if request.approval_request_id:
+                if override_id or request.approval_request_id:
                     consumption = self._consumption.consume(
                         authority,
                         action,
-                        approval_request_id=request.approval_request_id,
+                        approval_request_id=override_id or request.approval_request_id,
                         correlation_id=correlation_id,
                     )
                 else:
@@ -859,8 +961,10 @@ class RuntimeEnforcementService:
                         monitoring_instruction="Approval control unavailable",
                     )
                 raise
-            if not request.approval_request_id and (
-                consumption is None or not consumption.allowed
+            if (
+                not request.approval_request_id
+                and not override_id
+                and (consumption is None or not consumption.allowed)
             ):
                 return self._approval_required(
                     request,
@@ -1463,6 +1567,67 @@ class RuntimeEnforcementService:
             receipt_id=receipt_id,
         )
 
+    def _find_budget_override(
+        self, runtime_identity_id: UUID, action_digest: str | None
+    ) -> dict[str, Any] | None:
+        """Newest still-valid APPROVED budget-override approval for this exact action.
+
+        Read-only peek: the approval is consumed (single use) only if the budget
+        re-evaluation actually relies on it.
+        """
+        if not action_digest:
+            return None
+        from rai_gateway.models.approval import ApprovalRequest
+
+        rows = (
+            self._db.query(ApprovalRequest)
+            .filter(
+                ApprovalRequest.action_digest == action_digest,
+                ApprovalRequest.runtime_identity_id == runtime_identity_id,
+                ApprovalRequest.status == ApprovalStatus.APPROVED.value,
+                ApprovalRequest.expires_at > _utcnow(),
+            )
+            .order_by(ApprovalRequest.created_at.desc())
+            .all()
+        )
+        # JSON NULL vs SQL NULL: filter in Python so plain approvals never match.
+        row = next((r for r in rows if r.budget_override_envelope), None)
+        if row is None:
+            return None
+        return {
+            **dict(row.budget_override_envelope),
+            "approval_request_id": str(row.id),
+        }
+
+    @staticmethod
+    def _budget_override_request(
+        policy_decision: dict[str, Any],
+        action_digest: str,
+        request: RuntimeActionRequest,
+    ) -> tuple[dict[str, Any] | None, list[dict[str, Any]] | None, int]:
+        """Build the envelope, approver stages and TTL for a budget hold."""
+        from datetime import timedelta
+
+        envelope = policy_decision.get("budget_override_envelope")
+        if not envelope or not envelope.get("budgets"):
+            return None, None, 0
+        items = envelope["budgets"]
+        ttls = [i["approval_ttl_seconds"] for i in items if i.get("approval_ttl_seconds")]
+        ttl_minutes = max(1, -(-min(ttls) // 60)) if ttls else 60
+        roles = sorted({i["approval_role"] for i in items if i.get("approval_role")})
+        stages = [
+            {"name": f"budget-override:{role}", "mode": "QUORUM",
+             "required_roles": [role], "quorum_count": 1}
+            for role in roles
+        ]
+        full = {
+            **envelope,
+            "action_digest": action_digest,
+            "operation_id": request.idempotency_key,
+            "expires_at": (_utcnow() + timedelta(minutes=ttl_minutes)).isoformat(),
+        }
+        return full, stages, ttl_minutes
+
     def _consume_approved_match(
         self,
         authority: RuntimeAuthorityContext,
@@ -1517,6 +1682,16 @@ class RuntimeEnforcementService:
         approval_request_id = request.approval_request_id
         if not approval_request_id:
             try:
+                envelope, stages, ttl_minutes = self._budget_override_request(
+                    policy_decision, action_digest, request
+                )
+                extra: dict[str, Any] = {}
+                if envelope:
+                    extra = {
+                        "stages": stages,
+                        "ttl_minutes": ttl_minutes,
+                        "budget_override_envelope": envelope,
+                    }
                 apr = ApprovalService(self._db).find_or_create_pending_request(
                     authority,
                     integration_type=action.integration_type,
@@ -1532,6 +1707,7 @@ class RuntimeEnforcementService:
                     created_by="runtime",
                     correlation_id=correlation_id,
                     runtime_idempotency_key=request.idempotency_key,
+                    **extra,
                 )
                 approval_request_id = apr.id
             except Exception as exc:
@@ -2087,6 +2263,52 @@ class RuntimeEnforcementService:
         except Exception:
             pass
 
+    @staticmethod
+    def _budget_reservation_ids(receipt: Any) -> list[UUID]:
+        """Exact budget reservation ids this receipt's admission created."""
+        policy = (
+            receipt.policy_decision if isinstance(receipt.policy_decision, dict) else {}
+        )
+        ids: list[UUID] = []
+        for check in policy.get("budget_checks") or []:
+            res = check.get("reservation") if isinstance(check, dict) else None
+            raw = res.get("id") if isinstance(res, dict) else None
+            if raw:
+                try:
+                    ids.append(UUID(str(raw)))
+                except ValueError:
+                    continue
+        return ids
+
+    def _reconcile_budget_reservations(self, receipt: Any, settlement: Any) -> None:
+        """Settle this action's COST/TOKEN holds, addressed individually.
+
+        Prefers the exact reservation ids recorded on the receipt; falls back to
+        the logical operation (client idempotency key, else correlation id) for
+        receipts written before ids were recorded. Never settles by a bare shared key.
+        """
+        from rai_gateway.risk_intelligence.budgets import BudgetService
+
+        svc = BudgetService(self._db)
+        kwargs = dict(
+            settled_cost=settlement.metered_cost
+            or settlement.billed_cost
+            or settlement.actual_cost,
+            settled_tokens=float(settlement.total_tokens)
+            if settlement.total_tokens is not None
+            else None,
+            metering_span_id=settlement.metering_span_id,
+            enforcement_receipt_id=receipt.id,
+        )
+        ids = self._budget_reservation_ids(receipt)
+        if ids:
+            svc.reconcile_reservations(reservation_ids=ids, **kwargs)
+            return
+        for logical in dict.fromkeys(
+            k for k in (receipt.idempotency_key, receipt.correlation_id) if k
+        ):
+            svc.reconcile_reservations(logical_operation_id=logical, **kwargs)
+
     def _attach_finops_reservation(
         self, request: RuntimeActionRequest, receipt_id: UUID
     ) -> None:
@@ -2155,19 +2377,7 @@ class RuntimeEnforcementService:
                 receipt, settlement, usage, cost, tenant_id=tenant_id
             )
             # Reconcile hierarchical COST/TOKEN budget reservations.
-            if receipt.correlation_id:
-                from rai_gateway.risk_intelligence.budgets import BudgetService
-
-                BudgetService(self._db).reconcile_reservations(
-                    idempotency_key=receipt.correlation_id,
-                    settled_cost=settlement.metered_cost
-                    or settlement.billed_cost
-                    or settlement.actual_cost,
-                    settled_tokens=float(settlement.total_tokens)
-                    if settlement.total_tokens is not None
-                    else None,
-                    metering_span_id=settlement.metering_span_id,
-                )
+            self._reconcile_budget_reservations(receipt, settlement)
         except Exception:
             pass
 

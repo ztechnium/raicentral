@@ -82,9 +82,7 @@ def _synthetic_dashboard_data(db: Session, actor: str) -> dict[str, Any]:
     script = root / "scripts" / "demo" / "seed_demo_data.py"
     if not script.is_file():
         raise StepSkipped("Demo seed scripts are not available in this deployment.")
-    if db.execute(
-        text("select 1 from users where user_id = 'e2e-org-admin'")
-    ).first():
+    if db.execute(text("select 1 from users where user_id = 'e2e-org-admin'")).first():
         raise StepSkipped("Synthetic dashboard data is already present.")
 
     env = {

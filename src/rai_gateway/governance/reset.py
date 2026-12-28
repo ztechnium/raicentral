@@ -78,9 +78,7 @@ def _wipe_database(db: Session, *, keep_user_id: str) -> dict[str, int]:
     if demo_ids:
         db.execute(delete(AuthSession).where(AuthSession.user_id.in_(demo_ids)))
         db.execute(delete(UserRole).where(UserRole.user_id.in_(demo_ids)))
-        db.execute(
-            delete(AdminCredential).where(AdminCredential.user_id.in_(demo_ids))
-        )
+        db.execute(delete(AdminCredential).where(AdminCredential.user_id.in_(demo_ids)))
         db.execute(delete(UserAccount).where(UserAccount.user_id.in_(demo_ids)))
 
     # Revoke every other user's sessions; the acting admin stays signed in.

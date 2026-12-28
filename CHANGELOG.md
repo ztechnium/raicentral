@@ -14,6 +14,32 @@ and a vulnerability report as release assets. See the
 - Alembic: merge remaining P0 parallel heads (`r6s7t8u9v0w1`) after WP08/WP09/WP10/WP11/WP12/WP39/WP48 landings.
 - Isolated provider credential resolution no longer keeps a request database session on the process-wide proxy, and isolated mode fails closed instead of falling back to settings keys.
 
+### Added (budget approval override and preview)
+
+- A REQUIRE_APPROVAL budget breach opens a real, single-use approval carrying a `budget_override_envelope`; budgets gain `approval_role`, `approval_ttl_seconds`, `max_allowed_overage`. Without an approver role the action is denied (`BUDGET_APPROVAL_ROUTE_MISSING`). Migration `f6b2d4e8a1c7`.
+- `POST /v1/risk/budgets/preview`: read-only dry run of the budget controls.
+- Behavior change: a generic approval of the same action no longer releases a budget hold.
+
+### Changed (budget enforcement, behavior changes)
+
+- `TOOL_COUNT` budgets now count only tool calls; model calls report `NOT_APPLICABLE` instead of being counted. `TOKEN_USAGE` on a tool call with no token measurement is `NOT_APPLICABLE` (previously `UNAVAILABLE`, which denied under MANDATORY).
+- `MONITOR` budgets keep counting past their limit (previously usage stopped at the cap, hiding overrun). Check rows record `ALLOW_FLAGGED`.
+- Budget checks are all-or-none: a deny, suspend or approval hold on any applicable budget no longer leaves usage or reservations on sibling budgets.
+- Missing actual cost/token measurement at settlement now moves the reservation to `PENDING_RECONCILIATION` and keeps counting it, instead of releasing it.
+- Amounts/tokens/cost that are negative, NaN, Infinity, boolean or non-numeric are treated as unavailable and can no longer decrease or poison a counter.
+- The silent 500-candidate cap when resolving applicable budgets is removed; more than 2,000 applicable budgets now fails closed (`BUDGET_RESOLUTION_LIMIT`).
+- Budgets gain `currency_code` / `currency_state` / `currency_parameter_path`. Existing AMOUNT/COST rules are stamped `LEGACY_UNSPECIFIED` and keep enforcing unchanged; no currency is assumed. A new MANDATORY financial budget requires a currency (`BUDGET_CURRENCY_REQUIRED`). A currency mismatch denies (MANDATORY) or skips (BEST_EFFORT) and is never summed.
+- Budget windows: new `window_type` (`FIXED` default, `CALENDAR`, `ROLLING`, `LIFETIME`). Existing rules are stamped `FIXED` and keep their epoch-aligned windows (a legacy 30-day rule is still 30 fixed days, not a calendar month).
+  - `CALENDAR`: local day / ISO week (Monday) / month in a declared IANA timezone; periods are `[start, end)` and a DST day is 23 or 25 hours. Requires the new `tzdata` dependency.
+  - `ROLLING`: the preceding `window_seconds`, derived from the ledger so usage ages out event by event; late settlements are stamped at the original event time; open holds always count; `next_release_at` replaces a misleading single reset time.
+  - `LIFETIME`: one pool that never resets, regardless of edit, disable/re-enable or restart.
+  - Changing the period (type/unit/timezone/rolling span) of a rule that already has usage is refused (`BUDGET_WINDOW_CHANGE_BLOCKED`) so usage cannot be laundered; create a new rule instead. Creating CALENDAR/ROLLING/LIFETIME rules can be switched off with `budget_windows_v2_enabled=false`.
+  - A downgrade of the window migration is refused while any non-FIXED rule exists.
+- Budget thresholds: optional `warning_thresholds` (sorted, unique percentages in (0, 100], e.g. `[50, 80, 100]`; legacy rules derive `[warning_threshold x 100]`). Exactly one persisted event per window instance and threshold (cross-worker unique index), `EXCEEDED` (> 100%) distinct from at-capacity (= 100%), reserved pressure counts, rolling/lifetime thresholds re-arm after a 5-point hysteresis. Delivery state is persisted (`PENDING`/`DELIVERED`/`FAILED`, bounded retries). New endpoints: `GET /v1/risk/budgets/{id}/threshold-events`, `POST /v1/risk/budget-threshold-events/retry`.
+- `BudgetCreate.window_seconds` no longer defaults to 3600 in the API model; omitting it still yields the historical 3600s for FIXED rules.
+- FinOps budget health: rolling/lifetime pools report derived usage and `projection.status = "unsupported"` instead of an invented run-rate.
+- Fixed a duplicate Alembic revision id (`c7d8e9f0a1b2` in two migrations) that produced two heads; the assessment-approval migration is now `c7d8e9f0a1b3`, chained after the virtual-keys migration.
+
 ### Security
 
 - Virtual key list/issue/get/revoke/usage now require authenticated human permissions. Request bodies cannot spoof the actor.
