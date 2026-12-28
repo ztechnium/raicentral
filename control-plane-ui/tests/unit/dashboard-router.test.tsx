@@ -34,7 +34,10 @@ vi.mock("@/lib/hooks/use-role-preview", () => ({
     isPreviewing: state.previewing,
   }),
 }));
-const marker = vi.hoisted(() => (name: string) => () => <div data-testid="profile">{name}</div>);
+const marker = vi.hoisted(() => (name: string) => {
+  const ProfileMarker = () => <div data-testid="profile">{name}</div>;
+  return ProfileMarker;
+});
 vi.mock("@/components/dashboard/profiles/organization-admin-dashboard", () => ({
   OrganizationAdminDashboard: marker("organization_admin"),
 }));
