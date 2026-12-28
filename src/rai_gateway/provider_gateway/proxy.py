@@ -774,7 +774,6 @@ class ProviderProxy:
             validate_upstream_url, adapter.upstream_url(request, credential)
         )
         url = validated.url
-        pinned_addresses = validated.pinned_addresses
         headers = adapter.upstream_headers(request, credential)
         params = dict(credential.query_params) or None
         if not streaming:
@@ -831,7 +830,6 @@ class ProviderProxy:
                     headers,
                     request.body,
                     params,
-                    pinned_addresses=pinned_addresses,
                 )
                 usage = _usage_from_body(adapter, result.body)
                 ok = result.status_code < 400
@@ -881,7 +879,6 @@ class ProviderProxy:
                 headers,
                 request.body,
                 params,
-                pinned_addresses=pinned_addresses,
             )
         except errors.ProviderGatewayError as exc:
             if exc.code.startswith("GUARDRAIL_"):
