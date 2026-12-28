@@ -15,6 +15,7 @@ import httpx
 import pytest
 
 from rai_gateway.core.config import settings
+from rai_gateway.runtime_enforcement.adapters.mcp import close_clients
 
 HOST = "rebind.example.com"
 PUBLIC = "93.184.216.34"
@@ -40,6 +41,8 @@ def internal_server(monkeypatch):
     for name in ("http_proxy", "https_proxy", "all_proxy"):
         monkeypatch.delenv(name, raising=False)
         monkeypatch.delenv(name.upper(), raising=False)
+    # The MCP client is shared and may exist already, with other proxy settings.
+    close_clients()
     server = HTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     yield SimpleNamespace(
@@ -47,6 +50,7 @@ def internal_server(monkeypatch):
         port=server.server_port,
         hits=hits,
     )
+    close_clients()
     server.shutdown()
     server.server_close()
 
@@ -177,7 +181,9 @@ def _mcp_adapter(mcp, server, tool):
             return self.row
 
     rows = {"MCPServer": server, "ToolResource": tool}
-    db = SimpleNamespace(query=lambda model: Query(rows[model.__name__]))
+    db = SimpleNamespace(
+        query=lambda model: Query(rows[model.__name__]), commit=lambda: None
+    )
     action = SimpleNamespace(
         integration_id=server.id,
         tool_id=tool.id,

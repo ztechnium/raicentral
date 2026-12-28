@@ -32,6 +32,7 @@ and a vulnerability report as release assets. See the
 ### Performance
 
 - AI Gateway: the evidence trajectory, risk signals and search documents of an allowed call are written right after the response instead of before it. The receipt, cost, tokens and budgets are still settled first. `PROVIDER_GATEWAY_DEFER_EVIDENCE=false` restores the old order. See `docs/operations/GATEWAY_LATENCY.md`.
+- MCP tool calls keep their connection to the tool server open between calls (30 seconds idle) instead of opening one per call, give the database connection back to the pool while the tool runs, and write the evidence and risk records of an executed call after the response. The receipt is still settled first, denials are still recorded before the response, and `PROVIDER_GATEWAY_DEFER_EVIDENCE=false` covers these calls too. After a burst the evidence can appear a few seconds late.
 - AI Gateway: the database connection goes back to the pool while the provider or the content evaluator answers. Slow model calls could use up the pool and make every page hang.
 - AI Gateway: database and DNS work no longer runs on the event loop, repeated policy, cache and evidence lookups are gone, and "last used" times of credentials, runtime identities, virtual keys and sessions are stored at most every 30 to 60 seconds, so they can lag by that much.
 - Guardrails scan long text about three times faster, with the same results.

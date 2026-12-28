@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 import rai_gateway.models.runtime_enforcement  # noqa: F401
 from rai_gateway.core.authorization import require_permission
 from rai_gateway.core.database import get_db
+from rai_gateway.core.deferred import evidence_writer
 from rai_gateway.core.observability import generate_trace_id
 from rai_gateway.core.tenant_context import TenantContext
 from rai_gateway.runtime_enforcement.domain import (
@@ -32,6 +33,7 @@ from rai_gateway.runtime_enforcement.receipt_serializer import (
     serialize_receipt_summaries,
 )
 from rai_gateway.runtime_enforcement.repository import RuntimeEnforcementRepository
+from rai_gateway.runtime_enforcement.service import RuntimeEnforcementService
 
 router = APIRouter(prefix="/v1", tags=["runtime-enforcement"])
 
@@ -126,7 +128,9 @@ def execute_runtime_action(
 
     # These endpoints are mandatory enforcement: always ENFORCE.
     decision = RuntimeGateway(
-        db, mode=GatewayEnforcementMode.ENFORCE
+        db,
+        mode=GatewayEnforcementMode.ENFORCE,
+        enforcement=RuntimeEnforcementService(db, deferred=evidence_writer()),
     ).execute_authorized_gateway_action(action, credential_secret=secret)
     return _legacy_response(decision)
 

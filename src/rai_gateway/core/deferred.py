@@ -18,6 +18,8 @@ import threading
 from collections.abc import Callable, Hashable
 from concurrent.futures import Future, ThreadPoolExecutor, wait
 
+from rai_gateway.core.config import settings
+
 logger = logging.getLogger(__name__)
 
 
@@ -83,3 +85,8 @@ def _run(job: Callable[[], None]) -> None:
 
 
 gateway_writer = DeferredWriter()
+
+
+def evidence_writer() -> DeferredWriter | None:
+    """The shared writer, or ``None`` when evidence is written before the response."""
+    return gateway_writer if settings.provider_gateway_defer_evidence else None

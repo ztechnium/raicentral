@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import json
 import socket
+import threading
 import uuid
+from http.cookiejar import CookieJar, DefaultCookiePolicy
 from typing import Any
 from urllib.parse import urlparse
 
@@ -25,6 +27,50 @@ from rai_gateway.runtime_enforcement.domain import DownstreamExecutionResult
 
 DEMO_SIMULATED = "DEMO_SIMULATED"
 PRODUCTION = "PRODUCTION"
+
+_TIMEOUT_SECONDS = 30.0
+# Below the usual 60 second idle limit of load balancers, so we close first.
+_KEEPALIVE_SECONDS = 30.0
+
+# One client per address policy, so a connection that was opened without the address
+# check is never reused by a call that needs it.
+_clients: dict[bool, httpx.Client] = {}
+_clients_lock = threading.Lock()
+
+
+def _shared_client() -> httpx.Client:
+    """Client that keeps connections to MCP servers open between calls.
+
+    Failed calls are not retried: the tool may already have run.
+    """
+    guarded = not settings.mcp_allow_private_hosts
+    with _clients_lock:
+        client = _clients.get(guarded)
+        if client is None:
+            client = httpx.Client(
+                timeout=_TIMEOUT_SECONDS,
+                limits=httpx.Limits(
+                    max_connections=None,
+                    max_keepalive_connections=50,
+                    keepalive_expiry=_KEEPALIVE_SECONDS,
+                ),
+                # Agents share this client: a cookie set for one must not reach another.
+                cookies=CookieJar(policy=DefaultCookiePolicy(allowed_domains=[])),
+            )
+            if guarded:
+                # DNS may answer differently now than in _validate_endpoint.
+                guard_connections(client)
+            _clients[guarded] = client
+        return client
+
+
+def close_clients() -> None:
+    """Close the idle connections; the next call opens new ones."""
+    with _clients_lock:
+        clients = list(_clients.values())
+        _clients.clear()
+    for client in clients:
+        client.close()
 
 
 class MCPToolExecutionAdapter(RuntimeActionAdapter):
@@ -117,6 +163,10 @@ class MCPToolExecutionAdapter(RuntimeActionAdapter):
                 ),
             )
 
+        # Give the connection back to the pool: the tool may take many seconds. The
+        # caller committed the receipt already, so this only ends our reads.
+        self._db.commit()
+
         endpoint_error = self._validate_endpoint(endpoint)
         if endpoint_error:
             return DownstreamExecutionResult(
@@ -125,11 +175,7 @@ class MCPToolExecutionAdapter(RuntimeActionAdapter):
             )
 
         try:
-            with httpx.Client(timeout=30.0) as client:
-                if not settings.mcp_allow_private_hosts:
-                    # DNS may answer differently now than in _validate_endpoint.
-                    guard_connections(client)
-                response = client.post(endpoint, json=payload)
+            response = _shared_client().post(endpoint, json=payload)
             if response.status_code >= 400:
                 return DownstreamExecutionResult(
                     success=False,
