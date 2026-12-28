@@ -27,6 +27,21 @@ and a vulnerability report as release assets. See the
 - Virtual key list/issue/get/revoke/usage now require authenticated human permissions. Request bodies cannot spoof the actor.
 
 
+### Performance
+
+- AI Gateway: the evidence trajectory, risk signals and search documents of an allowed call are written right after the response instead of before it. The receipt, cost, tokens and budgets are still settled first. `PROVIDER_GATEWAY_DEFER_EVIDENCE=false` restores the old order. See `docs/operations/GATEWAY_LATENCY.md`.
+- AI Gateway: the database connection goes back to the pool while the provider or the content evaluator answers. Slow model calls could use up the pool and make every page hang.
+- AI Gateway: database and DNS work no longer runs on the event loop, repeated policy, cache and evidence lookups are gone, and "last used" times of credentials, runtime identities, virtual keys and sessions are stored at most every 30 to 60 seconds, so they can lag by that much.
+- Guardrails scan long text about three times faster, with the same results.
+- Content evaluators reuse their connection instead of opening a new one per evaluation. The Gemini key moved from the URL to a header.
+- Console: permissions are no longer re-seeded on every request, lists of receipts, executions, findings and trajectories no longer run queries per row, and the dashboard, risk trends and readiness count in SQL instead of loading every receipt, event or finding.
+- Console UI: pages send about 40% fewer requests. The same data asked for twice at once is loaded once, and finished onboarding is not checked again on every page.
+- Logs are plain JSON lines and follow `LOG_LEVEL`. A console formatter wrapped them and cost over 1 ms per line.
+
+### Fixed
+
+- A response that passed its Content Rules now shows that result on the trajectory. Only blocked responses were recorded, and the others stayed in memory.
+
 ### Added
 
 - `TENANCY_MODE=multi` isolates the registry and everything attached to it: AI systems, agents, evidence, risk, governance, guardrail settings, catalogs, reports, onboarding and webhooks. Tenants shared them before. Existing records stay with the default tenant. Needs migration `d4e5f6a8b9c0`. See `docs/architecture/TENANT_ISOLATION.md`.

@@ -55,21 +55,25 @@ class RuntimeEnforcementRepository:
         self,
         receipt: RuntimeEnforcementReceipt,
         decision: ControlDecisionInput | dict[str, Any],
+        *,
+        sequence: int | None = None,
     ) -> RuntimeControlDecision:
+        """``sequence``: given by a caller that adds every control of a new receipt."""
         if receipt.decision_finalized_at is not None:
             raise FinalizedDecisionMutationError(
                 "Cannot append control decisions after finalize"
             )
-        existing = (
-            self._db.query(RuntimeControlDecision)
-            .filter(RuntimeControlDecision.receipt_id == receipt.id)
-            .count()
-        )
+        if sequence is None:
+            sequence = 1 + (
+                self._db.query(RuntimeControlDecision)
+                .filter(RuntimeControlDecision.receipt_id == receipt.id)
+                .count()
+            )
         if isinstance(decision, ControlDecisionInput):
-            row_fields = decision.to_row_fields(sequence=existing + 1)
+            row_fields = decision.to_row_fields(sequence=sequence)
         else:
             row_fields = dict(decision)
-            row_fields.setdefault("sequence", existing + 1)
+            row_fields.setdefault("sequence", sequence)
         row = RuntimeControlDecision(receipt_id=receipt.id, **row_fields)
         self._db.add(row)
         self._db.flush()

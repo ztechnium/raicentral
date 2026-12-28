@@ -4,9 +4,13 @@ from __future__ import annotations
 
 import json
 import re
+import ssl
 from dataclasses import dataclass, field
+from functools import lru_cache
 from typing import Any, Protocol
 from urllib.parse import urlparse
+
+import httpx
 
 from rai_gateway.risk_intelligence.domain import (
     ContentRuleEvaluation,
@@ -169,6 +173,56 @@ def parse_structured_evaluator_output(
             )
         )
     return StructuredEvaluatorOutput(evaluations=evaluations)
+
+
+@lru_cache(maxsize=1)
+def _http_client() -> httpx.Client:
+    """One client for all evaluations, so a call reuses an open connection.
+
+    With Content Rules on the prompt and the response every governed call evaluates
+    twice; a new TCP and TLS handshake each time is pure added latency.
+    """
+    return httpx.Client(
+        verify=ssl.create_default_context(),
+        limits=httpx.Limits(
+            max_connections=100, max_keepalive_connections=20, keepalive_expiry=60
+        ),
+    )
+
+
+def _post_json(
+    url: str,
+    *,
+    headers: dict[str, str],
+    body: dict[str, Any],
+    timeout: float,
+    label: str,
+) -> Any:
+    def send() -> httpx.Response:
+        return _http_client().post(url, json=body, headers=headers, timeout=timeout)
+
+    try:
+        try:
+            response = send()
+        except (httpx.RemoteProtocolError, httpx.ReadError, httpx.WriteError):
+            # The server closed the idle connection just as it was reused.
+            response = send()
+    except httpx.TimeoutException as exc:
+        raise ContentEvaluatorError(
+            EvaluatorFailureType.EVALUATOR_TIMEOUT.value,
+            f"{label} evaluator timed out",
+        ) from exc
+    except (httpx.HTTPError, httpx.InvalidURL) as exc:
+        raise ContentEvaluatorError(
+            EvaluatorFailureType.EVALUATOR_UNAVAILABLE.value,
+            f"{label} unavailable: {exc}",
+        ) from exc
+    if not response.is_success:
+        raise ContentEvaluatorError(
+            EvaluatorFailureType.EVALUATOR_UNAVAILABLE.value,
+            f"{label} HTTP {response.status_code}: {response.text[:500]}",
+        )
+    return response.json()
 
 
 class MockContentEvaluator:
@@ -342,9 +396,6 @@ class VertexContentEvaluator:
     def evaluate(
         self, request: EvaluatorRequest, config: ProviderConfig
     ) -> StructuredEvaluatorOutput:
-        import urllib.error
-        import urllib.request
-
         from rai_gateway.core.config import settings
         from rai_gateway.provider_gateway.credentials.gcp_token import (
             GcpTokenError,
@@ -405,9 +456,8 @@ class VertexContentEvaluator:
                 "responseMimeType": "application/json",
             },
         }
-        req = urllib.request.Request(
+        payload = _post_json(
             url,
-            data=json.dumps(body).encode("utf-8"),
             headers={
                 **(
                     {"x-goog-api-key": str(token)}
@@ -416,28 +466,10 @@ class VertexContentEvaluator:
                 ),
                 "Content-Type": "application/json",
             },
-            method="POST",
+            body=body,
+            timeout=config.timeout_seconds,
+            label="Vertex",
         )
-        try:
-            # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected -- fixed https:// Google host built from settings
-            with urllib.request.urlopen(req, timeout=config.timeout_seconds) as resp:
-                payload = json.loads(resp.read().decode("utf-8"))
-        except TimeoutError as exc:
-            raise ContentEvaluatorError(
-                EvaluatorFailureType.EVALUATOR_TIMEOUT.value,
-                "Vertex evaluator timed out",
-            ) from exc
-        except urllib.error.HTTPError as exc:
-            detail = exc.read().decode("utf-8", errors="replace")[:500]
-            raise ContentEvaluatorError(
-                EvaluatorFailureType.EVALUATOR_UNAVAILABLE.value,
-                f"Vertex HTTP {exc.code}: {detail}",
-            ) from exc
-        except urllib.error.URLError as exc:
-            raise ContentEvaluatorError(
-                EvaluatorFailureType.EVALUATOR_UNAVAILABLE.value,
-                f"Vertex unavailable: {exc}",
-            ) from exc
         try:
             parts = payload["candidates"][0]["content"]["parts"]
             content = "".join(p.get("text", "") for p in parts)
@@ -463,11 +495,8 @@ def _openai_compatible_evaluate(
             EvaluatorFailureType.EVALUATOR_UNAVAILABLE.value,
             f"{provider_label} API key not configured",
         )
-    import urllib.error
-    import urllib.request
-
     if urlparse(api_url).scheme not in {"http", "https"}:
-        # urllib also opens file:// and other schemes; an evaluator endpoint is HTTP only.
+        # An evaluator endpoint is HTTP only.
         raise ContentEvaluatorError(
             EvaluatorFailureType.EVALUATOR_UNAVAILABLE.value,
             f"{provider_label} endpoint must use http or https",
@@ -487,39 +516,16 @@ def _openai_compatible_evaluate(
             {"role": "user", "content": user_prompt},
         ],
     }
-    req = urllib.request.Request(
+    payload = _post_json(
         api_url,
-        data=json.dumps(body).encode("utf-8"),
         headers={
             **({"Authorization": f"Bearer {config.api_key}"} if config.api_key else {}),
             "Content-Type": "application/json",
         },
-        method="POST",
+        body=body,
+        timeout=config.timeout_seconds,
+        label=provider_label,
     )
-    try:
-        # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected -- scheme checked to be http(s) at the top of this function
-        with urllib.request.urlopen(req, timeout=config.timeout_seconds) as resp:
-            payload = json.loads(resp.read().decode("utf-8"))
-    except TimeoutError as exc:
-        raise ContentEvaluatorError(
-            EvaluatorFailureType.EVALUATOR_TIMEOUT.value,
-            f"{provider_label} evaluator timed out",
-        ) from exc
-    except urllib.error.HTTPError as exc:
-        detail = ""
-        try:
-            detail = exc.read().decode("utf-8", errors="replace")[:500]
-        except Exception:
-            detail = str(exc)
-        raise ContentEvaluatorError(
-            EvaluatorFailureType.EVALUATOR_UNAVAILABLE.value,
-            f"{provider_label} HTTP {exc.code}: {detail}",
-        ) from exc
-    except urllib.error.URLError as exc:
-        raise ContentEvaluatorError(
-            EvaluatorFailureType.EVALUATOR_UNAVAILABLE.value,
-            f"{provider_label} unavailable: {exc}",
-        ) from exc
 
     try:
         content = payload["choices"][0]["message"]["content"]
@@ -544,9 +550,6 @@ class GeminiContentEvaluator:
                 EvaluatorFailureType.EVALUATOR_UNAVAILABLE.value,
                 "Gemini API key not configured",
             )
-        import urllib.error
-        import urllib.request
-
         expected = {str(r["id"]) for r in request.applicable_rules}
         user_prompt = (
             f"{EVALUATOR_SYSTEM_PROMPT}\n\n"
@@ -557,7 +560,7 @@ class GeminiContentEvaluator:
         model = config.model or "gemini-1.5-flash"
         url = (
             f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{model}:generateContent?key={config.api_key}"
+            f"{model}:generateContent"
         )
         body = {
             "contents": [{"parts": [{"text": user_prompt}]}],
@@ -566,26 +569,17 @@ class GeminiContentEvaluator:
                 "responseMimeType": "application/json",
             },
         }
-        req = urllib.request.Request(
+        payload = _post_json(
             url,
-            data=json.dumps(body).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-            method="POST",
+            headers={
+                # Not in the URL: request URLs are logged.
+                "x-goog-api-key": config.api_key,
+                "Content-Type": "application/json",
+            },
+            body=body,
+            timeout=config.timeout_seconds,
+            label="Gemini",
         )
-        try:
-            # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected -- fixed https:// Google host
-            with urllib.request.urlopen(req, timeout=config.timeout_seconds) as resp:
-                payload = json.loads(resp.read().decode("utf-8"))
-        except TimeoutError as exc:
-            raise ContentEvaluatorError(
-                EvaluatorFailureType.EVALUATOR_TIMEOUT.value,
-                "Gemini evaluator timed out",
-            ) from exc
-        except urllib.error.URLError as exc:
-            raise ContentEvaluatorError(
-                EvaluatorFailureType.EVALUATOR_UNAVAILABLE.value,
-                f"Gemini unavailable: {exc}",
-            ) from exc
 
         try:
             content = payload["candidates"][0]["content"]["parts"][0]["text"]

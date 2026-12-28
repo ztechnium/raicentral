@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from rai_gateway.approval.domain import ApprovalRequirement, ProposedAction
 from rai_gateway.identity.resolver import RuntimeAuthorityContext
 from rai_gateway.models.registry import ToolResource
-from rai_gateway.policy.domain import PolicyEffect
+from rai_gateway.policy.domain import PolicyDecision, PolicyEffect
 from rai_gateway.policy.evaluation import PolicyEvaluationService
 
 
@@ -36,7 +36,10 @@ class ApprovalRequirementService:
         self,
         authority: RuntimeAuthorityContext,
         action: ProposedAction,
+        *,
+        policy_decision: PolicyDecision | None = None,
     ) -> RequirementResult:
+        """``policy_decision``: reuse the caller's decision for this same action."""
         tool = None
         if action.tool_id:
             tool = (
@@ -49,7 +52,7 @@ class ApprovalRequirementService:
         tool_risk = getattr(tool, "sensitivity", None) if tool else None
         risk_tier = version_risk or tool_risk
 
-        decision = self._policy.evaluate(authority, action)
+        decision = policy_decision or self._policy.evaluate(authority, action)
 
         if decision.effect == PolicyEffect.DENY.value:
             return RequirementResult(

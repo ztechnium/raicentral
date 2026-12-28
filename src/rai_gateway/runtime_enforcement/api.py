@@ -29,7 +29,7 @@ from rai_gateway.runtime_enforcement.gateway_action import (
 )
 from rai_gateway.runtime_enforcement.receipt_serializer import (
     serialize_receipt_detail,
-    serialize_receipt_summary,
+    serialize_receipt_summaries,
 )
 from rai_gateway.runtime_enforcement.repository import RuntimeEnforcementRepository
 
@@ -238,7 +238,7 @@ def list_enforcement_receipts(
         limit=limit,
         offset=offset,
     )
-    return [serialize_receipt_summary(r, db) for r in receipts]
+    return serialize_receipt_summaries(receipts, db)
 
 
 @router.get("/runtime/enforcement/receipts/{receipt_id}")
@@ -273,8 +273,7 @@ def list_runtime_executions(
         offset=offset,
     )
     rows = []
-    for receipt in receipts:
-        summary = serialize_receipt_summary(receipt, db)
+    for summary in serialize_receipt_summaries(receipts, db):
         rows.append(
             {
                 "receipt_id": summary["id"],

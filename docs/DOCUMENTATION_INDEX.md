@@ -50,6 +50,7 @@ Start with the [README](../README.md). [Current status](releases/SYSTEM_STATUS.m
 
 - [Backup, restore, and disaster recovery](operations/BACKUP_RESTORE_DR.md)
 - [Authorization performance](operations/AUTHORIZATION_PERFORMANCE.md)
+- [Gateway latency](operations/GATEWAY_LATENCY.md)
 - [Runtime reliability](operations/RUNTIME_RELIABILITY.md)
 - [Production operations](operations/PRODUCTION_OPERATIONS.md)
 - [Scheduled maintenance](operations/SCHEDULED_MAINTENANCE.md)

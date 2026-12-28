@@ -146,7 +146,10 @@ def reset_organization(
         OrganizationGovernanceProfile,
         OrganizationMembership,
     )
-    from rai_gateway.services.admin_console import _ensure_default_rbac_seed
+    from rai_gateway.services.admin_console import (
+        _ensure_default_rbac_seed,
+        forget_bootstrap_check,
+    )
 
     logger.warning(
         "organization_reset_started", actor_user_id=actor_user_id, trace_id=trace_id
@@ -182,6 +185,7 @@ def reset_organization(
         raise
 
     _ensure_default_rbac_seed(db)
+    forget_bootstrap_check()
     files_removed = _wipe_source_files()
     _flush_caches(tenant_id)
 

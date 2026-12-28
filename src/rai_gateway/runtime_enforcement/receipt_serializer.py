@@ -7,6 +7,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from rai_gateway.core.row_lookup import RowLookup
 from rai_gateway.models.identity import AgentRuntimeIdentity
 from rai_gateway.models.policy_engine import ToolRule
 from rai_gateway.models.registry import (
@@ -53,47 +54,47 @@ def _safe_client_context(raw: dict[str, Any] | None) -> dict[str, Any] | None:
     return cleaned or None
 
 
-def _content_rule_enforcement(db: Session, receipt: Any) -> dict[str, Any]:
+def _content_rule_enforcement(
+    db: Session, receipt: Any, rows: RowLookup
+) -> dict[str, Any]:
     from rai_gateway.policy.content_evaluator import content_enforcement_status
 
     ai_system_id = None
     try:
         if getattr(receipt, "runtime_identity_id", None):
-            identity = (
-                db.query(AgentRuntimeIdentity)
-                .filter(AgentRuntimeIdentity.id == receipt.runtime_identity_id)
-                .first()
-            )
+            identity = rows.get(AgentRuntimeIdentity, receipt.runtime_identity_id)
             if identity:
-                agent = db.query(Agent).filter(Agent.id == identity.agent_id).first()
+                agent = rows.get(Agent, identity.agent_id)
                 if agent:
                     ai_system_id = agent.ai_system_id
     except Exception:
         ai_system_id = None
-    return content_enforcement_status(db, ai_system_id)
+    return dict(
+        rows.once(
+            ("content_enforcement", ai_system_id),
+            lambda: content_enforcement_status(db, ai_system_id),
+        )
+    )
 
 
-def _rule_titles(db: Session, rule_ids: list[str]) -> dict[str, str]:
-    if not rule_ids:
-        return {}
+def _rule_titles(rows: RowLookup, rule_ids: list[str]) -> dict[str, str]:
     uuids: list[UUID] = []
     for rid in rule_ids:
         try:
             uuids.append(UUID(str(rid)))
         except (TypeError, ValueError):
             continue
-    if not uuids:
-        return {}
-    rows = db.query(ToolRule).filter(ToolRule.id.in_(uuids)).all()
-    return {str(r.id): r.title for r in rows}
+    rows.load(ToolRule, uuids)
+    rules = (rows.get(ToolRule, rule_id) for rule_id in uuids)
+    return {str(rule.id): rule.title for rule in rules if rule is not None}
 
 
 def _matched_rules_structured(
-    db: Session, policy_decision: dict[str, Any] | None
+    rows: RowLookup, policy_decision: dict[str, Any] | None
 ) -> list[dict[str, Any]]:
     decision = policy_decision or {}
     rule_ids = [str(r) for r in (decision.get("matched_rule_ids") or [])]
-    titles = _rule_titles(db, rule_ids)
+    titles = _rule_titles(rows, rule_ids)
     condition_details = list(decision.get("condition_details") or [])
     by_rule: dict[str, list[dict[str, Any]]] = {}
     for detail in condition_details:
@@ -163,9 +164,38 @@ def _serialize_approval_summary(
     }
 
 
-def serialize_receipt_summary(receipt, db: Session) -> dict[str, Any]:
+def serialize_receipt_summaries(receipts: list, db: Session) -> list[dict[str, Any]]:
+    """``serialize_receipt_summary`` for a page, reading what it shares only once."""
+    from rai_gateway.models.runtime_enforcement import RuntimeControlDecision
+
+    rows = RowLookup(db)
+    rows.load(ToolResource, [r.tool_id for r in receipts])
+    rows.load(
+        MCPServer, [r.integration_id for r in receipts if r.integration_type == "mcp"]
+    )
+    rows.load(AgentRuntimeIdentity, [r.runtime_identity_id for r in receipts])
+    rows.load(Agent, [r.agent_id for r in receipts])
+    rows.load(AISystem, [r.ai_system_id for r in receipts])
+    rows.load(AgentVersion, [r.agent_version_id for r in receipts])
+    controls: dict[UUID, list[Any]] = {r.id: [] for r in receipts}
+    if controls:
+        for control in (
+            db.query(RuntimeControlDecision)
+            .filter(RuntimeControlDecision.receipt_id.in_(controls))
+            .order_by(RuntimeControlDecision.sequence.asc())
+            .all()
+        ):
+            controls[control.receipt_id].append(control)
+    for receipt_id, decisions in controls.items():
+        rows.put(("controls", receipt_id), decisions)
+    return [serialize_receipt_summary(r, db, rows) for r in receipts]
+
+
+def serialize_receipt_summary(
+    receipt, db: Session, rows: RowLookup | None = None
+) -> dict[str, Any]:
     """Flat summary for list views (backward compatible)."""
-    detail = serialize_receipt_detail(receipt, db)
+    detail = serialize_receipt_detail(receipt, db, rows)
     flat = {
         "id": detail["id"],
         "runtime_identity_id": detail["identity"]["runtime_identity_id"],
@@ -224,27 +254,22 @@ def serialize_receipt_summary(receipt, db: Session) -> dict[str, Any]:
     return flat
 
 
-def serialize_receipt_detail(receipt, db: Session) -> dict[str, Any]:
+def serialize_receipt_detail(
+    receipt, db: Session, rows: RowLookup | None = None
+) -> dict[str, Any]:
     """Sectioned receipt detail for operators (doc §1 / §13)."""
+    rows = rows or RowLookup(db)
     tool = None
     mcp = None
     if receipt.tool_id:
-        tool = db.query(ToolResource).filter(ToolResource.id == receipt.tool_id).first()
+        tool = rows.get(ToolResource, receipt.tool_id)
     if receipt.integration_id and receipt.integration_type == "mcp":
-        mcp = db.query(MCPServer).filter(MCPServer.id == receipt.integration_id).first()
+        mcp = rows.get(MCPServer, receipt.integration_id)
 
-    identity = (
-        db.query(AgentRuntimeIdentity)
-        .filter(AgentRuntimeIdentity.id == receipt.runtime_identity_id)
-        .first()
-    )
-    agent = db.query(Agent).filter(Agent.id == receipt.agent_id).first()
-    system = db.query(AISystem).filter(AISystem.id == receipt.ai_system_id).first()
-    version = (
-        db.query(AgentVersion)
-        .filter(AgentVersion.id == receipt.agent_version_id)
-        .first()
-    )
+    identity = rows.get(AgentRuntimeIdentity, receipt.runtime_identity_id)
+    agent = rows.get(Agent, receipt.agent_id)
+    system = rows.get(AISystem, receipt.ai_system_id)
+    version = rows.get(AgentVersion, receipt.agent_version_id)
 
     duration_ms = receipt.duration_ms
     if duration_ms is None and receipt.started_at and receipt.completed_at:
@@ -274,11 +299,14 @@ def serialize_receipt_detail(receipt, db: Session) -> dict[str, Any]:
     try:
         from rai_gateway.models.runtime_enforcement import RuntimeControlDecision
 
-        rows = (
-            db.query(RuntimeControlDecision)
-            .filter(RuntimeControlDecision.receipt_id == receipt.id)
-            .order_by(RuntimeControlDecision.sequence.asc())
-            .all()
+        decisions = rows.once(
+            ("controls", receipt.id),
+            lambda: (
+                db.query(RuntimeControlDecision)
+                .filter(RuntimeControlDecision.receipt_id == receipt.id)
+                .order_by(RuntimeControlDecision.sequence.asc())
+                .all()
+            ),
         )
         controls = [
             {
@@ -291,7 +319,7 @@ def serialize_receipt_detail(receipt, db: Session) -> dict[str, Any]:
                 "human_explanation": row.human_explanation,
                 "matched_rule_ids": row.matched_rule_ids,
             }
-            for row in rows
+            for row in decisions
         ]
     except Exception:
         controls = []
@@ -352,12 +380,12 @@ def serialize_receipt_detail(receipt, db: Session) -> dict[str, Any]:
         "policy_evaluation": {
             "final_effect": receipt.policy_effect or policy_decision.get("effect"),
             "matched_rule_ids": matched_rule_ids,
-            "matched_rules": _matched_rules_structured(db, policy_decision),
+            "matched_rules": _matched_rules_structured(rows, policy_decision),
             "condition_details": policy_decision.get("condition_details") or [],
             "precedence": POLICY_EFFECT_PRECEDENCE,
             "explanation": policy_decision.get("human_explanation")
             or receipt.human_explanation,
-            "content_rule_enforcement": _content_rule_enforcement(db, receipt),
+            "content_rule_enforcement": _content_rule_enforcement(db, receipt, rows),
             "tool_rule_enforcement": {
                 "status": "ACTIVE",
                 "mode": "DETERMINISTIC",

@@ -30,8 +30,12 @@ class PolicyEvaluationService:
         self,
         authority: RuntimeAuthorityContext,
         action: ProposedAction,
+        *,
+        authority_validated: bool = False,
     ) -> PolicyDecision:
-        self._authority.validate(authority, action)
+        """``authority_validated``: the caller has just validated this same action."""
+        if not authority_validated:
+            self._authority.validate(authority, action)
         return self.evaluate_tool_rules(action)
 
     def evaluate_tool_rules(self, action: ProposedAction) -> PolicyDecision:

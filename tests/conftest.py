@@ -66,6 +66,14 @@ def _run_alembic_migrations(database_url: str) -> None:
             os.environ["TEST_DATABASE_URL"] = previous
 
 
+@pytest.fixture(autouse=True)
+def _fresh_bootstrap_check() -> None:
+    """Request authentication remembers its bootstrap check; tests change those rows."""
+    from rai_gateway.services.admin_console import forget_bootstrap_check
+
+    forget_bootstrap_check()
+
+
 @pytest.fixture(scope="session")
 def db_engine() -> Generator:
     """Session-scoped database engine with an isolated schema and Alembic migrations."""

@@ -14,11 +14,14 @@ export async function hasCompleteOnboardingInventory(): Promise<boolean> {
   ]);
   if (!systems.data.length || !runtimes.data.length || rules.data.total === 0) return false;
 
-  const agents = (await Promise.all(systems.data.map((system) => getAgents(system.id)))).flatMap(
-    (response) => response.data,
-  );
-  if (!agents.length) return false;
-
-  const versions = await Promise.all(agents.map((agent) => getAgentVersions(agent.id)));
-  return versions.some((response) => response.data.length > 0);
+  // One agent with a version is enough: stop there instead of loading every agent of every
+  // system and every version of every agent.
+  for (const system of systems.data) {
+    const agents = await getAgents(system.id);
+    for (const agent of agents.data) {
+      const versions = await getAgentVersions(agent.id);
+      if (versions.data.length > 0) return true;
+    }
+  }
+  return false;
 }

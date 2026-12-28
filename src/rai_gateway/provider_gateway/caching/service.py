@@ -215,13 +215,15 @@ class GatewayCacheService:
         tenant_id: UUID | None = None,
         streaming: bool = False,
     ) -> CacheHit | None:
-        if streaming or not self.enabled(tenant_id):
+        if streaming or not settings.enable_cache:
             return None
         if not self.is_cacheable(streaming=streaming, operation=action.operation):
             return None
 
         tid = self.resolve_tenant_id(tenant_id)
         policy = self.get_policy(tid)
+        if not policy.exact_enabled and not policy.semantic_enabled:
+            return None
         payload = _json_body(request.body)
         p_digest = params_digest(payload)
         body_hash = request.body_sha256()
@@ -319,7 +321,7 @@ class GatewayCacheService:
         tenant_id: UUID | None = None,
         streaming: bool = False,
     ) -> None:
-        if streaming or not self.enabled(tenant_id):
+        if streaming or not settings.enable_cache:
             return
         if not self.is_cacheable(
             streaming=streaming, operation=action.operation, status_code=status_code
@@ -344,7 +346,9 @@ class GatewayCacheService:
         now = time.time()
         ttl = float(max(1, policy.ttl_seconds))
 
-        embedding = embed_text(prompt_text) if prompt_text else None
+        embedding = (
+            embed_text(prompt_text) if policy.semantic_enabled and prompt_text else None
+        )
         entry = CacheEntryPayload(
             status_code=status_code,
             headers={
@@ -361,7 +365,7 @@ class GatewayCacheService:
             operation=operation,
             params_digest=p_digest,
             body_sha256=body_hash,
-            embedding=embedding if policy.semantic_enabled else None,
+            embedding=embedding,
             prompt_fingerprint=prompt_fingerprint(prompt_text or ""),
             usage=usage,
             stored_at_unix=now,
@@ -380,7 +384,7 @@ class GatewayCacheService:
             self._store.record_cross_tenant_blocked()
             return
         semantic_ns = None
-        if policy.semantic_enabled and embedding is not None:
+        if embedding is not None:
             semantic_ns = self._store.semantic_namespace(
                 tid,
                 provider=provider,

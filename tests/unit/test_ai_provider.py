@@ -456,9 +456,7 @@ def test_content_evaluator_settings_override_unified(env, monkeypatch):
 
 
 def test_vertex_evaluator_supports_api_key(monkeypatch):
-    import io
-    import urllib.request
-
+    from rai_gateway.risk_intelligence import providers
     from rai_gateway.risk_intelligence.providers import (
         EvaluatorRequest,
         ProviderConfig,
@@ -468,17 +466,10 @@ def test_vertex_evaluator_supports_api_key(monkeypatch):
     rule_id = "11111111-1111-1111-1111-111111111111"
     seen = {}
 
-    class _Resp(io.BytesIO):
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *a):
-            return False
-
-    def fake_urlopen(req, timeout=0):
-        seen["url"] = req.full_url
-        seen["key"] = req.headers.get("X-goog-api-key")
-        seen["auth"] = req.headers.get("Authorization")
+    def respond(request: httpx.Request) -> httpx.Response:
+        seen["url"] = str(request.url)
+        seen["key"] = request.headers.get("X-goog-api-key")
+        seen["auth"] = request.headers.get("Authorization")
         text = json.dumps(
             {
                 "evaluations": [
@@ -486,13 +477,12 @@ def test_vertex_evaluator_supports_api_key(monkeypatch):
                 ]
             }
         )
-        return _Resp(
-            json.dumps(
-                {"candidates": [{"content": {"parts": [{"text": text}]}}]}
-            ).encode()
+        return httpx.Response(
+            200, json={"candidates": [{"content": {"parts": [{"text": text}]}}]}
         )
 
-    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    client = httpx.Client(transport=httpx.MockTransport(respond))
+    monkeypatch.setattr(providers, "_http_client", lambda: client)
     VertexContentEvaluator().evaluate(
         EvaluatorRequest(
             content="hi",

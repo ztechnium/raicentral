@@ -114,6 +114,12 @@ def integrate_management_mcp(app: FastAPI) -> None:
         ),
     )
 
+    # Without a root handler MCPServer installs a Rich console one: it lays out every
+    # log line as a table (over 1 ms each, several per governed call) and wraps the JSON.
+    logging.basicConfig(
+        level=getattr(logging, settings.log_level.upper(), logging.INFO),
+        format="%(message)s",
+    )
     server = MCPServer(
         "raicentral",
         instructions=(

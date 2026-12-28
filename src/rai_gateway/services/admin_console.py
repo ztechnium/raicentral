@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import os
+import time
 from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
@@ -583,11 +584,12 @@ def _normalize_role(raw_role: Optional[str]) -> Optional[str]:
 
 
 def _ensure_default_rbac_seed(db: Session) -> None:
-    for role_id, role_data in DEFAULT_RBAC_ROLES.items():
-        role = (
-            db.query(RoleDefinition).filter(RoleDefinition.role_id == role_id).first()
-        )
-        if not role:
+    """Add missing built-in roles and permissions. Two reads when nothing is missing."""
+    known_roles = {role_id for (role_id,) in db.query(RoleDefinition.role_id)}
+    missing_roles = [r for r in DEFAULT_RBAC_ROLES if r not in known_roles]
+    if missing_roles:
+        for role_id in missing_roles:
+            role_data = DEFAULT_RBAC_ROLES[role_id]
             db.add(
                 RoleDefinition(
                     role_id=role_id,
@@ -596,24 +598,68 @@ def _ensure_default_rbac_seed(db: Session) -> None:
                     is_system=True,
                 )
             )
-    db.commit()
+        db.commit()
 
-    for role_id, role_data in DEFAULT_RBAC_ROLES.items():
-        existing = {
-            row.permission
-            for row in db.query(RolePermission)
-            .filter(RolePermission.role_id == role_id)
-            .all()
-        }
-        for permission in role_data["permissions"]:
-            if permission in existing:
-                continue
+    granted = {
+        (role_id, permission)
+        for role_id, permission in db.query(
+            RolePermission.role_id, RolePermission.permission
+        )
+    }
+    missing = [
+        (role_id, permission)
+        for role_id, role_data in DEFAULT_RBAC_ROLES.items()
+        for permission in dict.fromkeys(role_data["permissions"])
+        if (role_id, permission) not in granted
+    ]
+    if missing:
+        for role_id, permission in missing:
             db.add(RolePermission(role_id=role_id, permission=permission))
-    db.commit()
+        db.commit()
+
+
+# How long one successful check of the built-in roles and the bootstrap admin is trusted
+# by request authentication. Login and the CLI always check.
+BOOTSTRAP_CHECK_TTL_SECONDS = 60.0
+_bootstrap_checked_at: float | None = None
+
+
+def ensure_bootstrap_ready(db: Session) -> None:
+    """:func:`_ensure_bootstrap_admin` for the request path.
+
+    The rows it guards change only when the application is upgraded or an operator edits
+    them, so every authenticated request does not have to read them all again.
+    """
+    global _bootstrap_checked_at
+    if _bootstrap_recently_checked():
+        return
+    started = time.monotonic()
+    _ensure_bootstrap_admin(db)
+    _bootstrap_checked_at = started
+
+
+def ensure_rbac_ready(db: Session) -> None:
+    """:func:`_ensure_default_rbac_seed`, skipped when a recent check covered it."""
+    if not _bootstrap_recently_checked():
+        _ensure_default_rbac_seed(db)
+
+
+def _bootstrap_recently_checked() -> bool:
+    checked_at = _bootstrap_checked_at
+    return (
+        checked_at is not None
+        and time.monotonic() - checked_at < BOOTSTRAP_CHECK_TTL_SECONDS
+    )
+
+
+def forget_bootstrap_check() -> None:
+    """Make the next authenticated request check again (after a reset, and in tests)."""
+    global _bootstrap_checked_at
+    _bootstrap_checked_at = None
 
 
 def _resolve_permissions(db: Session, role_id: str) -> List[str]:
-    _ensure_default_rbac_seed(db)
+    ensure_rbac_ready(db)
     rows = db.query(RolePermission).filter(RolePermission.role_id == role_id).all()
     return sorted({row.permission for row in rows})
 
@@ -937,7 +983,7 @@ def require_admin(
     - Legacy ``admin_session`` JWTs
     - Shared ``X-Admin-Token`` bootstrap (dev / automation)
     """
-    _ensure_bootstrap_admin(db)
+    ensure_bootstrap_ready(db)
 
     bearer_token = _extract_bearer_token(authorization)
     if bearer_token:

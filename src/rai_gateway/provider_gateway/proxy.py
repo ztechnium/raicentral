@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from rai_gateway.core.config import settings
+from rai_gateway.core.deferred import DeferredWriter
 from rai_gateway.core.observability import generate_trace_id
 from rai_gateway.core.tenant_scope import current_scope, set_scope
 from rai_gateway.models.registry import ModelResource
@@ -167,7 +168,9 @@ class ProviderProxy:
         mode: GatewayEnforcementMode | str | None = None,
         session_scope: SessionScope | None = None,
         max_body_bytes: int | None = None,
+        deferred: DeferredWriter | None = None,
     ) -> None:
+        """``deferred`` writes evidence after the response instead of before it."""
         self._adapters = adapters
         self._transport = transport or UpstreamTransport()
         self._credentials = credentials or SettingsCredentialResolver()
@@ -179,6 +182,7 @@ class ProviderProxy:
         # receipt_id -> [(direction, outcome, enforced)] awaiting trajectory recording
         self._pending_guardrails: dict[Any, list[tuple[str, Any, bool]]] = {}
         self._bg_tasks: set[Any] = set()
+        self._deferred = deferred
 
     async def handle(self, request: ProxyRequest, *, db: Session) -> ProxyResponse:
         _request_session.set(db)
@@ -295,76 +299,13 @@ class ProviderProxy:
         if adapter is None:
             raise errors.no_adapter(request.path)
 
-        action = self._build_action(adapter, request, db)
-
-        # RAI-WP20: scoped virtual keys — scope + concurrent RPM/TPM before upstream.
-        vk_reservation = None
-        vk_service = None
-        from rai_gateway.provider_gateway.virtual_keys.service import (
-            VirtualKeyError,
-            VirtualKeyService,
-            looks_like_virtual_key,
-        )
-
-        if looks_like_virtual_key(secret):
-            vk_service = VirtualKeyService(db)
-            vk_view = vk_service.authenticate(secret)
-            if vk_view is None:
-                raise errors.ProviderGatewayError(
-                    401,
-                    "VIRTUAL_KEY_INVALID",
-                    "Invalid or revoked virtual key",
-                )
-            scope = vk_service.check_scope(
-                vk_view,
-                provider=action.provider or adapter.provider_name,
-                model=action.model,
-                environment=action.environment,
-            )
-            if not scope.allowed:
-                raise errors.ProviderGatewayError(
-                    403,
-                    scope.code or "VIRTUAL_KEY_SCOPE_DENIED",
-                    scope.reason or "Virtual key scope denied",
-                )
-            estimated_tokens = float(
-                (action.estimated_input_tokens or 0)
-                + (action.estimated_output_tokens or 0)
-            )
-            try:
-                vk_reservation = vk_service.reserve_limits(
-                    vk_view,
-                    request_units=1.0,
-                    token_units=estimated_tokens,
-                )
-            except VirtualKeyError as exc:
-                status = 403 if exc.code == "VIRTUAL_KEY_BUDGET_EXCEEDED" else 429
-                raise errors.ProviderGatewayError(
-                    status, exc.code, exc.message
-                ) from exc
-
-        policy_started = time.monotonic()
-        gateway = RuntimeGateway(db, mode=self._mode)
-        try:
-            decision = await run_in_threadpool(
-                gateway.authorize_for_execution, action, credential_secret=secret
-            )
-        except Exception:
-            if vk_reservation is not None and vk_service is not None:
-                vk_service.release_limits(vk_reservation)
-            raise
-        policy_ms = int((time.monotonic() - policy_started) * 1000)
-        if not decision.allowed:
-            if vk_reservation is not None and vk_service is not None:
-                vk_service.release_limits(vk_reservation)
-            from rai_gateway.provider_gateway.production.metrics import gateway_metrics
-
-            gateway_metrics.record_request(
-                policy_decision_ms=policy_ms,
-                gateway_overhead_ms=policy_ms,
-                error=True,
-            )
-            raise _with_receipt(errors.from_decision(decision), decision)
+        (
+            action,
+            decision,
+            vk_service,
+            vk_reservation,
+            policy_ms,
+        ) = await run_in_threadpool(self._authorize, adapter, request, db, secret)
 
         try:
             # Guardrails first: masked text is what Content Rules, the cache, evidence
@@ -421,8 +362,10 @@ class ProviderProxy:
                         usage = _usage_from_body(adapter, cached.body)
                         if usage is not None and usage.total_tokens is not None:
                             actual_tokens = float(usage.total_tokens)
-                    vk_service.settle_limits(
-                        vk_reservation, actual_tokens=actual_tokens
+                    await run_in_threadpool(
+                        vk_service.settle_limits,
+                        vk_reservation,
+                        actual_tokens=actual_tokens,
                     )
                     vk_reservation = None
                 return cached
@@ -438,8 +381,8 @@ class ProviderProxy:
             model=action.model,
         )
         try:
-            credential = self._credentials.resolve(
-                adapter.provider_name, context=context
+            credential = await run_in_threadpool(
+                self._credentials.resolve, adapter.provider_name, context=context
             )
         except ProviderCredentialScopeDenied as exc:
             if vk_reservation is not None and vk_service is not None:
@@ -482,8 +425,14 @@ class ProviderProxy:
                 and response.status_code < 400
                 and not response.gateway_generated
             ):
-                self._store_response_cache(
-                    adapter, request, action, decision, db, response
+                await run_in_threadpool(
+                    self._store_response_cache,
+                    adapter,
+                    request,
+                    action,
+                    decision,
+                    db,
+                    response,
                 )
             if (
                 not defer_vk_settle
@@ -498,8 +447,10 @@ class ProviderProxy:
                 if response.status_code >= 400:
                     vk_service.release_limits(vk_reservation)
                 else:
-                    vk_service.settle_limits(
-                        vk_reservation, actual_tokens=actual_tokens
+                    await run_in_threadpool(
+                        vk_service.settle_limits,
+                        vk_reservation,
+                        actual_tokens=actual_tokens,
                     )
                 vk_reservation = None
             return response
@@ -517,6 +468,84 @@ class ProviderProxy:
                 gateway_limits.release_stream(
                     runtime_key=runtime_key, provider=adapter.provider_name
                 )
+
+    def _authorize(
+        self,
+        adapter: ProviderProtocolAdapter,
+        request: ProxyRequest,
+        db: Session,
+        secret: str,
+    ) -> tuple[GatewayAction, GatewayDecision, Any, Any, int]:
+        """Everything decided before the call (worker thread: it is all database work)."""
+        action = self._build_action(adapter, request, db)
+
+        # RAI-WP20: scoped virtual keys — scope + concurrent RPM/TPM before upstream.
+        vk_reservation = None
+        vk_service = None
+        from rai_gateway.provider_gateway.virtual_keys.service import (
+            VirtualKeyError,
+            VirtualKeyService,
+            looks_like_virtual_key,
+        )
+
+        if looks_like_virtual_key(secret):
+            vk_service = VirtualKeyService(db)
+            vk_view = vk_service.authenticate(secret)
+            if vk_view is None:
+                raise errors.ProviderGatewayError(
+                    401,
+                    "VIRTUAL_KEY_INVALID",
+                    "Invalid or revoked virtual key",
+                )
+            scope = vk_service.check_scope(
+                vk_view,
+                provider=action.provider or adapter.provider_name,
+                model=action.model,
+                environment=action.environment,
+            )
+            if not scope.allowed:
+                raise errors.ProviderGatewayError(
+                    403,
+                    scope.code or "VIRTUAL_KEY_SCOPE_DENIED",
+                    scope.reason or "Virtual key scope denied",
+                )
+            estimated_tokens = float(
+                (action.estimated_input_tokens or 0)
+                + (action.estimated_output_tokens or 0)
+            )
+            try:
+                vk_reservation = vk_service.reserve_limits(
+                    vk_view,
+                    request_units=1.0,
+                    token_units=estimated_tokens,
+                )
+            except VirtualKeyError as exc:
+                status = 403 if exc.code == "VIRTUAL_KEY_BUDGET_EXCEEDED" else 429
+                raise errors.ProviderGatewayError(
+                    status, exc.code, exc.message
+                ) from exc
+
+        policy_started = time.monotonic()
+        gateway = RuntimeGateway(db, mode=self._mode)
+        try:
+            decision = gateway.authorize_for_execution(action, credential_secret=secret)
+        except Exception:
+            if vk_reservation is not None and vk_service is not None:
+                vk_service.release_limits(vk_reservation)
+            raise
+        policy_ms = int((time.monotonic() - policy_started) * 1000)
+        if not decision.allowed:
+            if vk_reservation is not None and vk_service is not None:
+                vk_service.release_limits(vk_reservation)
+            from rai_gateway.provider_gateway.production.metrics import gateway_metrics
+
+            gateway_metrics.record_request(
+                policy_decision_ms=policy_ms,
+                gateway_overhead_ms=policy_ms,
+                error=True,
+            )
+            raise _with_receipt(errors.from_decision(decision), decision)
+        return action, decision, vk_service, vk_reservation, policy_ms
 
     @staticmethod
     def _estimate_tokens(
@@ -604,7 +633,8 @@ class ProviderProxy:
             adapter_prompt = None
         prompt = extract_cache_prompt_text(request, adapter_prompt)
         cache = GatewayCacheService(db)
-        hit = cache.lookup(
+        hit = await run_in_threadpool(
+            cache.lookup,
             request=request,
             action=action,
             decision=decision,
@@ -617,7 +647,8 @@ class ProviderProxy:
         usage = _usage_from_body(adapter, hit.body)
         # The entry may be older than the current guardrail configuration.
         body, refused = await self._guard_output(hit.body, decision)
-        pre_estimate = estimate_for_gateway_execution(
+        pre_estimate = await run_in_threadpool(
+            estimate_for_gateway_execution,
             db,
             provider=adapter.provider_name,
             model=action.model,
@@ -734,7 +765,10 @@ class ProviderProxy:
             validate_upstream_url,
         )
 
-        validated = validate_upstream_url(adapter.upstream_url(request, credential))
+        # DNS resolution: a slow resolver must not stall the other calls.
+        validated = await run_in_threadpool(
+            validate_upstream_url, adapter.upstream_url(request, credential)
+        )
         url = validated.url
         pinned_addresses = validated.pinned_addresses
         headers = adapter.upstream_headers(request, credential)
@@ -743,13 +777,21 @@ class ProviderProxy:
             streaming = adapter.is_streaming(request)
         stream_slot = (runtime_key, adapter.provider_name) if streaming else None
         started = time.monotonic()
-        pre_estimate = estimate_for_gateway_execution(
-            db,
-            provider=adapter.provider_name,
-            model=action.model,
-            request_bytes=len(request.body),
-            streaming=streaming,
-        )
+
+        def prepare() -> Any:
+            estimate = estimate_for_gateway_execution(
+                db,
+                provider=adapter.provider_name,
+                model=action.model,
+                request_bytes=len(request.body),
+                streaming=streaming,
+            )
+            # Give the connection back to the pool: the provider may take minutes, and
+            # one held per open call would starve every other request of the process.
+            db.commit()
+            return estimate
+
+        pre_estimate = await run_in_threadpool(prepare)
 
         def meta(**kw: Any) -> dict[str, Any]:
             base = build_execution_metadata(
@@ -945,8 +987,10 @@ class ProviderProxy:
                             and settle_usage.total_tokens is not None
                         ):
                             actual_tokens = float(settle_usage.total_tokens)
-                        vk_service.settle_limits(
-                            vk_reservation, actual_tokens=actual_tokens
+                        await run_in_threadpool(
+                            vk_service.settle_limits,
+                            vk_reservation,
+                            actual_tokens=actual_tokens,
                         )
             finally:
                 _release_stream_slot(stream_slot)
@@ -978,19 +1022,34 @@ class ProviderProxy:
         if decision.receipt_id is None:
             return
 
-        def work() -> None:
+        def settle() -> bool:
             with self._session_scope() as session:
-                RuntimeGateway(session, mode=self._mode).finalize_execution(
+                return RuntimeGateway(session, mode=self._mode).finalize_execution(
                     decision.receipt_id,
                     succeeded=succeeded,
                     duration_ms=duration_ms,
                     safe_result_metadata=meta,
                     execution_status=execution_status,
+                    project=False,
                 )
+
+        def record(finalized: bool) -> None:
+            trajectory_id = None
+            if finalized:
+                with self._session_scope() as session:
+                    gateway = RuntimeGateway(session, mode=self._mode)
+                    trajectory_id = gateway.project_execution(decision.receipt_id)
             if content and (content.get("prompt") or content.get("response")):
-                _record_content(decision.receipt_id, content, self._session_scope)
-            self._record_pending_evals(decision.receipt_id)
-            self._record_pending_guardrails(decision.receipt_id)
+                _record_content(
+                    decision.receipt_id, content, self._session_scope, trajectory_id
+                )
+            self._record_pending_evals(decision.receipt_id, trajectory_id)
+            self._record_pending_guardrails(decision.receipt_id, trajectory_id)
+
+        def work() -> None:
+            # The receipt, cost and budgets are always settled before the response.
+            finalized = settle()
+            self._record(decision.receipt_id, lambda: record(finalized))
 
         try:
             await run_in_threadpool(work)
@@ -1004,6 +1063,13 @@ class ProviderProxy:
             mode = await self._content_mode(decision)
             if mode == "OBSERVE" or (mode == "ENFORCE" and content.get("streamed")):
                 self._spawn_observation(decision.receipt_id, content)
+
+    def _record(self, receipt_id: Any, job: Callable[[], None]) -> None:
+        """Write derived records of a receipt: inline, or in order off the response."""
+        if self._deferred is None:
+            job()
+        else:
+            self._deferred.submit(receipt_id, job)
 
     # --- configurable guardrails ---------------------------------------------
 
@@ -1028,7 +1094,9 @@ class ProviderProxy:
                 (direction, outcome, True)
             )
 
-    def _record_pending_guardrails(self, receipt_id: Any) -> None:
+    def _record_pending_guardrails(
+        self, receipt_id: Any, trajectory_id: Any = None
+    ) -> None:
         from rai_gateway.guardrails.evidence import record_outcomes
 
         pending = self._pending_guardrails.pop(receipt_id, None)
@@ -1036,7 +1104,9 @@ class ProviderProxy:
             return
         try:
             with self._session_scope() as session:
-                record_outcomes(session, receipt_id, pending)
+                record_outcomes(
+                    session, receipt_id, pending, trajectory_id=trajectory_id
+                )
         except Exception:
             logger.exception("Failed to record guardrails for %s", receipt_id)
 
@@ -1123,7 +1193,7 @@ class ProviderProxy:
         self._bg_tasks.add(task)
         task.add_done_callback(self._bg_tasks.discard)
 
-    def _record_pending_evals(self, receipt_id: Any) -> None:
+    def _record_pending_evals(self, receipt_id: Any, trajectory_id: Any = None) -> None:
         from rai_gateway.provider_gateway.content_gate import record_evaluations
 
         pending = self._pending_evals.pop(receipt_id, None)
@@ -1131,7 +1201,9 @@ class ProviderProxy:
             return
         try:
             with self._session_scope() as session:
-                record_evaluations(session, receipt_id, pending)
+                record_evaluations(
+                    session, receipt_id, pending, trajectory_id=trajectory_id
+                )
         except Exception:
             logger.exception("Failed to record content evaluations for %s", receipt_id)
 
@@ -1270,9 +1342,13 @@ class ProviderProxy:
             self._pending_evals.setdefault(decision.receipt_id, []).append(
                 ("OUTPUT", gate.evaluation, gate.blocked)
             )
+            await run_in_threadpool(
+                self._record,
+                decision.receipt_id,
+                lambda: self._record_pending_evals(decision.receipt_id),
+            )
         if not (gate.blocked or gate.unavailable):
             return None
-        await run_in_threadpool(self._record_pending_evals, decision.receipt_id)
         return error_response(
             _with_receipt(self._content_error(gate, "Response"), decision)
         )
@@ -1311,7 +1387,10 @@ class ProviderProxy:
 
 
 def _record_content(
-    receipt_id: Any, content: dict[str, Any], session_scope: Any
+    receipt_id: Any,
+    content: dict[str, Any],
+    session_scope: Any,
+    trajectory_id: Any = None,
 ) -> None:
     """Best effort: keep prompt/response evidence if the agent version opted in."""
     try:
@@ -1324,6 +1403,7 @@ def _record_content(
                 response=content.get("response"),
                 model=content.get("model"),
                 provider=content.get("provider"),
+                trajectory_id=trajectory_id,
             )
             # default_session_scope does not commit; without this the events roll back.
             session.commit()

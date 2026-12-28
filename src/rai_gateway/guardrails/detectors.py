@@ -17,6 +17,7 @@ import unicodedata
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import date
+from functools import cached_property
 
 Span = tuple[int, int]
 Finder = Callable[[str], list[Span]]
@@ -51,9 +52,11 @@ def fold_digits(text: str) -> str:
 
 def normalize_text(text: str) -> str:
     """Undo common evasions: look-alike forms, zero-width characters, Arabic marks."""
-    text = unicodedata.normalize("NFKC", text)
-    text = "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
-    text = _ARABIC_MARKS.sub("", text).translate(_ARABIC_FOLD)
+    if not text.isascii():  # plain ASCII has none of these
+        text = unicodedata.normalize("NFKC", text)
+        hidden = {ord(ch): None for ch in set(text) if unicodedata.category(ch) == "Cf"}
+        text = text.translate(hidden)
+        text = _ARABIC_MARKS.sub("", text).translate(_ARABIC_FOLD)
     return re.sub(r"\s+", " ", text).lower()
 
 
@@ -450,9 +453,39 @@ _ALL: Iterable[Detector] = (
 DETECTORS: dict[str, Detector] = {d.key: d for d in _ALL}
 
 
+class PreparedText:
+    """One text, prepared once and shared by every detector that reads it.
+
+    Normalizing costs more than most patterns, and several templates use the same
+    detector, so both the prepared forms and the spans are kept for the scan.
+    """
+
+    def __init__(self, text: str) -> None:
+        self.text = text
+        self._spans: dict[str, list[Span]] = {}
+
+    @cached_property
+    def folded(self) -> str:
+        return fold_digits(self.text)
+
+    @cached_property
+    def normalized(self) -> str:
+        return normalize_text(self.text)
+
+    def source(self, detector: Detector) -> str:
+        """The text the detector's patterns run on."""
+        return self.normalized if detector.normalized else self.folded
+
+    def spans(self, detector: Detector) -> list[Span]:
+        found = self._spans.get(detector.key)
+        if found is None:
+            found = [s for s in detector.find(self.source(detector)) if s[1] > s[0]]
+            self._spans[detector.key] = found
+        return found
+
+
 def find_spans(detector: Detector, text: str) -> list[Span]:
-    prepared = normalize_text(text) if detector.normalized else fold_digits(text)
-    return [s for s in detector.find(prepared) if s[1] > s[0]]
+    return PreparedText(text).spans(detector)
 
 
 # Used for stored evidence (REDACTED mode), independent of any guardrail being on.
@@ -483,9 +516,8 @@ def replace_spans(text: str, found: list[tuple[Span, str]]) -> str:
 
 def mask_personal_data(text: str) -> str:
     found: list[tuple[Span, str]] = []
+    prepared = PreparedText(text)
     for key in EVIDENCE_PII_KEYS:
         detector = DETECTORS[key]
-        found.extend(
-            (span, detector.placeholder) for span in find_spans(detector, text)
-        )
+        found.extend((span, detector.placeholder) for span in prepared.spans(detector))
     return replace_spans(text, found) if found else text

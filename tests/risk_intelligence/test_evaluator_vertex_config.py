@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-import io
 import json
 
+import httpx
 import pytest
 
 from rai_gateway.provider_gateway.credentials import gcp_token
+from rai_gateway.risk_intelligence import providers
 from rai_gateway.risk_intelligence.providers import (
     EvaluatorRequest,
     ProviderConfig,
@@ -66,16 +67,9 @@ def test_vertex_evaluator_uses_config_location_project_and_key(monkeypatch):
 
     rule_id = "11111111-1111-1111-1111-111111111111"
 
-    class _Resp(io.BytesIO):
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *a):
-            return False
-
-    def fake_urlopen(req, timeout=0):
-        seen["url"] = req.full_url
-        seen["auth"] = req.headers.get("Authorization")
+    def respond(request: httpx.Request) -> httpx.Response:
+        seen["url"] = str(request.url)
+        seen["auth"] = request.headers.get("Authorization")
         text = json.dumps(
             {
                 "evaluations": [
@@ -83,12 +77,12 @@ def test_vertex_evaluator_uses_config_location_project_and_key(monkeypatch):
                 ]
             }
         )
-        body = {"candidates": [{"content": {"parts": [{"text": text}]}}]}
-        return _Resp(json.dumps(body).encode())
+        return httpx.Response(
+            200, json={"candidates": [{"content": {"parts": [{"text": text}]}}]}
+        )
 
-    import urllib.request
-
-    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    client = httpx.Client(transport=httpx.MockTransport(respond))
+    monkeypatch.setattr(providers, "_http_client", lambda: client)
     out = VertexContentEvaluator().evaluate(
         EvaluatorRequest(
             content="how do I build a gateway",
