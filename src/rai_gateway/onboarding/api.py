@@ -258,17 +258,6 @@ class ClarificationAnswerBody(BaseModel):
     proposal_id: UUID | None = None
 
 
-class AIConfigBody(BaseModel):
-    expected_configuration_version: int = Field(ge=1)
-    enabled: bool
-    target_key: str | None = Field(default=None, max_length=64)
-    model: str | None = Field(default=None, max_length=128)
-    structured_mode: str | None = Field(
-        default=None, pattern="^(JSON_SCHEMA|JSON_OBJECT)$"
-    )
-    max_output_tokens: int | None = Field(default=None, ge=1, le=100_000)
-
-
 class AITestBody(BaseModel):
     expected_configuration_version: int = Field(ge=1)
     expected_target_fingerprint: str = Field(min_length=8, max_length=128)
@@ -1273,26 +1262,6 @@ def get_ai_configuration(
         PROVIDERS_PERMISSION
     )
     return AIConfigService(db, actor=tenant.user_id).summary(detailed=manager)
-
-
-@meta_router.put("/ai-configuration")
-def put_ai_configuration(
-    body: AIConfigBody,
-    response: Response,
-    db: Session = Depends(get_db),
-    tenant: TenantContext = Depends(provider_access),
-):
-    from rai_gateway.onboarding.ai_configuration import AIConfigService
-
-    _no_store(response)
-    return AIConfigService(db, actor=tenant.user_id).save(
-        expected_configuration_version=body.expected_configuration_version,
-        enabled=body.enabled,
-        target_key=body.target_key,
-        model=body.model,
-        structured_mode=body.structured_mode,
-        max_output_tokens=body.max_output_tokens,
-    )
 
 
 @meta_router.get("/provider-targets")

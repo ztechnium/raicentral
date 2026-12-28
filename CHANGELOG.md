@@ -48,6 +48,9 @@ and a vulnerability report as release assets. See the
 
 ### Changed
 
+- **Breaking:** RaiCentral's own AI has one connection, `RAI_AI_*`, for the assistant, onboarding, content rules, `/v1/execute` (with or without retrieval) and the judge. No longer read: the `CONTENT_EVALUATOR_*` connection settings, `ONBOARDING_AI_TARGETS_JSON`, `ONBOARDING_AI_KEY_*`, `ONBOARDING_AI_PROBE_TIMEOUT_SECONDS`, `RAI_AI_MODELS`, `LLM_PROVIDER` and `LLM_PROVIDER_MODEL`. Startup logs the old ones it finds, and production does not start if content rules would lose their model. Provider keys for agent traffic are unchanged. See `docs/MULTI_PROVIDER_SETUP.md`.
+- **Breaking:** `/v1/execute` no longer tries OpenAI when the provider a prompt names fails; list it in `fallback_providers`. A prompt that names a provider other than the `RAI_AI_*` one needs a `default_model`.
+- **Breaking:** `PUT /v1/content-evaluator/config` accepts only the offline `mock` and refuses keys, `PUT /v1/productization/onboarding/ai-configuration` is removed, and `default_provider` / `default_model` are gone from `/admin/api/provider-settings`.
 - `.env.example` and `.env.production.example` are rewritten: required settings first, a description for each, and every setting in the production file. A test keeps them complete. Placeholder MCP hosts and a Vertex AI evaluator are no longer preset.
 - Removed settings that nothing read: `CACHE_TTL_SECONDS`, `DATA_CLASSIFICATION_URL`, `ENABLE_XAI`, `JWT_ACCESS_TOKEN_EXPIRE_MINUTES` and `PROVIDER_GATEWAY_OLLAMA_ALLOWLIST`. An old `.env` that still has them works.
 - Removed `OBJECT_STORAGE_BACKEND`, `OBJECT_STORAGE_BUCKET`, `OBJECT_STORAGE_ENDPOINT` and the Helm `objectStorage` values. Nothing read them: RAI keeps its data in PostgreSQL and onboarding files on a volume.

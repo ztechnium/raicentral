@@ -10,8 +10,6 @@ from rai_gateway.core.config import settings
 from rai_gateway.models.database import ProviderSetting
 
 SETTING_ATTR_MAP: Dict[str, str] = {
-    "default_provider": "llm_provider",
-    "default_model": "llm_provider_model",
     "llm_provider_url": "llm_provider_url",
     "llm_provider_api_key": "llm_provider_api_key",
     "azure_openai_api_key": "azure_openai_api_key",

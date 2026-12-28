@@ -11,8 +11,6 @@ vi.mock("@/lib/hooks/use-auth", () => ({
 
 const api = vi.hoisted(() => ({
   getAIConfiguration: vi.fn(),
-  saveAIConfiguration: vi.fn(),
-  listProviderTargets: vi.fn(),
   testAIConnection: vi.fn(),
   listAITests: vi.fn(),
   cancelAITest: vi.fn(),
@@ -29,23 +27,11 @@ import type { AIConfigDetail, ProbeView } from "@/lib/onboarding-api";
 
 const MANAGER = ["sdk:read", "sdk:manage", "onboarding:providers:manage"];
 
-const TARGET = {
-  key: "primary",
-  label: "Primary model",
-  protocol: "OPENAI_COMPATIBLE_CHAT",
-  destination_label: "llm.example.com",
-  models: ["model-a", "model-b"],
-  structured_modes: ["JSON_SCHEMA", "JSON_OBJECT"],
-  max_output_tokens: 512,
-  credential_configured: true,
-  credential_version: 1,
-};
-
 const probe = (over: Partial<ProbeView> = {}): ProbeView => ({
   id: "p1",
   probe_number: 1,
   configuration_version: 2,
-  target_key: "primary",
+  target_key: "rai-ai",
   model: "model-a",
   structured_mode: "JSON_SCHEMA",
   credential_version: 1,
@@ -64,8 +50,9 @@ const probe = (over: Partial<ProbeView> = {}): ProbeView => ({
 const config = (over: Partial<AIConfigDetail> = {}): AIConfigDetail => ({
   state: "CONFIGURED_UNTESTED",
   enabled: true,
+  managed_by_environment: true,
   configuration_version: 2,
-  target_key: "primary",
+  target_key: "rai-ai",
   model: "model-a",
   structured_mode: "JSON_SCHEMA",
   max_output_tokens: 256,
@@ -80,71 +67,40 @@ beforeEach(() => {
   vi.clearAllMocks();
   auth.permissions = MANAGER;
   api.newIdempotencyKey.mockReturnValue("key-fixed-0001");
-  api.listProviderTargets.mockResolvedValue({ items: [TARGET], invalid_entries: 0 });
   api.listAITests.mockResolvedValue({ items: [], total: 0 });
 });
 afterEach(() => vi.useRealTimers());
 
 describe("AI setup", () => {
-  it("never tests or saves on load and explains what a test sends", async () => {
+  it("never tests on load and explains what a test sends", async () => {
     api.getAIConfiguration.mockResolvedValue(config());
     render(<AISetup />);
     expect(await screen.findByTestId("ai-state")).toBeTruthy();
     expect(screen.getByTestId("ai-state").textContent).toBe("Configured, not tested");
     expect(api.testAIConnection).not.toHaveBeenCalled();
-    expect(api.saveAIConfiguration).not.toHaveBeenCalled();
     const page = document.body.textContent ?? "";
     expect(page).toMatch(/synthetic request and may use provider tokens/);
     expect(page).toMatch(/documents and prompts are not sent/);
-    expect(page).toMatch(/Saving does not contact the provider/);
+    expect(page).toMatch(/Set by the server environment/);
     expect(page).not.toMatch(/sk-|api key|secret/i);
-  });
-
-  it("shows an actionable empty state when no approved target exists", async () => {
-    api.getAIConfiguration.mockResolvedValue({
-      state: "UNCONFIGURED",
-      enabled: false,
-      configuration_version: 1,
-    });
-    api.listProviderTargets.mockResolvedValue({ items: [], invalid_entries: 0 });
-    render(<AISetup />);
-    expect(await screen.findByText(/No approved AI targets are configured/)).toBeTruthy();
+    expect(screen.queryByRole("combobox")).toBeNull();
     expect(screen.queryByText("Save configuration")).toBeNull();
-    expect(screen.queryByText("Test AI connection")).toBeNull();
   });
 
-  it("saves explicitly with the expected configuration version", async () => {
+  it.each([
+    [null, /Set RAI_AI_PROVIDER, RAI_AI_MODEL and RAI_AI_API_KEY on the server/],
+    ["RAI_AI: RAI_AI_MODEL is required", /not usable\. RAI_AI: RAI_AI_MODEL is required/],
+  ])("says what to set when there is no usable connection (%s)", async (problem, message) => {
     api.getAIConfiguration.mockResolvedValue({
       state: "UNCONFIGURED",
       enabled: false,
+      managed_by_environment: false,
+      problem,
       configuration_version: 1,
     });
-    api.saveAIConfiguration.mockResolvedValue(config({ configuration_version: 2 }));
     render(<AISetup />);
-    await screen.findByLabelText("Approved target");
-    const save = screen.getByText("Save configuration") as HTMLButtonElement;
-    expect(save.disabled).toBe(true);
-    fireEvent.click(screen.getByLabelText("Enable the AI connection"));
-    fireEvent.change(screen.getByLabelText("Approved target"), { target: { value: "primary" } });
-    fireEvent.change(screen.getByLabelText("Model"), { target: { value: "model-a" } });
-    fireEvent.change(screen.getByLabelText("Structured output"), {
-      target: { value: "JSON_SCHEMA" },
-    });
-    fireEvent.change(screen.getByLabelText("Max output tokens"), { target: { value: "256" } });
-    expect(screen.getByText(/credential configured on this server/)).toBeTruthy();
-    expect(screen.getByText("llm.example.com")).toBeTruthy();
-    fireEvent.click(screen.getByText("Save configuration"));
-    await waitFor(() =>
-      expect(api.saveAIConfiguration).toHaveBeenCalledWith({
-        expected_configuration_version: 1,
-        enabled: true,
-        target_key: "primary",
-        model: "model-a",
-        structured_mode: "JSON_SCHEMA",
-        max_output_tokens: 256,
-      }),
-    );
-    expect(api.testAIConnection).not.toHaveBeenCalled(); // save never tests
+    expect(await screen.findByText(message)).toBeTruthy();
+    expect(screen.queryByText("Test AI connection")).toBeNull();
   });
 
   it("tests only on explicit click, with version, fingerprint and a stable key", async () => {
@@ -165,15 +121,6 @@ describe("AI setup", () => {
       }),
     );
     expect(await screen.findByText("Test in progress")).toBeTruthy();
-  });
-
-  it("disables testing while edits are unsaved and when the connection is disabled", async () => {
-    api.getAIConfiguration.mockResolvedValue(config());
-    render(<AISetup />);
-    const test = (await screen.findByText("Test AI connection")) as HTMLButtonElement;
-    fireEvent.change(screen.getByLabelText("Max output tokens"), { target: { value: "100" } });
-    expect(test.disabled).toBe(true);
-    expect(screen.getByText(/Save your changes before testing/)).toBeTruthy();
   });
 
   it("does not show a stale test as a current pass", async () => {
@@ -225,7 +172,7 @@ describe("AI setup", () => {
     expect((await screen.findByTestId("ai-state")).textContent).toBe("Last test passed");
     expect(screen.getByText(/needs provider-management access/)).toBeTruthy();
     expect(screen.queryByText("Test AI connection")).toBeNull();
-    expect(api.listProviderTargets).not.toHaveBeenCalled();
+    expect(api.listAITests).not.toHaveBeenCalled();
   });
 
   it("surfaces a stale-version conflict and reloads instead of retrying blindly", async () => {
