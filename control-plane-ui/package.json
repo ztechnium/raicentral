@@ -58,14 +58,16 @@
   "pnpm": {
     "overrides": {
       "tinypool": "2.2.0",
-      "vite": "6.4.5",
+      "vite": "6.4.6",
       "postcss": "8.5.32",
       "source-map-js": "1.2.2",
       "brace-expansion@<2": "1.1.21",
       "brace-expansion@>=2 <3": "2.1.6",
       "brace-expansion@>=4 <6": "5.0.12",
       "postcss-selector-parser": "^6.1.5",
-      "cross-spawn": "^7.1.2"
+      "cross-spawn": "^7.1.2",
+      "ws@>=8 <8.23.0": "^8.23.0",
+      "parse5@>=7 <8.1.1": "^8.1.1"
     }
   }
 }
