@@ -5,7 +5,6 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
-import ipaddress
 import json
 import secrets
 import socket
@@ -18,6 +17,11 @@ from uuid import UUID, uuid4
 from sqlalchemy.orm import Session
 
 from rai_gateway.core.config import settings
+from rai_gateway.core.connection_guard import (
+    guard_connections,
+    is_internal,
+    parse_address,
+)
 from rai_gateway.events.alert_catalog import any_subscription_matches
 from rai_gateway.models.productization import WebhookDelivery, WebhookEndpoint
 from rai_gateway.sdk.auth import hash_webhook_secret
@@ -134,14 +138,7 @@ def validate_webhook_url(url: str) -> None:
         ) from exc
 
     for info in infos:
-        ip = ipaddress.ip_address(info[4][0])
-        if (
-            ip.is_private
-            or ip.is_loopback
-            or ip.is_link_local
-            or ip.is_reserved
-            or ip.is_multicast
-        ):
+        if is_internal(parse_address(str(info[4][0]))):
             raise SdkError(
                 SdkErrorCode.INVALID_REQUEST,
                 "Webhook URL resolves to a private or link-local address",
@@ -313,6 +310,9 @@ class WebhookService:
         row.attempt_count = (row.attempt_count or 0) + 1
         try:
             with httpx.Client(timeout=10.0, follow_redirects=False) as client:
+                if not settings.webhook_allow_private_hosts:
+                    # DNS may answer differently now than in validate_webhook_url.
+                    guard_connections(client)
                 resp = client.post(endpoint.url, content=body, headers=headers)
             if 200 <= resp.status_code < 300:
                 row.status = WebhookDeliveryStatus.DELIVERED.value

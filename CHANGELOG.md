@@ -16,6 +16,8 @@ and a vulnerability report as release assets. See the
 
 ### Security
 
+- DNS rebinding is now refused in the AI Gateway, MCP tool calls and webhooks. The destination was checked first and then looked up again to connect, so a name that changed in between could reach an internal service or the cloud metadata service. The address is now checked when the connection opens. The gateway's earlier check compared a stored answer with itself and never refused anything. If you use an outbound proxy (`HTTPS_PROXY`), the proxy resolves names, so it must refuse internal addresses itself.
+- The AI Gateway also blocks internal IPv6 addresses, and IPv4 addresses wrapped in IPv6. `169.254.0.0/16` (cloud metadata) stays blocked even with `MCP_ALLOW_PRIVATE_HOSTS=true`.
 - Organization reset is refused when `TENANCY_MODE=multi`. It erased the data of every tenant.
 - Tenant export reports real record counts. They were always 0. Purging a tenant that still owns records is refused.
 - Helm: the runtime worker no longer mounts a Kubernetes API token, and it now requests ephemeral storage.

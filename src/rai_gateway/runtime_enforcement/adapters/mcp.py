@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import ipaddress
 import json
 import socket
 import uuid
@@ -14,6 +13,11 @@ from sqlalchemy.orm import Session
 
 from rai_gateway.approval.domain import IntegrationType, ProposedAction
 from rai_gateway.core.config import settings
+from rai_gateway.core.connection_guard import (
+    guard_connections,
+    is_internal,
+    parse_address,
+)
 from rai_gateway.identity.resolver import RuntimeAuthorityContext
 from rai_gateway.models.registry import MCPServer, ToolResource
 from rai_gateway.runtime_enforcement.adapters.base import RuntimeActionAdapter
@@ -121,12 +125,11 @@ class MCPToolExecutionAdapter(RuntimeActionAdapter):
             )
 
         try:
-            response = httpx.post(
-                endpoint,
-                json=payload,
-                timeout=30.0,
-                headers={"Content-Type": "application/json"},
-            )
+            with httpx.Client(timeout=30.0) as client:
+                if not settings.mcp_allow_private_hosts:
+                    # DNS may answer differently now than in _validate_endpoint.
+                    guard_connections(client)
+                response = client.post(endpoint, json=payload)
             if response.status_code >= 400:
                 return DownstreamExecutionResult(
                     success=False,
@@ -246,14 +249,7 @@ class MCPToolExecutionAdapter(RuntimeActionAdapter):
                 f"({host!r}); set mcp_allow_private_hosts for non-production"
             )
         try:
-            addr = ipaddress.ip_address(host)
-            if (
-                addr.is_private
-                or addr.is_loopback
-                or addr.is_link_local
-                or addr.is_reserved
-                or addr.is_multicast
-            ):
+            if is_internal(parse_address(host)):
                 return (
                     "CONFIGURATION_ERROR: MCP endpoint targets a private/reserved "
                     f"address ({host!r})"
@@ -275,16 +271,10 @@ class MCPToolExecutionAdapter(RuntimeActionAdapter):
             return None
         for info in infos:
             try:
-                addr = ipaddress.ip_address(info[4][0])
+                addr = parse_address(str(info[4][0]))
             except (ValueError, IndexError):
                 continue
-            if (
-                addr.is_private
-                or addr.is_loopback
-                or addr.is_link_local
-                or addr.is_reserved
-                or addr.is_multicast
-            ):
+            if is_internal(addr):
                 return (
                     "CONFIGURATION_ERROR: MCP endpoint resolves to a private/"
                     f"reserved address ({host!r} → {addr})"
