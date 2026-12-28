@@ -134,66 +134,59 @@ def _usage_from_openai(
 
 
 class OpenAIStreamUsageCollector(StreamUsageCollector):
+    """Usage and response text of a Chat Completions, Completions or Responses stream."""
+
     def __init__(self) -> None:
         self._usage: UsageInfo | None = None
         self._model: str | None = None
         self._buffer = b""
+        # Choices and output items are interleaved in the stream.
+        self._text: dict[Any, list[str]] = {}
 
     def feed(self, chunk: bytes) -> None:
         self._buffer += chunk
         while b"\n" in self._buffer:
             line, self._buffer = self._buffer.split(b"\n", 1)
-            line = line.strip()
-            if not line.startswith(b"data:"):
-                continue
-            payload = line[5:].strip()
-            if payload == b"[DONE]":
+            payload = self._payload(line.strip())
+            if not payload or payload == b"[DONE]":
                 continue
             try:
                 event = json.loads(payload)
             except ValueError:
                 continue
-            if not isinstance(event, dict):
-                continue
-            self._observe(event)
-            nested = event.get("response")  # Responses API: response.completed
-            source = nested if isinstance(nested, dict) else event
-            if source.get("model"):
-                self._model = str(source["model"])
-            usage = source.get("usage")
-            if isinstance(usage, dict):
-                parsed = _usage_from_openai(usage, model=self._model)
-                if parsed is not None:
-                    self._usage = parsed
+            if isinstance(event, dict):
+                self._observe(event)
+
+    def _payload(self, line: bytes) -> bytes | None:
+        return line[5:].strip() if line.startswith(b"data:") else None
 
     def _observe(self, event: dict[str, Any]) -> None:
-        """Hook for collectors that also read the text."""
-
-    def usage(self) -> UsageInfo | None:
-        return self._usage
-
-
-class OpenAIStreamCollector(OpenAIStreamUsageCollector):
-    """Usage and response text of a Chat Completions, Completions or Responses stream."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        # Choices and output items are interleaved in the stream.
-        self._text: dict[Any, list[str]] = {}
-
-    def _observe(self, event: dict[str, Any]) -> None:
+        nested = event.get("response")  # Responses API: response.completed
+        source = nested if isinstance(nested, dict) else event
+        if source.get("model"):
+            self._model = str(source["model"])
+        usage = source.get("usage")
+        if isinstance(usage, dict):
+            parsed = _usage_from_openai(usage, model=self._model)
+            if parsed is not None:
+                self._usage = parsed
         for choice in event.get("choices") or []:
             if isinstance(choice, dict):
                 delta = choice.get("delta")
-                for text in content_text(delta if delta else choice.get("text")):
-                    self._text.setdefault(choice.get("index"), []).append(text)
+                self._add(choice.get("index"), delta if delta else choice.get("text"))
         if event.get("type") in {
             "response.output_text.delta",
             "response.refusal.delta",
         }:
             key = (event.get("output_index"), event.get("content_index"))
-            for text in content_text(event.get("delta")):
-                self._text.setdefault(key, []).append(text)
+            self._add(key, event.get("delta"))
+
+    def _add(self, key: Any, content: Any) -> None:
+        for text in content_text(content):
+            self._text.setdefault(key, []).append(text)
+
+    def usage(self) -> UsageInfo | None:
+        return self._usage
 
     def text(self) -> str | None:
         return "\n".join("".join(parts) for parts in self._text.values()) or None
@@ -263,7 +256,7 @@ class OpenAIAdapter(ProviderProtocolAdapter):
         return bool(body.get("stream"))
 
     def new_stream_usage_collector(self) -> StreamUsageCollector:
-        return OpenAIStreamCollector()
+        return OpenAIStreamUsageCollector()
 
     def extract_prompt_text(self, request: ProxyRequest) -> str | None:
         endpoint = strip_route_prefix(request.path, ROUTE_PREFIX).strip("/")

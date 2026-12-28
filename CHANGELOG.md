@@ -40,12 +40,13 @@ and a vulnerability report as release assets. See the
 
 ### Changed
 
-- **Content Rules now run on the OpenAI and Anthropic routes.** Rules on these routes had no effect before, and nothing said so. Agent versions in `ENFORCE` (the default) can start to refuse calls that passed until now, and each call waits for the evaluator. Set an agent version to `OBSERVE` first to see what its rules would block. Embeddings, moderations and Claude token counting are not checked. See `docs/developer/UNIFIED_AI_GATEWAY.md`.
+- **Content Rules now run on the OpenAI, Azure OpenAI, Anthropic and Ollama routes.** Rules on these routes had no effect before, and nothing said so. Agent versions in `ENFORCE` (the default) can start to refuse calls that passed until now, and each call waits for the evaluator. Set an agent version to `OBSERVE` first to see what its rules would block. Embeddings, moderations and Claude token counting are not checked. See `docs/developer/UNIFIED_AI_GATEWAY.md`.
 
 ### Fixed
 
 - Streamed Claude calls broke at the end of the stream: the receipt stayed open and tokens and cost were never recorded.
 - Streamed calls to the OpenAI Responses API now record tokens and cost.
+- The Ollama route works with `OLLAMA_ENDPOINT` set to the server root, its default. It called `/chat/completions` instead of `/v1/chat/completions`. Streamed native Ollama calls now record tokens.
 - An answer from the response cache is checked against the current Content Rules.
 - A response that passed its Content Rules now shows that result on the trajectory. Only blocked responses were recorded, and the others stayed in memory.
 

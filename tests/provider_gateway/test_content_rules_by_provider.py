@@ -1,4 +1,4 @@
-"""Content Rules on the OpenAI and Anthropic routes, through their real adapters."""
+"""Content Rules on each provider route, through the real adapters."""
 
 from __future__ import annotations
 
@@ -9,14 +9,17 @@ import httpx
 import pytest
 
 from provider_gateway.fakes import finish_background
+from rai_gateway.core.config import settings
 from rai_gateway.evidence.domain import EvidenceEventType
 from rai_gateway.models.evidence import EvidenceEvent
 from rai_gateway.models.metering import RuntimeMeteringSpan
 from rai_gateway.policy.domain import PolicyEffect
 from rai_gateway.policy.service import PolicyCollectionService
 from rai_gateway.provider_gateway.adapters.anthropic import AnthropicAdapter
+from rai_gateway.provider_gateway.adapters.azure_openai import AzureOpenAIAdapter
+from rai_gateway.provider_gateway.adapters.ollama import OllamaAdapter
 from rai_gateway.provider_gateway.adapters.openai import OpenAIAdapter
-from rai_gateway.provider_gateway.domain import ProxyRequest
+from rai_gateway.provider_gateway.domain import ProviderCredential, ProxyRequest
 from rai_gateway.provider_gateway.proxy import AdapterRegistry
 from rai_gateway.registry.service import RegistryService
 from rai_gateway.risk_intelligence.repository import RiskIntelligenceRepository
@@ -25,6 +28,16 @@ from rai_gateway.runtime_enforcement.repository import RuntimeEnforcementReposit
 CHAT = "/providers/openai/v1/chat/completions"
 RESPONSES = "/providers/openai/v1/responses"
 MESSAGES = "/providers/anthropic/v1/messages"
+AZURE = "/providers/azure-openai/openai/deployments/dep/chat/completions"
+OLLAMA = "/providers/ollama/v1/chat/completions"
+OLLAMA_CHAT = "/providers/ollama/v1/api/chat"
+OLLAMA_GENERATE = "/providers/ollama/v1/api/generate"
+ADAPTERS = {
+    "openai": OpenAIAdapter,
+    "azure-openai": AzureOpenAIAdapter,
+    "anthropic": AnthropicAdapter,
+    "ollama": OllamaAdapter,
+}
 BAD = "the IBAN is EG12 3456"
 GOOD = "it is sunny"
 
@@ -57,12 +70,33 @@ def _claude_answer(text):
     }
 
 
+def _ollama_prompt(text):
+    return {**_user(text), "stream": False}
+
+
+def _ollama_answer(text):
+    return {
+        "message": {"role": "assistant", "content": text},
+        "prompt_eval_count": 11,
+        "eval_count": 5,
+    }
+
+
 ROUTES = [
     pytest.param(CHAT, _user, _chat_answer, id="openai-chat"),
     pytest.param(
         RESPONSES, lambda t: {"input": t}, _responses_answer, id="openai-responses"
     ),
     pytest.param(MESSAGES, _user, _claude_answer, id="claude"),
+    pytest.param(AZURE, _user, _chat_answer, id="azure"),
+    pytest.param(OLLAMA, _user, _chat_answer, id="ollama-openai"),
+    pytest.param(OLLAMA_CHAT, _ollama_prompt, _ollama_answer, id="ollama-chat"),
+    pytest.param(
+        OLLAMA_GENERATE,
+        lambda t: {"prompt": t, "stream": False},
+        lambda t: {"response": t, "prompt_eval_count": 11, "eval_count": 5},
+        id="ollama-generate",
+    ),
 ]
 
 
@@ -88,6 +122,14 @@ RESPONSES_STREAM = _sse(
         {"type": "response.completed", "response": _responses_answer("the IBAN")},
     ]
 )
+OLLAMA_STREAM = b"".join(
+    json.dumps(event).encode() + b"\n"
+    for event in (
+        {"message": {"role": "assistant", "content": "the IBAN is"}, "done": False},
+        {"message": {"role": "assistant", "content": " EG12 3456"}, "done": False},
+        {**_ollama_answer(""), "done": True},
+    )
+)
 CLAUDE_STREAM = _sse(
     [
         {
@@ -110,8 +152,13 @@ CLAUDE_STREAM = _sse(
 
 
 @pytest.fixture()
-def call(db_session, model_stack, make_proxy):
+def call(db_session, model_stack, make_proxy, monkeypatch):
     """Send one request with a DENY rule on, and return (response, upstream)."""
+    monkeypatch.setattr(settings, "provider_gateway_ollama_enabled", True)
+    # Azure takes the model from the deployment in the path.
+    monkeypatch.setattr(
+        AzureOpenAIAdapter, "_deployment", lambda *_: model_stack["model_name"]
+    )
     system_id = model_stack["system"].id
     PolicyCollectionService(db_session).create_content_rule(
         system_id,
@@ -137,7 +184,7 @@ def call(db_session, model_stack, make_proxy):
         RegistryService(db_session).set_content_rule_mode(
             model_stack["version"].id, mode
         )
-        adapter = OpenAIAdapter() if "/openai/" in path else AnthropicAdapter()
+        adapter = ADAPTERS[path.split("/")[2]]()
         # The model is registered under the test provider; only governance reads this.
         adapter.provider_name = "fakeprov"
 
@@ -236,6 +283,9 @@ async def test_observe_records_without_blocking(db_session, call, path, prompt, 
             RESPONSES, lambda t: {"input": t}, RESPONSES_STREAM, id="openai-responses"
         ),
         pytest.param(MESSAGES, _user, CLAUDE_STREAM, id="claude"),
+        pytest.param(AZURE, _user, CHAT_STREAM, id="azure"),
+        pytest.param(OLLAMA, _user, CHAT_STREAM, id="ollama-openai"),
+        pytest.param(OLLAMA_CHAT, _user, OLLAMA_STREAM, id="ollama-chat"),
     ],
 )
 async def test_stream_is_settled_and_observed_after_it_ends(
@@ -368,3 +418,48 @@ def test_openai_prompt_text(path, body, expected):
 )
 def test_claude_prompt_text(path, body, expected):
     assert _prompt(AnthropicAdapter(), path, body) == expected
+
+
+async def test_native_ollama_call_streams_unless_told_not_to(call):
+    response, _ = await call(OLLAMA_CHAT, _user("weather?"), OLLAMA_STREAM)
+    assert response.stream is not None
+    response, _ = await call(
+        OLLAMA_CHAT, _ollama_prompt("weather?"), _ollama_answer(GOOD)
+    )
+    assert response.stream is None
+
+
+@pytest.mark.parametrize(
+    ("adapter", "path", "checked"),
+    [
+        (AzureOpenAIAdapter, "/openai/deployments/dep/embeddings", False),
+        (AzureOpenAIAdapter, "/openai/v1/embeddings", False),
+        (AzureOpenAIAdapter, "/openai/v1/responses", True),
+        (OllamaAdapter, "/v1/embeddings", False),
+        (OllamaAdapter, "/v1/api/embed", False),
+        (OllamaAdapter, "/v1/api/generate", True),
+    ],
+)
+def test_embeddings_are_not_checked(adapter, path, checked):
+    name = "azure-openai" if adapter is AzureOpenAIAdapter else "ollama"
+    text = _prompt(adapter(), f"/providers/{name}{path}", {"input": "a document"})
+    assert text == ("[user] a document" if checked else None)
+
+
+@pytest.mark.parametrize(
+    ("base", "path", "expected"),
+    [
+        ("http://host:11434", OLLAMA, "http://host:11434/v1/chat/completions"),
+        ("http://host:11434/v1", OLLAMA, "http://host:11434/v1/chat/completions"),
+        (
+            "http://host:11434",
+            "/providers/ollama/v1/v1/chat/completions",
+            "http://host:11434/v1/chat/completions",
+        ),
+        ("http://host:11434", OLLAMA_CHAT, "http://host:11434/api/chat"),
+    ],
+)
+def test_ollama_upstream_url(base, path, expected):
+    request = ProxyRequest(method="POST", path=path, headers={}, body=b"{}")
+    credential = ProviderCredential(provider="ollama", base_url=base, headers={})
+    assert OllamaAdapter().upstream_url(request, credential) == expected
