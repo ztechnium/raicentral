@@ -16,8 +16,10 @@ from rai_gateway.core.authorization import (
     require_runtime_or_permission,
 )
 from rai_gateway.core.database import get_db
+from rai_gateway.core.deferred import evidence_writer
 from rai_gateway.mcp_gateway.domain import McpGatewayError, McpToolCallRequest
 from rai_gateway.mcp_gateway.service import McpGatewayService
+from rai_gateway.runtime_enforcement.service import RuntimeEnforcementService
 
 router = APIRouter(prefix="/v1/mcp-gateway", tags=["mcp-gateway"])
 
@@ -87,7 +89,9 @@ def call_mcp_gateway_tool(
             },
         )
     try:
-        result = McpGatewayService(db).call_tool(
+        result = McpGatewayService(
+            db, enforcement=RuntimeEnforcementService(db, deferred=evidence_writer())
+        ).call_tool(
             McpToolCallRequest(
                 mcp_server_id=mcp_server_id,
                 tool_id=body.tool_id,

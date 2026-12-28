@@ -233,8 +233,8 @@ class Settings(BaseSettings):
     provider_gateway_verify_tls: bool = True
     provider_gateway_ca_bundle_path: Optional[str] = None
     provider_gateway_drain_seconds: int = 30
-    # Write evidence, risk and search records of a gateway call right after the response
-    # instead of before it. Receipt, cost and budgets are always settled first.
+    # Write evidence, risk and search records of a gateway or MCP tool call right after
+    # the response instead of before it. Receipt, cost and budgets are always settled first.
     provider_gateway_defer_evidence: bool = True
     gateway_rollout_phase: str = "PROXY_OPTIONAL"
     provider_gateway_max_retries: int = 2
