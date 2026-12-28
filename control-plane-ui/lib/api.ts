@@ -304,26 +304,57 @@ async function request<T>(path: string, init?: RequestInit): Promise<ApiResponse
   return parseResponse<T>(response);
 }
 
-export function apiGet<T>(path: string): Promise<ApiResponse<T>> {
-  return request<T>(path);
+// GETs that are on the wire right now. The shell, its providers and the page often ask for
+// the same list at the same moment; they share one request instead of repeating it. Only a
+// request that just left is shared: an older one could miss a write made since.
+const SHARE_WINDOW_MS = 100;
+const getsInFlight = new Map<string, { sentAt: number; response: Promise<ApiResponse<unknown>> }>();
+
+export async function apiGet<T>(path: string): Promise<ApiResponse<T>> {
+  const token =
+    typeof window === "undefined" ? "" : window.localStorage.getItem(ADMIN_AUTH_TOKEN_STORAGE_KEY);
+  const key = `${token ?? ""} ${path}`;
+  const shared = getsInFlight.get(key);
+  if (shared && Date.now() - shared.sentAt < SHARE_WINDOW_MS) {
+    const response = (await shared.response) as ApiResponse<T>;
+    // Each caller owns its data: some sort or edit the list they get.
+    return { ...response, data: structuredClone(response.data) };
+  }
+
+  const pending = { sentAt: Date.now(), response: request<T>(path) };
+  getsInFlight.set(key, pending);
+  try {
+    return await pending.response;
+  } finally {
+    if (getsInFlight.get(key) === pending) getsInFlight.delete(key);
+  }
+}
+
+/** A write must be visible to the next read, so that read never joins an older GET. */
+async function write<T>(path: string, init: RequestInit): Promise<ApiResponse<T>> {
+  try {
+    return await request<T>(path, init);
+  } finally {
+    getsInFlight.clear();
+  }
 }
 
 export function apiPost<T>(path: string, body: unknown): Promise<ApiResponse<T>> {
-  return request<T>(path, {
+  return write<T>(path, {
     method: "POST",
     body: JSON.stringify(body),
   });
 }
 
 export function apiPut<T>(path: string, body: unknown): Promise<ApiResponse<T>> {
-  return request<T>(path, {
+  return write<T>(path, {
     method: "PUT",
     body: JSON.stringify(body),
   });
 }
 
 export function apiPatch<T>(path: string, body: unknown): Promise<ApiResponse<T>> {
-  return request<T>(path, {
+  return write<T>(path, {
     method: "PATCH",
     body: JSON.stringify(body),
   });
@@ -336,7 +367,7 @@ async function unwrapResponse<T>(promise: Promise<ApiResponse<T>>): Promise<T> {
 }
 
 export function apiDelete<T>(path: string): Promise<ApiResponse<T>> {
-  return request<T>(path, { method: "DELETE" });
+  return write<T>(path, { method: "DELETE" });
 }
 
 export function adminLogin(payload: { email: string; password: string }) {

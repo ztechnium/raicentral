@@ -99,17 +99,16 @@ class RuntimeEnforcementService:
             [MCPToolExecutionAdapter(db)]
         )
 
-    def _project_evidence(self, receipt_id: UUID | None) -> None:
+    def _project_evidence(self, receipt_id: UUID | None) -> UUID | None:
         """Best-effort WP5 trajectory projection; never fails the enforcement path."""
         if not receipt_id:
-            return
+            return None
         from rai_gateway.evidence.service import TrajectoryService
 
         trajectory = TrajectoryService(self._db).project_receipt_safe(receipt_id)
-        self._project_risk(
-            receipt_id,
-            trajectory_id=trajectory.id if trajectory is not None else None,
-        )
+        trajectory_id = trajectory.id if trajectory is not None else None
+        self._project_risk(receipt_id, trajectory_id=trajectory_id)
+        return trajectory_id
 
     def _project_risk(
         self, receipt_id: UUID, *, trajectory_id: UUID | None = None
@@ -425,11 +424,15 @@ class RuntimeEnforcementService:
         downstream_reference: str | None = None,
         safe_result_metadata: dict[str, Any] | None = None,
         execution_status: str | None = None,
+        project: bool = True,
     ) -> bool:
         """Record the actual gateway-observed outcome on an existing receipt.
 
         Idempotent: a receipt already in a terminal execution state is left
         untouched and ``False`` is returned.
+
+        With ``project=False`` the receipt, cost and budgets are settled here and the
+        caller runs :meth:`project_gateway_execution` afterwards.
         """
         receipt = self._repo.get_receipt(receipt_id)
         if receipt is None:
@@ -470,7 +473,8 @@ class RuntimeEnforcementService:
             self._db.commit()
         else:
             self._release_finops_on_failed_gateway_execution(receipt, meta)
-        self._project_evidence(receipt.id)
+        if project:
+            self._project_evidence(receipt.id)
         log_admin_audit(
             trace_id=receipt.trace_id or receipt.correlation_id or generate_trace_id(),
             actor_user_id="runtime",
@@ -485,6 +489,10 @@ class RuntimeEnforcementService:
             },
         )
         return True
+
+    def project_gateway_execution(self, receipt_id: UUID) -> UUID | None:
+        """Derived records (trajectory, risk, search) of a finalized receipt."""
+        return self._project_evidence(receipt_id)
 
     def _enforce(
         self,
@@ -605,7 +613,10 @@ class RuntimeEnforcementService:
             )
 
         try:
-            policy_decision = self._policy.evaluate(authority, action)
+            # The authority was validated just above.
+            policy_decision = self._policy.evaluate(
+                authority, action, authority_validated=True
+            )
         except ApprovalDeniedError as exc:
             return self._deny(
                 request,
@@ -778,7 +789,9 @@ class RuntimeEnforcementService:
             }
 
         try:
-            requirement = self._requirement.evaluate(authority, action)
+            requirement = self._requirement.evaluate(
+                authority, action, policy_decision=policy_decision
+            )
         except Exception as exc:
             from rai_gateway.core.config import settings
 

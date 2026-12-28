@@ -31,6 +31,8 @@ def record_outcomes(
     session: Session,
     receipt_id: UUID,
     outcomes: list[tuple[str, Outcome, bool]],
+    *,
+    trajectory_id: UUID | None = None,
 ) -> None:
     """``outcomes`` is ``[(direction, outcome, enforced)]``. Best effort.
 
@@ -55,7 +57,9 @@ def record_outcomes(
             .first()
         )
         evidence = TrajectoryService(session)
-        trajectory = evidence.project_receipt(receipt_id) if receipt else None
+        trajectory = (
+            evidence.trajectory_of(receipt_id, trajectory_id) if receipt else None
+        )
         if trajectory is None:
             return
         for direction, outcome, enforced in outcomes:

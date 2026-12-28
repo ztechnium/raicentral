@@ -9,6 +9,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from rai_gateway.core.row_lookup import RowLookup
 from rai_gateway.evidence.correlation import (
     build_session_key,
     extract_client_session_fields,
@@ -1022,6 +1023,7 @@ class TrajectoryService:
         provider: str | None = None,
         prompt_id: str | None = None,
         prompt_version: int | None = None,
+        trajectory_id: UUID | None = None,
     ) -> None:
         """Persist gateway-observed prompt/response per the agent version's policy.
 
@@ -1056,7 +1058,7 @@ class TrajectoryService:
         )
         if not any(kind in wanted for _, kind, _, text in items if text):
             return
-        trajectory = self.project_receipt(receipt_id)
+        trajectory = self.trajectory_of(receipt_id, trajectory_id)
         if trajectory is None:
             return
         for event_type, kind, field, text in items:
@@ -1116,6 +1118,13 @@ class TrajectoryService:
                 },
                 synchronize_session=False,
             )
+
+    def trajectory_of(
+        self, receipt_id: UUID, trajectory_id: UUID | None = None
+    ) -> RuntimeTrajectory | None:
+        """Trajectory of a receipt; ``trajectory_id`` when it is already projected."""
+        found = self._repo.get_trajectory(trajectory_id) if trajectory_id else None
+        return found or self.project_receipt(receipt_id)
 
     def project_receipt_safe(self, receipt_id: UUID) -> RuntimeTrajectory | None:
         """Best-effort projection that never raises into the WP4 path."""
@@ -1792,7 +1801,11 @@ class TrajectoryService:
     # ------------------------------------------------------------------
 
     def serialize_trajectory_summary(
-        self, trajectory: RuntimeTrajectory, *, enrich_names: bool = True
+        self,
+        trajectory: RuntimeTrajectory,
+        *,
+        enrich_names: bool = True,
+        rows: RowLookup | None = None,
     ) -> dict[str, Any]:
         summary: dict[str, Any] = {
             "id": str(trajectory.id),
@@ -1841,7 +1854,7 @@ class TrajectoryService:
             else None,
         }
         if enrich_names:
-            summary.update(self._resolve_display_names(trajectory))
+            summary.update(self._resolve_display_names(trajectory, rows))
             delegation = summary.get("delegation")
             if (
                 not summary.get("delegation_id")
@@ -1851,52 +1864,70 @@ class TrajectoryService:
                 summary["delegation_id"] = delegation["id"]
         return summary
 
-    def _resolve_display_names(self, trajectory: RuntimeTrajectory) -> dict[str, Any]:
+    def serialize_trajectory_summaries(
+        self, trajectories: list[RuntimeTrajectory]
+    ) -> list[dict[str, Any]]:
+        """``serialize_trajectory_summary`` for a page, without queries per row."""
+        rows = self._display_name_rows(trajectories)
+        return [self.serialize_trajectory_summary(t, rows=rows) for t in trajectories]
+
+    def _display_name_rows(self, trajectories: list[RuntimeTrajectory]) -> RowLookup:
+        """Read what :meth:`_resolve_display_names` needs for these trajectories."""
         from rai_gateway.models.client_hooks import RuntimeClientIntegration
         from rai_gateway.models.identity import AgentRuntimeIdentity, DelegationGrant
         from rai_gateway.models.productization import SdkSession
         from rai_gateway.models.registry import Agent, AgentVersion, AISystem
 
-        system = (
-            self._db.query(AISystem)
-            .filter(AISystem.id == trajectory.ai_system_id)
-            .first()
+        rows = RowLookup(self._db)
+        rows.load(AISystem, [t.ai_system_id for t in trajectories])
+        rows.load(Agent, [t.agent_id for t in trajectories])
+        rows.load(AgentVersion, [t.agent_version_id for t in trajectories])
+        rows.load(AgentRuntimeIdentity, [t.runtime_identity_id for t in trajectories])
+        rows.load(
+            RuntimeClientIntegration, [t.client_integration_id for t in trajectories]
         )
-        agent = self._db.query(Agent).filter(Agent.id == trajectory.agent_id).first()
-        version = (
-            self._db.query(AgentVersion)
-            .filter(AgentVersion.id == trajectory.agent_version_id)
-            .first()
-        )
-        identity = (
-            self._db.query(AgentRuntimeIdentity)
-            .filter(AgentRuntimeIdentity.id == trajectory.runtime_identity_id)
-            .first()
-        )
-        client_type = None
-        if trajectory.client_integration_id:
-            integration = (
-                self._db.query(RuntimeClientIntegration)
-                .filter(RuntimeClientIntegration.id == trajectory.client_integration_id)
-                .first()
-            )
-            client_type = integration.client_type if integration else None
+        ids = [t.id for t in trajectories]
+        sessions = {
+            row.trajectory_id: row
+            for row in self._db.query(SdkSession)
+            .distinct(SdkSession.trajectory_id)
+            .filter(SdkSession.trajectory_id.in_(ids))
+            .order_by(SdkSession.trajectory_id, SdkSession.created_at.desc())
+            .all()
+        }
+        hints = self._repo.event_hints(ids)
+        for trajectory_id in ids:
+            rows.put(("sdk_session", trajectory_id), sessions.get(trajectory_id))
+            rows.put(("event_hints", trajectory_id), hints.get(trajectory_id, []))
+        rows.load(DelegationGrant, [t.delegation_id for t in trajectories])
+        return rows
 
-        sdk_session = (
-            self._db.query(SdkSession)
-            .filter(SdkSession.trajectory_id == trajectory.id)
-            .order_by(SdkSession.created_at.desc())
-            .first()
+    def _resolve_display_names(
+        self, trajectory: RuntimeTrajectory, rows: RowLookup | None = None
+    ) -> dict[str, Any]:
+        from rai_gateway.models.client_hooks import RuntimeClientIntegration
+        from rai_gateway.models.identity import AgentRuntimeIdentity, DelegationGrant
+        from rai_gateway.models.registry import Agent, AgentVersion, AISystem
+
+        rows = rows or self._display_name_rows([trajectory])
+        system = rows.get(AISystem, trajectory.ai_system_id)
+        agent = rows.get(Agent, trajectory.agent_id)
+        version = rows.get(AgentVersion, trajectory.agent_version_id)
+        identity = rows.get(AgentRuntimeIdentity, trajectory.runtime_identity_id)
+        integration = rows.get(
+            RuntimeClientIntegration, trajectory.client_integration_id
         )
+        client_type = integration.client_type if integration else None
+
+        sdk_session = rows.once(("sdk_session", trajectory.id), lambda: None)
         if not client_type and sdk_session is not None:
             client_type = "sdk"
+        # [(event_type, client_type, delegation_id)] of its first events, in order.
+        hints = rows.once(("event_hints", trajectory.id), list)
         if not client_type:
-            for event in self._repo.list_events(trajectory.id, limit=50):
-                payload = event.payload if isinstance(event.payload, dict) else {}
-                raw = payload.get("client_type")
-                if isinstance(raw, str) and raw.strip():
-                    client_type = raw.strip()
-                    break
+            client_type = next(
+                (raw.strip() for _, raw, _ in hints if raw and raw.strip()), None
+            )
 
         delegation = None
         delegation_id = trajectory.delegation_id
@@ -1905,12 +1936,8 @@ class TrajectoryService:
         if not delegation_id:
             # Backfill display from AUTHORITY_RESOLVED when the row was created
             # before observation/enforcement stamped trajectory.delegation_id.
-            for event in self._repo.list_events(trajectory.id, limit=100):
-                if event.event_type != EvidenceEventType.AUTHORITY_RESOLVED.value:
-                    continue
-                payload = event.payload if isinstance(event.payload, dict) else {}
-                raw = payload.get("delegation_id")
-                if not raw:
+            for event_type, _, raw in hints:
+                if event_type != EvidenceEventType.AUTHORITY_RESOLVED.value or not raw:
                     continue
                 try:
                     delegation_id = UUID(str(raw))
@@ -1919,24 +1946,23 @@ class TrajectoryService:
                 break
         if not delegation_id and trajectory.runtime_identity_id:
             # Last resort: most recent ACTIVE grant for this runtime identity.
-            grant_row = (
-                self._db.query(DelegationGrant)
-                .filter(
-                    DelegationGrant.delegate_runtime_identity_id
-                    == trajectory.runtime_identity_id,
-                    DelegationGrant.status == "ACTIVE",
-                )
-                .order_by(DelegationGrant.created_at.desc())
-                .first()
+            grant_row = rows.once(
+                ("active_grant", trajectory.runtime_identity_id),
+                lambda: (
+                    self._db.query(DelegationGrant)
+                    .filter(
+                        DelegationGrant.delegate_runtime_identity_id
+                        == trajectory.runtime_identity_id,
+                        DelegationGrant.status == "ACTIVE",
+                    )
+                    .order_by(DelegationGrant.created_at.desc())
+                    .first()
+                ),
             )
             if grant_row:
                 delegation_id = grant_row.id
         if delegation_id:
-            grant = (
-                self._db.query(DelegationGrant)
-                .filter(DelegationGrant.id == delegation_id)
-                .first()
-            )
+            grant = rows.get(DelegationGrant, delegation_id)
             if grant:
                 delegation = {
                     "id": str(grant.id),

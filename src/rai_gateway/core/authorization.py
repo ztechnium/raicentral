@@ -142,9 +142,9 @@ def load_permissions_for_roles(db: Session, role_ids: list[str]) -> frozenset[st
         return frozenset()
 
     # Ensure catalog roles exist (idempotent seed).
-    from rai_gateway.services.admin_console import _ensure_default_rbac_seed
+    from rai_gateway.services.admin_console import ensure_rbac_ready
 
-    _ensure_default_rbac_seed(db)
+    ensure_rbac_ready(db)
 
     rows = db.query(RolePermission).filter(RolePermission.role_id.in_(role_ids)).all()
     return frozenset(row.permission for row in rows)
@@ -242,11 +242,11 @@ def require_user(
     from rai_gateway.core.config import settings
     from rai_gateway.models.database import UserAccount
     from rai_gateway.services.admin_console import (
-        _ensure_bootstrap_admin,
         _extract_bearer_token,
+        ensure_bootstrap_ready,
     )
 
-    _ensure_bootstrap_admin(db)
+    ensure_bootstrap_ready(db)
 
     bearer_token = None
     if authorization and authorization.strip():

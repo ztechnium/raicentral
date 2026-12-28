@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import os
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Any, Mapping
 from urllib.parse import quote
 
@@ -482,6 +483,28 @@ def generate_text(
     )
 
 
+@lru_cache(maxsize=1)
+def _http_client() -> httpx.Client:
+    """One client for all calls, so a call reuses an open connection.
+
+    With Content Rules on the prompt and the response every governed call asks the
+    model twice; a new TCP and TLS handshake each time is pure added latency.
+    """
+    return httpx.Client(
+        limits=httpx.Limits(
+            max_connections=100, max_keepalive_connections=20, keepalive_expiry=60
+        )
+    )
+
+
+def _post(url: str, **kwargs: Any) -> httpx.Response:
+    try:
+        return _http_client().post(url, **kwargs)
+    except (httpx.RemoteProtocolError, httpx.ReadError, httpx.WriteError):
+        # The server closed the idle connection just as it was reused.
+        return _http_client().post(url, **kwargs)
+
+
 def generate_json_text(
     cfg: AIConfig,
     *,
@@ -525,7 +548,7 @@ def generate_json_text(
     )
     timeout = timeout_seconds or cfg.timeout_seconds
     try:
-        response = httpx.post(
+        response = _post(
             url,
             headers=headers,
             content=json.dumps(body).encode("utf-8"),

@@ -10,7 +10,7 @@ from contextlib import nullcontext
 import httpx
 import pytest
 
-from provider_gateway.fakes import StaticResolver, Upstream
+from provider_gateway.fakes import StaticResolver, Upstream, finish_background
 from rai_gateway.core.config import settings
 from rai_gateway.identity.service import CredentialService, RuntimeIdentityService
 from rai_gateway.provider_gateway.adapters.openai import OpenAIAdapter
@@ -357,6 +357,7 @@ async def test_wp21_streaming_not_cached(wp21_stack, make_wp21_proxy) -> None:
     chunks = []
     async for chunk in first.stream:
         chunks.append(chunk)
+    await finish_background(proxy)
     assert len(upstream.requests) == 1
 
     second = await proxy.handle(
@@ -366,6 +367,7 @@ async def test_wp21_streaming_not_cached(wp21_stack, make_wp21_proxy) -> None:
     assert second.stream is not None
     async for _ in second.stream:
         pass
+    await finish_background(proxy)
     assert len(upstream.requests) == 2
 
 

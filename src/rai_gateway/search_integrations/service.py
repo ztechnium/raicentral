@@ -180,6 +180,9 @@ class SearchIntegrationService:
             row.sync_logs = sync_logs
             row.use_for_search = use_for_search
         self._db.flush()
+        from rai_gateway.search_integrations.indexer import forget_indexing_target
+
+        forget_indexing_target(self._db)
         return self._serialize(row)
 
     def delete_integration(self, integration_id: UUID) -> None:

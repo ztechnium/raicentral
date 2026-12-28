@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from rai_gateway.models.evidence import (
@@ -171,9 +172,35 @@ def _apply_trajectory_filters(
     return query
 
 
+_FRESH_KEY = "evidence_fresh_trajectory"
+
+
+@dataclass(slots=True)
+class _FreshTrajectory:
+    trajectory_id: UUID
+    transaction: Any
+    events: dict[tuple[str, str, str], EvidenceEvent] = field(default_factory=dict)
+    relations: dict[tuple[str, ...], EvidenceRelation] = field(default_factory=dict)
+
+
 class EvidenceRepository:
     def __init__(self, db: Session) -> None:
         self._db = db
+
+    def _fresh(self, trajectory_id: UUID) -> _FreshTrajectory | None:
+        """What was written to a trajectory created in the current transaction.
+
+        Nobody else can see such a trajectory, so its idempotency, sequence and relation
+        lookups are answered from here instead of three queries per event.
+        """
+        fresh = self._db.info.get(_FRESH_KEY)
+        if (
+            fresh is None
+            or fresh.trajectory_id != trajectory_id
+            or fresh.transaction is not self._db.get_transaction()
+        ):
+            return None
+        return fresh
 
     def _owned_trajectory_query(
         self,
@@ -254,6 +281,9 @@ class EvidenceRepository:
         trajectory = RuntimeTrajectory(**fields)
         self._db.add(trajectory)
         self._db.flush()
+        self._db.info[_FRESH_KEY] = _FreshTrajectory(
+            trajectory.id, self._db.get_transaction()
+        )
         return trajectory
 
     def update_trajectory(self, trajectory: RuntimeTrajectory, **fields: Any) -> None:
@@ -303,6 +333,9 @@ class EvidenceRepository:
         source_reference: str,
         event_type: str,
     ) -> EvidenceEvent | None:
+        fresh = self._fresh(trajectory_id)
+        if fresh is not None:
+            return fresh.events.get((source_type, source_reference, event_type))
         return (
             self._db.query(EvidenceEvent)
             .filter(
@@ -315,6 +348,9 @@ class EvidenceRepository:
         )
 
     def next_sequence_number(self, trajectory_id: UUID) -> int:
+        fresh = self._fresh(trajectory_id)
+        if fresh is not None:
+            return len(fresh.events) + 1
         current = (
             self._db.query(EvidenceEvent.sequence_number)
             .filter(EvidenceEvent.trajectory_id == trajectory_id)
@@ -327,6 +363,10 @@ class EvidenceRepository:
         event = EvidenceEvent(**fields)
         self._db.add(event)
         self._db.flush()
+        fresh = self._fresh(event.trajectory_id)
+        if fresh is not None:
+            key = (event.source_type, event.source_reference, event.event_type)
+            fresh.events[key] = event
         return event
 
     def list_events(
@@ -348,6 +388,36 @@ class EvidenceRepository:
             .all()
         )
 
+    def event_hints(
+        self, trajectory_ids: list[UUID], *, first: int = 100
+    ) -> dict[UUID, list[tuple[str, str | None, str | None]]]:
+        """``(event_type, client_type, delegation_id)`` of the first events that carry
+        a client type or a resolved delegation, without loading event payloads."""
+        client_type = EvidenceEvent.payload["client_type"].as_string()
+        delegation_id = EvidenceEvent.payload["delegation_id"].as_string()
+        hints: dict[UUID, list[tuple[str, str | None, str | None]]] = {}
+        for trajectory_id, event_type, client, delegation in (
+            self._db.query(
+                EvidenceEvent.trajectory_id,
+                EvidenceEvent.event_type,
+                client_type,
+                delegation_id,
+            )
+            .filter(
+                EvidenceEvent.trajectory_id.in_(trajectory_ids),
+                EvidenceEvent.sequence_number <= first,
+                or_(client_type.is_not(None), delegation_id.is_not(None)),
+            )
+            .order_by(
+                EvidenceEvent.trajectory_id,
+                EvidenceEvent.sequence_number.asc(),
+                EvidenceEvent.occurred_at.asc(),
+            )
+            .all()
+        ):
+            hints.setdefault(trajectory_id, []).append((event_type, client, delegation))
+        return hints
+
     # --- Relations --------------------------------------------------------
 
     def get_relation(
@@ -360,6 +430,17 @@ class EvidenceRepository:
         target_entity_type: str,
         target_entity_id: str,
     ) -> EvidenceRelation | None:
+        fresh = self._fresh(trajectory_id)
+        if fresh is not None:
+            return fresh.relations.get(
+                (
+                    source_entity_type,
+                    source_entity_id,
+                    relation_type,
+                    target_entity_type,
+                    target_entity_id,
+                )
+            )
         return (
             self._db.query(EvidenceRelation)
             .filter(
@@ -377,6 +458,16 @@ class EvidenceRepository:
         relation = EvidenceRelation(**fields)
         self._db.add(relation)
         self._db.flush()
+        fresh = self._fresh(relation.trajectory_id)
+        if fresh is not None:
+            key = (
+                relation.source_entity_type,
+                relation.source_entity_id,
+                relation.relation_type,
+                relation.target_entity_type,
+                relation.target_entity_id,
+            )
+            fresh.relations[key] = relation
         return relation
 
     def list_relations(self, trajectory_id: UUID) -> list[EvidenceRelation]:

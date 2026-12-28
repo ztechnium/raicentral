@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Mapping
 from typing import Any
 
@@ -23,6 +24,12 @@ from rai_gateway.provider_gateway.domain import (
 from rai_gateway.runtime_enforcement.gateway_action import GatewayAction
 
 UPSTREAM_KEY = "gateway-held-upstream-key"
+
+
+async def finish_background(proxy) -> None:
+    """Wait for what a proxy records after the reply, while the test session is open."""
+    while proxy._bg_tasks:
+        await asyncio.gather(*list(proxy._bg_tasks))
 
 
 class FakeUsageCollector(StreamUsageCollector):

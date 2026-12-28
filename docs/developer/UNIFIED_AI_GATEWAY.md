@@ -82,6 +82,34 @@ bedrock = boto3.client(
 
 Successful and failed governed calls finalize a **receipt**. The response may include `x-rai-receipt-id`. Receipts store digests, usage, status, and FinOps metadata — **not** prompt or completion bodies.
 
+## Content Rules
+
+Content Rules read the prompt and the answer of a call. They apply when the AI system has a
+content evaluator and enabled rules, by the agent version's mode: `ENFORCE` (default),
+`OBSERVE` or `OFF`.
+
+| Route | Prompt | Answer | Streamed answer |
+| --- | --- | --- | --- |
+| OpenAI: Chat Completions, Responses, Completions | yes | yes | recorded only |
+| Anthropic: Messages, Message Batches | yes | Messages only | recorded only |
+| Google AI, Vertex AI, Bedrock | yes | yes | recorded only |
+| Azure OpenAI | yes | yes | recorded only |
+| Ollama: OpenAI-compatible, `/api/chat`, `/api/generate` | yes | yes | recorded only |
+
+- In `ENFORCE` a violation answers `403 CONTENT_POLICY_DENIED`. A refused prompt never
+  reaches the provider.
+- A streamed answer is already with the client when it can be judged. It is evaluated after
+  the stream ends and recorded on the trajectory, not blocked.
+- The rules see text, including tool results and text documents in the conversation. They do
+  not see images, audio, encoded files, tool call arguments, or content the provider stores
+  (`previous_response_id`, uploaded files).
+- Not checked, because they generate no answer: embeddings, OpenAI `moderations` and
+  Anthropic `messages/count_tokens`.
+- Ollama's native `/api/chat` and `/api/generate` stream unless the request says
+  `"stream": false`, so without it the answer is recorded, not blocked.
+
+See [Gateway latency](../operations/GATEWAY_LATENCY.md) for what evaluation costs per call.
+
 ## Cost attribution
 
 On allowed executions, `execution_report.finops` carries:

@@ -274,7 +274,7 @@ def test_generate_json_text_sends_provider_request(env, monkeypatch):
             },
         )
 
-    monkeypatch.setattr(httpx, "post", fake_post)
+    monkeypatch.setattr("rai_gateway.core.ai_provider._post", fake_post)
     result = ai_provider.generate_json_text(
         ai_provider.load_ai_config(), system="s", user="u"
     )
@@ -288,7 +288,8 @@ def test_generate_json_text_maps_failures(env, monkeypatch):
     env(rai_ai_provider="openai", rai_ai_model="m", rai_ai_api_key="k")
     cfg = ai_provider.load_ai_config()
     monkeypatch.setattr(
-        httpx, "post", lambda *a, **k: httpx.Response(401, json={"error": "bad key"})
+        "rai_gateway.core.ai_provider._post",
+        lambda *a, **k: httpx.Response(401, json={"error": "bad key"}),
     )
     with pytest.raises(ai_provider.AIProviderError) as err:
         ai_provider.generate_json_text(cfg, system="s", user="u")
@@ -297,7 +298,7 @@ def test_generate_json_text_maps_failures(env, monkeypatch):
     def boom(*a, **k):
         raise httpx.ReadTimeout("slow")
 
-    monkeypatch.setattr(httpx, "post", boom)
+    monkeypatch.setattr("rai_gateway.core.ai_provider._post", boom)
     with pytest.raises(ai_provider.AIProviderError) as err:
         ai_provider.generate_json_text(cfg, system="s", user="u")
     assert err.value.kind == "timeout"

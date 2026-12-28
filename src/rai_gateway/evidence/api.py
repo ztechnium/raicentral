@@ -115,7 +115,7 @@ def list_trajectories(
     svc = TrajectoryService(db)
     rows = svc.list_trajectories(limit=limit, offset=offset, **filters)
     total = svc.count_trajectories(**filters)
-    items = [svc.serialize_trajectory_summary(row) for row in rows]
+    items = svc.serialize_trajectory_summaries(rows)
     from rai_gateway.finops.metering import RuntimeMeteringService
 
     economics = RuntimeMeteringService(db).summarize_trajectories(
@@ -183,7 +183,7 @@ def list_purge_eligible_trajectories(
     svc = TrajectoryService(db)
     rows = EvidenceRetentionService(db).list_eligible_for_purge(limit=limit)
     return {
-        "items": [svc.serialize_trajectory_summary(row) for row in rows],
+        "items": svc.serialize_trajectory_summaries(rows),
         "limit": limit,
     }
 

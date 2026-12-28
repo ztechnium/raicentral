@@ -124,7 +124,11 @@ class ContentEvaluationService:
         trajectory_id: UUID | None = None,
         use_cache: bool = True,
         test_only: bool = False,
+        release_connection: bool = False,
     ) -> dict[str, Any]:
+        """``release_connection``: commit before the model call, so the pooled database
+        connection is not held while waiting for it. Only for a caller that owns the
+        session and has nothing half-done in it."""
         config_row = self._repo.get_evaluator_config(ai_system_id)
         if not config_row or not config_row.enabled:
             return {
@@ -177,9 +181,12 @@ class ContentEvaluationService:
             ai_system_context={"ai_system_id": str(ai_system_id)},
         )
 
+        if release_connection:
+            self._db.commit()
+
         started = time.monotonic()
         try:
-            provider = get_provider(config_row.provider)
+            provider = get_provider(provider_cfg.provider)
             structured = provider.evaluate(request, provider_cfg)
             latency_ms = int((time.monotonic() - started) * 1000)
             self._record_provider_success(config_row, latency_ms)

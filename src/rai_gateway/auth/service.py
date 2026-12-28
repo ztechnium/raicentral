@@ -25,6 +25,9 @@ from rai_gateway.models.database import AdminCredential, UserAccount, UserRole
 from rai_gateway.models.governance import OrganizationMembership
 from rai_gateway.models.productization import OrganizationOnboarding
 
+# ``last_used_at`` is informational; it is stored at this resolution.
+LAST_USED_RESOLUTION = timedelta(seconds=60)
+
 
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
@@ -438,8 +441,15 @@ def require_active_session(db: Session, session_id: str | None, user_id: str) ->
             error_code=ErrorCode.UNAUTHENTICATED,
             message="Session expired",
         )
-    session.last_used_at = _utcnow()
-    db.commit()
+    last_used_at = session.last_used_at
+    if last_used_at is not None and last_used_at.tzinfo is None:
+        last_used_at = last_used_at.replace(tzinfo=timezone.utc)
+    now = _utcnow()
+    # Writing on every request costs a commit and makes parallel requests of the same
+    # session wait for each other's row lock.
+    if last_used_at is None or now - last_used_at >= LAST_USED_RESOLUTION:
+        session.last_used_at = now
+        db.commit()
 
 
 def build_me_response(db: Session, user: UserAccount) -> dict[str, Any]:

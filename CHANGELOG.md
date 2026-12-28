@@ -27,6 +27,25 @@ and a vulnerability report as release assets. See the
 - Virtual key list/issue/get/revoke/usage now require authenticated human permissions. Request bodies cannot spoof the actor.
 
 
+### Performance
+
+- AI Gateway: the evidence trajectory, risk signals and search documents of an allowed call are written right after the response instead of before it. The receipt, cost, tokens and budgets are still settled first. `PROVIDER_GATEWAY_DEFER_EVIDENCE=false` restores the old order. See `docs/operations/GATEWAY_LATENCY.md`.
+- AI Gateway: the database connection goes back to the pool while the provider or the content evaluator answers. Slow model calls could use up the pool and make every page hang.
+- AI Gateway: database and DNS work no longer runs on the event loop, repeated policy, cache and evidence lookups are gone, and "last used" times of credentials, runtime identities, virtual keys and sessions are stored at most every 30 to 60 seconds, so they can lag by that much.
+- Guardrails scan long text about three times faster, with the same results.
+- Calls to the `RAI_AI_*` model, Content Rules included, reuse their connection instead of opening a new one each time.
+- Console: permissions are no longer re-seeded on every request, lists of receipts, executions, findings and trajectories no longer run queries per row, and the dashboard, risk trends and readiness count in SQL instead of loading every receipt, event or finding.
+- Console UI: pages send about 40% fewer requests. The same data asked for twice at once is loaded once, and finished onboarding is not checked again on every page.
+- Logs are plain JSON lines and follow `LOG_LEVEL`. A console formatter wrapped them and cost over 1 ms per line.
+
+### Fixed
+
+- Streamed Claude calls broke at the end of the stream: the receipt stayed open and tokens and cost were never recorded.
+- Streamed calls to the OpenAI Responses API now record tokens and cost.
+- The Ollama route works with `OLLAMA_ENDPOINT` set to the server root, its default. It called `/chat/completions` instead of `/v1/chat/completions`. Streamed native Ollama calls now record tokens.
+- An answer from the response cache is checked against the current Content Rules.
+- A response that passed its Content Rules now shows that result on the trajectory. Only blocked responses were recorded, and the others stayed in memory.
+
 ### Added
 
 - `TENANCY_MODE=multi` isolates the registry and everything attached to it: AI systems, agents, evidence, risk, governance, guardrail settings, catalogs, reports, onboarding and webhooks. Tenants shared them before. Existing records stay with the default tenant. Needs migration `d4e5f6a8b9c0`. See `docs/architecture/TENANT_ISOLATION.md`.
@@ -48,6 +67,7 @@ and a vulnerability report as release assets. See the
 
 ### Changed
 
+- **Content Rules now run on the OpenAI, Azure OpenAI, Anthropic and Ollama routes.** Rules on these routes had no effect before, and nothing said so. Agent versions in `ENFORCE` (the default) can start to refuse calls that passed until now, and each call waits for the evaluator. Set an agent version to `OBSERVE` first to see what its rules would block. Embeddings, moderations and Claude token counting are not checked. See `docs/developer/UNIFIED_AI_GATEWAY.md`.
 - **Breaking:** RaiCentral's own AI has one connection, `RAI_AI_*`, for the assistant, onboarding, content rules, `/v1/execute` (with or without retrieval) and the judge. No longer read: the `CONTENT_EVALUATOR_*` connection settings, `ONBOARDING_AI_TARGETS_JSON`, `ONBOARDING_AI_KEY_*`, `ONBOARDING_AI_PROBE_TIMEOUT_SECONDS`, `RAI_AI_MODELS`, `LLM_PROVIDER` and `LLM_PROVIDER_MODEL`. Startup logs the old ones it finds, and production does not start if content rules would lose their model. Provider keys for agent traffic are unchanged. See `docs/MULTI_PROVIDER_SETUP.md`.
 - **Breaking:** `/v1/execute` no longer tries OpenAI when the provider a prompt names fails; list it in `fallback_providers`. A prompt that names a provider other than the `RAI_AI_*` one needs a `default_model`.
 - **Breaking:** `PUT /v1/content-evaluator/config` accepts only the offline `mock` and refuses keys, `PUT /v1/productization/onboarding/ai-configuration` is removed, and `default_provider` / `default_model` are gone from `/admin/api/provider-settings`.

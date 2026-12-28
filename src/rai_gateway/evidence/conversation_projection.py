@@ -377,10 +377,7 @@ class ConversationProjectionService:
         traj_svc = TrajectoryService(self._db)
         return {
             "conversation_id": str(conversation.id),
-            "items": [
-                traj_svc.serialize_trajectory_summary(row, enrich_names=True)
-                for row in items
-            ],
+            "items": traj_svc.serialize_trajectory_summaries(items),
             "next_cursor": next_cursor,
             "has_more": has_more,
             "limit": limit,

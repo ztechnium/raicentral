@@ -2,14 +2,20 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping
 from typing import Any
 
-from rai_gateway.provider_gateway.adapters.base import ProviderProtocolAdapter
+from rai_gateway.provider_gateway.adapters.base import (
+    ProviderProtocolAdapter,
+    StreamUsageCollector,
+)
 from rai_gateway.provider_gateway.adapters.common import (
+    content_text,
     declared_tool_names,
     load_json,
     strip_route_prefix,
+    turns_text,
     usage_from_mapping,
 )
 from rai_gateway.provider_gateway.domain import (
@@ -42,9 +48,33 @@ def _anthropic_usage_from_event(event: dict[str, Any]) -> UsageInfo | None:
     return None
 
 
-class AnthropicStreamUsageCollector:
+def anthropic_prompt_text(body: Mapping[str, Any]) -> str | None:
+    """Prompt of a Messages request, or of every request in a Message Batch."""
+    lines = [f"[system] {text}" for text in content_text(body.get("system"))]
+    lines.extend(turns_text(body.get("messages")))
+    lines.extend(content_text(body.get("prompt")))  # legacy /v1/complete
+    requests = body.get("requests")
+    for item in requests if isinstance(requests, list) else []:
+        params = item.get("params") if isinstance(item, dict) else None
+        if isinstance(params, dict):
+            lines.extend(filter(None, [anthropic_prompt_text(params)]))
+    return "\n".join(lines) or None
+
+
+def anthropic_response_text(response: Mapping[str, Any] | None) -> str | None:
+    if not response:
+        return None
+    parts = [*content_text(response.get("content"))]
+    parts.extend(content_text(response.get("completion")))
+    return "\n".join(parts) or None
+
+
+class AnthropicStreamCollector(StreamUsageCollector):
+    """Usage and response text of a Messages stream."""
+
     def __init__(self) -> None:
         self._usage: UsageInfo | None = None
+        self._text: dict[Any, list[str]] = {}
         self._buffer = b""
 
     def feed(self, chunk: bytes) -> None:
@@ -54,20 +84,34 @@ class AnthropicStreamUsageCollector:
             line = line.strip()
             if not line.startswith(b"data:"):
                 continue
-            payload = line[5:].strip()
             try:
-                import json
-
-                event = json.loads(payload)
+                event = json.loads(line[5:])
             except ValueError:
                 continue
             if isinstance(event, dict):
-                parsed = _anthropic_usage_from_event(event)
-                if parsed is not None:
-                    self._usage = parsed
+                self._observe(event)
+
+    def _observe(self, event: dict[str, Any]) -> None:
+        delta = event.get("delta")
+        if isinstance(delta, dict) and isinstance(delta.get("text"), str):
+            self._text.setdefault(event.get("index"), []).append(delta["text"])
+        parsed = _anthropic_usage_from_event(event)
+        if parsed is None:
+            return
+        if self._usage is None:
+            self._usage = parsed
+            return
+        # message_start reports the input, message_delta the final output count.
+        for name in ("model", "input_tokens", "output_tokens", "cached_input_tokens"):
+            value = getattr(parsed, name)
+            if value is not None:
+                setattr(self._usage, name, value)
 
     def usage(self) -> UsageInfo | None:
         return self._usage
+
+    def text(self) -> str | None:
+        return "\n".join("".join(parts) for parts in self._text.values()) or None
 
 
 class AnthropicAdapter(ProviderProtocolAdapter):
@@ -124,8 +168,19 @@ class AnthropicAdapter(ProviderProtocolAdapter):
     def is_streaming(self, request: ProxyRequest) -> bool:
         return bool(load_json(request.body).get("stream"))
 
-    def new_stream_usage_collector(self):
-        return AnthropicStreamUsageCollector()
+    def new_stream_usage_collector(self) -> StreamUsageCollector:
+        return AnthropicStreamCollector()
+
+    def extract_prompt_text(self, request: ProxyRequest) -> str | None:
+        endpoint = strip_route_prefix(request.path, ROUTE_PREFIX).strip("/")
+        if endpoint == "messages/count_tokens":
+            return None  # generates nothing; the message itself is checked when sent
+        return anthropic_prompt_text(load_json(request.body))
+
+    def extract_response_text(
+        self, response_body: Mapping[str, Any] | None
+    ) -> str | None:
+        return anthropic_response_text(response_body)
 
     def extract_usage(
         self, response_body: Mapping[str, Any] | None

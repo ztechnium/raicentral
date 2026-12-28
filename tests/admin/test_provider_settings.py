@@ -47,7 +47,7 @@ def test_connection_test_uses_the_shared_model(test_client, admin, shared, monke
         reply = {"candidates": [{"content": {"parts": [{"text": "Hello"}]}}]}
         return httpx.Response(200, json=reply)
 
-    monkeypatch.setattr(httpx, "post", post)
+    monkeypatch.setattr("rai_gateway.core.ai_provider._post", post)
     test = "/admin/api/providers/test"
     res = test_client.post(test, json={"provider": "gemini"}, headers=admin)
     assert res.status_code == 200, res.text

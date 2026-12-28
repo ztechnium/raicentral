@@ -6,7 +6,7 @@ import hashlib
 import hmac
 import re
 import secrets
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import UUID
 
@@ -37,6 +37,10 @@ class VirtualKeyError(Exception):
         super().__init__(message)
         self.code = code
         self.message = message
+
+
+# ``last_used_at`` is informational; it is stored at this resolution.
+LAST_USED_RESOLUTION = timedelta(seconds=30)
 
 
 def _utcnow() -> datetime:
@@ -315,9 +319,13 @@ class VirtualKeyService:
             return None
         if row.status != VirtualKeyStatus.ACTIVE.value:
             return None
-        row.last_used_at = _utcnow()
-        self._db.commit()
-        self._db.refresh(row)
+        now = _utcnow()
+        last_used = _as_utc(row.last_used_at)
+        # Informational only: a write per call would add a commit and a row lock that
+        # parallel calls of the same key wait for.
+        if last_used is None or now - last_used >= LAST_USED_RESOLUTION:
+            row.last_used_at = now
+            self._db.commit()
         return self._to_view(row)
 
     def check_scope(

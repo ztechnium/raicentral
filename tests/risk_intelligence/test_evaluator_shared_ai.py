@@ -62,7 +62,7 @@ def test_every_provider_goes_through_rai_ai(monkeypatch, provider, url, header, 
         seen.update(url=target, headers=headers, timeout=timeout, body=content.decode())
         return httpx.Response(200, json=reply)
 
-    monkeypatch.setattr(httpx, "post", post)
+    monkeypatch.setattr("rai_gateway.core.ai_provider._post", post)
     config = ProviderConfig(provider=provider, model="m", timeout_seconds=7)
     out = get_provider(provider).evaluate(REQUEST, config)
     assert out.evaluations[0].violated is True
@@ -71,7 +71,9 @@ def test_every_provider_goes_through_rai_ai(monkeypatch, provider, url, header, 
 
 
 def test_no_connection_fails_before_any_request(monkeypatch):
-    monkeypatch.setattr(httpx, "post", lambda *a, **k: pytest.fail("no request"))
+    monkeypatch.setattr(
+        "rai_gateway.core.ai_provider._post", lambda *a, **k: pytest.fail("no request")
+    )
     monkeypatch.setattr(settings, "llm_provider_api_key", "sk-agents")
     with pytest.raises(ContentEvaluatorError, match="RAI_AI_"):
         get_provider("openai").evaluate(REQUEST, ProviderConfig("openai", "m"))

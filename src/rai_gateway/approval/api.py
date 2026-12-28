@@ -288,7 +288,7 @@ def _serialize_detail(
 ) -> dict[str, Any]:
     data = _serialize_request(request, db, viewer=viewer)
     from rai_gateway.runtime_enforcement.receipt_serializer import (
-        serialize_receipt_summary,
+        serialize_receipt_summaries,
     )
     from rai_gateway.runtime_enforcement.repository import RuntimeEnforcementRepository
 
@@ -304,9 +304,9 @@ def _serialize_detail(
         }
         for r in related
     ]
-    data["related_enforcement_receipt_details"] = [
-        serialize_receipt_summary(r, db) for r in related
-    ]
+    data["related_enforcement_receipt_details"] = serialize_receipt_summaries(
+        related, db
+    )
     try:
         authority = consumption.resolve_authority_for_identity(
             request.runtime_identity_id,

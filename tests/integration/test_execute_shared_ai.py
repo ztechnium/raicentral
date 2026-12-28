@@ -22,7 +22,7 @@ def shared(monkeypatch):
             200, json={"content": [{"type": "text", "text": "Hello Sam"}]}
         )
 
-    monkeypatch.setattr(httpx, "post", post)
+    monkeypatch.setattr("rai_gateway.core.ai_provider._post", post)
     monkeypatch.setattr(settings, "rai_ai_provider", "anthropic")
     monkeypatch.setattr(settings, "rai_ai_model", "shared-model")
     monkeypatch.setattr(settings, "rai_ai_api_key", "sk-shared")

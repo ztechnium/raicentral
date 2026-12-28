@@ -8,6 +8,7 @@ from enum import StrEnum
 from typing import Any
 from uuid import UUID
 
+from sqlalchemy import func, literal_column
 from sqlalchemy.orm import Session
 
 from rai_gateway.evidence.domain import EvidenceEventType
@@ -111,6 +112,12 @@ def _bucket_start(ts: datetime, bucket_seconds: int) -> datetime:
     epoch = int(ts.timestamp())
     aligned = epoch - (epoch % bucket_seconds)
     return datetime.fromtimestamp(aligned, tz=timezone.utc)
+
+
+def _bucket_epoch(column: Any, bucket_seconds: int) -> Any:
+    """SQL form of :func:`_bucket_start`, as epoch seconds."""
+    seconds = int(bucket_seconds)
+    return func.floor(func.extract("epoch", column) / seconds) * seconds
 
 
 def list_behavior_observations(
@@ -253,65 +260,74 @@ def compute_risk_trends(
 
     # Observations by channel
     monitored = set().union(*CHANNEL_EVENT_TYPES.values())
+    # Counted per bucket in SQL: loading the events of a week made this the slowest read
+    # of the console on a busy gateway.
+    event_bucket = _bucket_epoch(EvidenceEvent.occurred_at, bucket_seconds)
     q_events = (
-        db.query(EvidenceEvent, RuntimeTrajectory)
+        db.query(event_bucket, EvidenceEvent.event_type, func.count(EvidenceEvent.id))
         .join(RuntimeTrajectory, EvidenceEvent.trajectory_id == RuntimeTrajectory.id)
         .filter(
             EvidenceEvent.event_type.in_(sorted(monitored)),
             EvidenceEvent.occurred_at >= since,
             EvidenceEvent.occurred_at <= until,
         )
+        .group_by(literal_column("1"), EvidenceEvent.event_type)
     )
     if ai_system_id is not None:
         q_events = q_events.filter(RuntimeTrajectory.ai_system_id == ai_system_id)
 
-    for event, _traj in q_events.all():
-        if not event.occurred_at:
-            continue
-        key = _bucket_start(event.occurred_at, bucket_seconds)
+    for epoch, event_type, count in q_events.all():
+        key = datetime.fromtimestamp(int(epoch), tz=timezone.utc)
         if key not in buckets:
             continue
-        ch = classify_event_type(event.event_type)
+        ch = classify_event_type(event_type)
         if ch == BehaviorChannel.INPUT:
-            buckets[key]["inputs"] += 1
+            buckets[key]["inputs"] += count
         elif ch == BehaviorChannel.OUTPUT:
-            buckets[key]["outputs"] += 1
+            buckets[key]["outputs"] += count
         elif ch == BehaviorChannel.ACTION:
-            buckets[key]["actions"] += 1
-        if event.event_type == EvidenceEventType.ACTION_DENIED.value:
-            buckets[key]["denies"] += 1
+            buckets[key]["actions"] += count
+        if event_type == EvidenceEventType.ACTION_DENIED.value:
+            buckets[key]["denies"] += count
 
     # Runtime findings
-    q_findings = db.query(RuntimeRiskFinding).filter(
-        RuntimeRiskFinding.created_at >= since,
-        RuntimeRiskFinding.created_at <= until,
+    q_findings = (
+        db.query(
+            _bucket_epoch(RuntimeRiskFinding.created_at, bucket_seconds),
+            RuntimeRiskFinding.severity,
+            func.count(RuntimeRiskFinding.id),
+        )
+        .filter(
+            RuntimeRiskFinding.created_at >= since,
+            RuntimeRiskFinding.created_at <= until,
+        )
+        .group_by(literal_column("1"), RuntimeRiskFinding.severity)
     )
     if ai_system_id is not None:
         q_findings = q_findings.filter(RuntimeRiskFinding.ai_system_id == ai_system_id)
-    for finding in q_findings.all():
-        if not finding.created_at:
-            continue
-        key = _bucket_start(finding.created_at, bucket_seconds)
+    for epoch, severity, count in q_findings.all():
+        key = datetime.fromtimestamp(int(epoch), tz=timezone.utc)
         if key not in buckets:
             continue
-        buckets[key]["findings"] += 1
-        if (finding.severity or "").upper() in {"HIGH", "CRITICAL"}:
-            buckets[key]["findings_high_critical"] += 1
+        buckets[key]["findings"] += count
+        if (severity or "").upper() in {"HIGH", "CRITICAL"}:
+            buckets[key]["findings_high_critical"] += count
 
     # Signals
-    q_signals = db.query(RiskSignal).filter(
-        RiskSignal.occurred_at >= since,
-        RiskSignal.occurred_at <= until,
+    q_signals = (
+        db.query(
+            _bucket_epoch(RiskSignal.occurred_at, bucket_seconds),
+            func.count(RiskSignal.id),
+        )
+        .filter(RiskSignal.occurred_at >= since, RiskSignal.occurred_at <= until)
+        .group_by(literal_column("1"))
     )
     if ai_system_id is not None:
         q_signals = q_signals.filter(RiskSignal.ai_system_id == ai_system_id)
-    for signal in q_signals.all():
-        if not signal.occurred_at:
-            continue
-        key = _bucket_start(signal.occurred_at, bucket_seconds)
-        if key not in buckets:
-            continue
-        buckets[key]["signals"] += 1
+    for epoch, count in q_signals.all():
+        key = datetime.fromtimestamp(int(epoch), tz=timezone.utc)
+        if key in buckets:
+            buckets[key]["signals"] += count
 
     series = [buckets[k] for k in sorted(buckets)]
     totals = {

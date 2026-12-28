@@ -9,8 +9,8 @@ from typing import Any
 
 from rai_gateway.guardrails.detectors import (
     DETECTORS,
+    PreparedText,
     Span,
-    find_spans,
     fold_digits,
     normalize_text,
     replace_spans,
@@ -132,13 +132,14 @@ class GuardrailEngine:
         if not text:
             return text
         masks: list[tuple[Span, str]] = []
+        prepared = PreparedText(text)
         for guard in self._active:
             if surface not in guard.surfaces:
                 continue
             if trusted and not guard.template.scan_trusted:
                 continue
             for key in guard.detectors:
-                spans, label = self._find(guard, key, text)
+                spans, label = self._find(guard, key, prepared)
                 if not spans:
                     continue
                 action = guard.action
@@ -165,16 +166,19 @@ class GuardrailEngine:
         return replace_spans(text, masks) if masks else text
 
     @staticmethod
-    def _find(guard: ActiveGuardrail, key: str, text: str) -> tuple[list[Span], str]:
+    def _find(
+        guard: ActiveGuardrail, key: str, prepared: PreparedText
+    ) -> tuple[list[Span], str]:
+        text = prepared.text
         if key == SIZE:
             over = len(text) > guard.max_chars
             return ([(0, len(text))] if over else []), "Size limit"
         if key == TERMS:
             return _find_terms(text, guard.terms), "Your own terms"
         detector = DETECTORS[key]
-        spans = find_spans(detector, text)
+        spans = prepared.spans(detector)
         if spans and guard.allow_terms:
-            source = normalize_text(text) if detector.normalized else text
+            source = prepared.normalized if detector.normalized else text
             allowed = {normalize_text(t) for t in guard.allow_terms}
             spans = [
                 s for s in spans if normalize_text(source[s[0] : s[1]]) not in allowed
