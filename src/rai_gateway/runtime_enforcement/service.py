@@ -115,7 +115,7 @@ class RuntimeEnforcementService:
         self._project_risk(receipt_id, trajectory_id=trajectory_id)
         return trajectory_id
 
-    def _project_executed(self, receipt_id: UUID, correlation_id: str) -> None:
+    def _project_executed(self, receipt_id: UUID, runtime_identity_id: UUID) -> None:
         """Project an executed action: inline, or in order off the response.
 
         Denials and approval requests stay inline, so the risk signals they raise
@@ -133,8 +133,9 @@ class RuntimeEnforcementService:
                 RuntimeEnforcementService(session)._project_evidence(receipt_id)
                 session.commit()
 
-        # Receipts with one correlation id share a trajectory: keep them in order.
-        self._deferred.submit(correlation_id, project)
+        # Session, generation or correlation id can put receipts of one identity in the
+        # same trajectory, and concurrent writers would lose events: one at a time.
+        self._deferred.submit(runtime_identity_id, project)
 
     def _project_risk(
         self, receipt_id: UUID, *, trajectory_id: UUID | None = None
@@ -1166,7 +1167,7 @@ class RuntimeEnforcementService:
             if record:
                 record.execution_status = execution_status
         self._db.commit()
-        self._project_executed(receipt.id, correlation_id)
+        self._project_executed(receipt.id, authority.runtime_identity.id)
 
         audit_action = (
             "runtime.execution.reported_succeeded"
