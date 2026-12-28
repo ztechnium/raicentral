@@ -70,7 +70,7 @@ def call(db_session, runtime_stack, tool_server):
     runtime_stack["mcp"].endpoint_reference = tool_server.url
     db_session.commit()
 
-    def run(*, deferred=None, correlation_id=None):
+    def run(*, deferred=None, correlation_id=None, client_context=None):
         service = RuntimeEnforcementService(db_session, deferred=deferred)
         return service.enforce_and_execute(
             RuntimeActionRequest(
@@ -80,6 +80,7 @@ def call(db_session, runtime_stack, tool_server):
                 delegation_id=runtime_stack["delegation"].id,
                 parameters={"amount": 5},
                 correlation_id=correlation_id,
+                client_context=client_context,
             ),
             credential_secret=runtime_stack["credential_secret"],
         )
@@ -154,12 +155,14 @@ def test_unguarded_connection_is_not_reused_once_the_address_check_applies(
     assert len(tool_server.cookies) == 1
 
 
-def test_receipt_is_settled_before_the_response_and_evidence_after(call, db_session):
+def test_receipt_is_settled_before_the_response_and_evidence_after(
+    call, db_session, runtime_stack
+):
     writer = DeferredWriter()
     release = threading.Event()
     correlation_id = f"corr-{uuid.uuid4().hex}"
-    # Holds the lane of this correlation id until the assertions below have run.
-    writer.submit(correlation_id, lambda: release.wait(10))
+    # Holds the lane of this identity until the assertions below have run.
+    writer.submit(runtime_stack["identity"].id, lambda: release.wait(10))
 
     def trajectories():
         return (
@@ -193,3 +196,40 @@ def test_receipt_is_settled_before_the_response_and_evidence_after(call, db_sess
     )
     assert [e.sequence_number for e in events] == list(range(1, len(events) + 1))
     assert [e.event_type for e in events].count("TOOL_EXECUTION_SUCCEEDED") == 2
+
+
+def test_calls_of_one_session_are_projected_one_at_a_time(call, db_session):
+    """They share a trajectory although each call has its own correlation id."""
+
+    class Writer(DeferredWriter):
+        keys: set = set()
+
+        def submit(self, key, job):
+            self.keys.add(key)
+            super().submit(key, job)
+
+    writer = Writer(workers=4)
+    session_id = f"session-{uuid.uuid4().hex}"
+    for number in range(4):
+        call(
+            deferred=writer,
+            correlation_id=f"{session_id}-{number}",
+            client_context={"session_id": session_id},
+        )
+    assert writer.drain(timeout=20)
+    assert len(writer.keys) == 1
+    db_session.rollback()
+
+    (trajectory,) = (
+        db_session.query(RuntimeTrajectory)
+        .filter(RuntimeTrajectory.client_session_id == session_id)
+        .all()
+    )
+    events = (
+        db_session.query(EvidenceEvent)
+        .filter(EvidenceEvent.trajectory_id == trajectory.id)
+        .order_by(EvidenceEvent.sequence_number)
+        .all()
+    )
+    assert [e.sequence_number for e in events] == list(range(1, len(events) + 1))
+    assert [e.event_type for e in events].count("TOOL_EXECUTION_SUCCEEDED") == 4
