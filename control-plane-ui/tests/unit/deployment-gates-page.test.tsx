@@ -99,9 +99,7 @@ describe("Deployment Gates page (RAI-WP32)", () => {
     await waitFor(() => {
       expect(screen.getByTestId("gates-comparison")).toBeInTheDocument();
     });
-    expect(screen.getByTestId("gates-comparison")).toHaveTextContent(
-      /Regression detected:\s*yes/i,
-    );
+    expect(screen.getByTestId("gates-comparison")).toHaveTextContent(/Regression detected:\s*yes/i);
   });
 
   it("evaluates a gate and shows version-bound digest", async () => {

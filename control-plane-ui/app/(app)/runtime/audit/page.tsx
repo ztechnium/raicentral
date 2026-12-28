@@ -91,7 +91,7 @@ function AuditExplorerInner() {
   const [dateTo, setDateTo] = useState(defaults.to);
   const [entityTypes, setEntityTypes] = useState(mappedType);
   const [recordKind, setRecordKind] = useState("");
-  const [decision, setDecision] = useState("");
+  const [decision, setDecision] = useState(searchParams.get("decision") ?? "");
   const [executionStatus, setExecutionStatus] = useState("");
   const [assurance, setAssurance] = useState("");
   const [aiSystemId, setAiSystemId] = useState("");

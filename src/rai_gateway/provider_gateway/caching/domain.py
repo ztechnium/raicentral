@@ -103,7 +103,7 @@ class CacheEntryPayload:
 class CachePolicyView:
     tenant_id: UUID
     exact_enabled: bool = True
-    semantic_enabled: bool = True
+    semantic_enabled: bool = False
     ttl_seconds: int = 300
     semantic_threshold: float = 0.92
     max_entries: int = 1000

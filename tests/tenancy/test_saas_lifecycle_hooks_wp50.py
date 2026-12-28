@@ -24,9 +24,7 @@ def test_set_tenant_status_transitions(db_session) -> None:
     tenant = create_tenant(db_session, slug="saas-a", name="SaaS A")
     db_session.commit()
 
-    suspended = set_tenant_status(
-        db_session, tenant.id, TenantStatus.SUSPENDED.value
-    )
+    suspended = set_tenant_status(db_session, tenant.id, TenantStatus.SUSPENDED.value)
     db_session.commit()
     assert suspended.status == TenantStatus.SUSPENDED.value
 

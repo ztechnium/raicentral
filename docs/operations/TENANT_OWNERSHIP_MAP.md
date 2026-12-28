@@ -6,7 +6,8 @@ RaiCentral Core isolates customers by **tenant** (RAI-WP39). Community Edition d
 
 - `tenants` — customer isolation boundary (`slug`, `status`). No parent/subsidiary columns.
 - `organization_memberships` — user ↔ governance role **within a tenant** (`tenant_id`)
-- `departments` — directory (instance-scoped today; further scoping is follow-on work)
+- `ai_systems` and the other registry and organization tables — `tenant_id`; `NULL` means the default tenant
+- `departments` — directory of a tenant
 - `organization_governance_profiles` — company profile bound to a tenant (`tenant_id`, CE keeps `singleton_key=default`)
 - `event_outbox.tenant_id` — tenant-scoped durable events
 

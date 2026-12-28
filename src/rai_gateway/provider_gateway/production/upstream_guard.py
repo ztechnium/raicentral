@@ -1,14 +1,24 @@
-"""SSRF protection, DNS pinning, and outbound destination allowlisting."""
+"""SSRF protection and outbound destination allowlisting.
+
+:func:`validate_upstream_url` refuses a bad destination early, with a clear error. The
+decision that counts is made again when the connection opens: ``UpstreamTransport`` passes
+:func:`address_blocked` to :mod:`rai_gateway.core.connection_guard`, so an address that
+changed after validation (DNS rebinding) is refused too.
+"""
 
 from __future__ import annotations
 
 import ipaddress
 import socket
 from dataclasses import dataclass
-from functools import lru_cache
 from urllib.parse import urlparse
 
 from rai_gateway.core.config import settings
+from rai_gateway.core.connection_guard import (
+    IPAddress,
+    parse_address,
+    resolve_addresses,
+)
 from rai_gateway.network_enforcement.provider_destinations import classify_hostname
 from rai_gateway.provider_gateway import errors
 
@@ -42,6 +52,13 @@ _PRIVATE_NETS = (
     ipaddress.ip_network("169.254.0.0/16"),
     ipaddress.ip_network("100.64.0.0/10"),
     ipaddress.ip_network("0.0.0.0/8"),
+    ipaddress.ip_network("::/127"),  # unspecified and loopback
+    ipaddress.ip_network("fc00::/7"),
+    ipaddress.ip_network("fe80::/10"),
+)
+_METADATA_NETS = (
+    ipaddress.ip_network("169.254.0.0/16"),
+    ipaddress.ip_network("fd00:ec2::/32"),
 )
 
 
@@ -49,7 +66,6 @@ _PRIVATE_NETS = (
 class ValidatedUpstream:
     url: str
     hostname: str
-    pinned_addresses: tuple[str, ...]
 
 
 def _configured_allowlist() -> tuple[str, ...]:
@@ -85,85 +101,30 @@ def _host_allowed(hostname: str) -> bool:
     return False
 
 
-def _is_literal_ip(hostname: str) -> bool:
-    try:
-        ipaddress.ip_address(hostname)
+def address_blocked(ip: IPAddress) -> bool:
+    """Addresses the gateway must not call. The metadata service is never allowed."""
+    if any(ip in net for net in _METADATA_NETS):
         return True
-    except ValueError:
+    if settings.mcp_allow_private_hosts:
         return False
+    return any(ip in net for net in _PRIVATE_NETS)
 
 
-def _reject_private_ip(hostname: str) -> None:
-    if _is_literal_ip(hostname):
-        ip = ipaddress.ip_address(hostname)
-        for net in _PRIVATE_NETS:
-            if ip in net and not settings.mcp_allow_private_hosts:
-                raise errors.ProviderGatewayError(
-                    403,
-                    "UPSTREAM_HOST_DENIED",
-                    "Upstream IP is in a blocked range",
-                )
-        return
+def _reject_blocked_addresses(hostname: str) -> None:
     try:
-        infos = socket.getaddrinfo(hostname, None, type=socket.SOCK_STREAM)
+        addresses = resolve_addresses(hostname)
     except socket.gaierror:
-        return
-    for info in infos:
-        addr = info[4][0]
-        try:
-            ip = ipaddress.ip_address(addr)
-        except ValueError:
-            continue
-        for net in _PRIVATE_NETS:
-            if ip in net and not settings.mcp_allow_private_hosts:
-                raise errors.ProviderGatewayError(
-                    403,
-                    "UPSTREAM_HOST_DENIED",
-                    "Upstream resolves to a private or metadata address",
-                )
-
-
-@lru_cache(maxsize=256)
-def _resolve_pinned_addresses(hostname: str) -> tuple[str, ...]:
-    try:
-        infos = socket.getaddrinfo(hostname, None, type=socket.SOCK_STREAM)
-    except socket.gaierror as exc:
-        raise errors.ProviderGatewayError(
-            502,
-            "UPSTREAM_DNS_FAILED",
-            f"Cannot resolve upstream host: {hostname}",
-        ) from exc
-    addrs: list[str] = []
-    for info in infos:
-        addr = info[4][0]
-        if addr not in addrs:
-            addrs.append(addr)
-    if not addrs:
-        raise errors.ProviderGatewayError(
-            502,
-            "UPSTREAM_DNS_FAILED",
-            f"No addresses for upstream host: {hostname}",
-        )
-    return tuple(addrs)
-
-
-def assert_resolved_addresses_match_pins(
-    hostname: str, pinned: tuple[str, ...]
-) -> None:
-    """Reject DNS rebinding when resolved addresses drift from the validation pin."""
-    if not pinned:
-        return
-    current = _resolve_pinned_addresses(hostname)
-    if set(current) != set(pinned):
+        return  # behind a proxy only the proxy may be able to resolve it
+    if any(address_blocked(parse_address(address)) for address in addresses):
         raise errors.ProviderGatewayError(
             403,
-            "UPSTREAM_DNS_REBIND",
-            "Upstream host resolved to a different address set since validation",
+            "UPSTREAM_HOST_DENIED",
+            "Upstream resolves to a private or metadata address",
         )
 
 
 def validate_upstream_url(url: str) -> ValidatedUpstream:
-    """Validate gateway-controlled upstream URL and pin resolved addresses."""
+    """Validate a gateway-controlled upstream URL and the addresses it resolves to."""
     parsed = urlparse(url)
     if parsed.scheme not in {"https", "http"}:
         raise errors.ProviderGatewayError(
@@ -188,13 +149,8 @@ def validate_upstream_url(url: str) -> ValidatedUpstream:
             "UPSTREAM_HOST_DENIED",
             f"Host '{host}' is not on the gateway outbound allowlist",
         )
-    _reject_private_ip(host)
-    try:
-        pinned = _resolve_pinned_addresses(host)
-    except errors.ProviderGatewayError:
-        # Allowlisted hosts without public DNS (test doubles, private link) skip pinning.
-        pinned = ()
-    return ValidatedUpstream(url=url, hostname=host, pinned_addresses=pinned)
+    _reject_blocked_addresses(host)
+    return ValidatedUpstream(url=url, hostname=host)
 
 
 def assert_safe_upstream_url(url: str) -> str:

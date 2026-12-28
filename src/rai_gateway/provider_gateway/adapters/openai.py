@@ -12,11 +12,13 @@ from rai_gateway.provider_gateway.adapters.base import (
     StreamUsageCollector,
 )
 from rai_gateway.provider_gateway.adapters.common import (
+    content_text,
     declared_tool_names,
     load_json,
     max_output_tokens,
     normalize_usage,
     strip_route_prefix,
+    turns_text,
 )
 from rai_gateway.provider_gateway.domain import (
     ProviderCredential,
@@ -37,6 +39,38 @@ _OPERATION_BY_SUFFIX: dict[str, str] = {
     "embeddings": "embeddings",
     "models": "models.list",
 }
+
+
+# These send text to the provider but do not generate an answer from it.
+_NOT_GENERATIVE = frozenset({"embeddings", "moderations"})
+
+
+def openai_prompt_text(body: Mapping[str, Any]) -> str | None:
+    """Prompt of a Chat Completions, Responses, Completions or Images request."""
+    lines = [f"[system] {text}" for text in content_text(body.get("instructions"))]
+    lines.extend(turns_text(body.get("messages")))
+    for key in ("input", "prompt"):
+        value = body.get(key)
+        if isinstance(value, dict):  # a stored prompt: only its variables are sent
+            variables = value.get("variables")
+            value = list(variables.values()) if isinstance(variables, dict) else None
+        lines.extend(turns_text([value] if isinstance(value, str) else value))
+    return "\n".join(lines) or None
+
+
+def openai_response_text(response: Mapping[str, Any] | None) -> str | None:
+    if not response:
+        return None
+    parts: list[str] = []
+    for choice in response.get("choices") or []:
+        if isinstance(choice, dict):
+            message = choice.get("message")
+            parts.extend(content_text(message if message else choice.get("text")))
+    output = response.get("output")
+    for item in output if isinstance(output, list) else []:
+        if isinstance(item, dict) and item.get("type") == "message":
+            parts.extend(content_text(item.get("content")))
+    return "\n".join(parts) or None
 
 
 def _operation_for_path(path: str) -> str:
@@ -100,37 +134,62 @@ def _usage_from_openai(
 
 
 class OpenAIStreamUsageCollector(StreamUsageCollector):
+    """Usage and response text of a Chat Completions, Completions or Responses stream."""
+
     def __init__(self) -> None:
         self._usage: UsageInfo | None = None
         self._model: str | None = None
         self._buffer = b""
+        # Choices and output items are interleaved in the stream.
+        self._text: dict[Any, list[str]] = {}
 
     def feed(self, chunk: bytes) -> None:
         self._buffer += chunk
         while b"\n" in self._buffer:
             line, self._buffer = self._buffer.split(b"\n", 1)
-            line = line.strip()
-            if not line.startswith(b"data:"):
-                continue
-            payload = line[5:].strip()
-            if payload == b"[DONE]":
+            payload = self._payload(line.strip())
+            if not payload or payload == b"[DONE]":
                 continue
             try:
                 event = json.loads(payload)
             except ValueError:
                 continue
-            if not isinstance(event, dict):
-                continue
-            if event.get("model"):
-                self._model = str(event["model"])
-            usage = event.get("usage")
-            if isinstance(usage, dict):
-                parsed = _usage_from_openai(usage, model=self._model)
-                if parsed is not None:
-                    self._usage = parsed
+            if isinstance(event, dict):
+                self._observe(event)
+
+    def _payload(self, line: bytes) -> bytes | None:
+        return line[5:].strip() if line.startswith(b"data:") else None
+
+    def _observe(self, event: dict[str, Any]) -> None:
+        nested = event.get("response")  # Responses API: response.completed
+        source = nested if isinstance(nested, dict) else event
+        if source.get("model"):
+            self._model = str(source["model"])
+        usage = source.get("usage")
+        if isinstance(usage, dict):
+            parsed = _usage_from_openai(usage, model=self._model)
+            if parsed is not None:
+                self._usage = parsed
+        for choice in event.get("choices") or []:
+            if isinstance(choice, dict):
+                delta = choice.get("delta")
+                self._add(choice.get("index"), delta if delta else choice.get("text"))
+        if event.get("type") in {
+            "response.output_text.delta",
+            "response.refusal.delta",
+        }:
+            key = (event.get("output_index"), event.get("content_index"))
+            self._add(key, event.get("delta"))
+
+    def _add(self, key: Any, content: Any) -> None:
+        for text in content_text(content):
+            self._text.setdefault(key, []).append(text)
 
     def usage(self) -> UsageInfo | None:
         return self._usage
+
+    def text(self) -> str | None:
+        return "\n".join("".join(parts) for parts in self._text.values()) or None
 
 
 class OpenAIAdapter(ProviderProtocolAdapter):
@@ -198,6 +257,17 @@ class OpenAIAdapter(ProviderProtocolAdapter):
 
     def new_stream_usage_collector(self) -> StreamUsageCollector:
         return OpenAIStreamUsageCollector()
+
+    def extract_prompt_text(self, request: ProxyRequest) -> str | None:
+        endpoint = strip_route_prefix(request.path, ROUTE_PREFIX).strip("/")
+        if endpoint in _NOT_GENERATIVE:
+            return None
+        return openai_prompt_text(load_json(request.body))
+
+    def extract_response_text(
+        self, response_body: Mapping[str, Any] | None
+    ) -> str | None:
+        return openai_response_text(response_body)
 
     def extract_usage(
         self, response_body: Mapping[str, Any] | None

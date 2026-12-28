@@ -75,9 +75,7 @@ def main(argv: list[str] | None = None) -> int:
         print("FAIL: iterations must be >= 1", file=sys.stderr)
         return 1
 
-    report = build_demo_report(
-        iterations=args.iterations, concurrency=args.concurrency
-    )
+    report = build_demo_report(iterations=args.iterations, concurrency=args.concurrency)
     payload = report.to_dict()
     text = json.dumps(payload, indent=2) + "\n"
     if args.output:

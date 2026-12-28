@@ -1,11 +1,14 @@
 """Main application factory for RAI Gateway."""
 
 from fastapi import FastAPI
+from starlette.concurrency import run_in_threadpool
 
 from rai_gateway import __version__
 from rai_gateway.core.config import settings
 from rai_gateway.core.database import init_db
+from rai_gateway.core.deferred import gateway_writer
 from rai_gateway.core.observability import instrument_app, logger, setup_telemetry
+from rai_gateway.runtime_enforcement.adapters.mcp import close_clients
 from rai_gateway.services.llm_controller import app as llm_controller_app
 
 
@@ -22,6 +25,12 @@ def create_app() -> FastAPI:
 
         gateway_lifecycle.start_drain()
         logger.info("gateway_drain_started")
+        drained = await run_in_threadpool(
+            gateway_writer.drain, float(settings.provider_gateway_drain_seconds)
+        )
+        if not drained:
+            logger.warning("deferred_evidence_not_drained")
+        close_clients()
 
     @app.on_event("startup")
     async def startup_event():

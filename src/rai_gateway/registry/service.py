@@ -7,6 +7,7 @@ from typing import Any
 from uuid import UUID
 
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from rai_gateway.models.registry import (
@@ -33,10 +34,6 @@ from rai_gateway.registry.assessment import (
     resolve_current,
     validate_for_approval,
 )
-from rai_gateway.registry.resource_change import (
-    flag_dependent_versions,
-    snapshot_resource,
-)
 from rai_gateway.registry.domain import (
     AGENT_TRANSITIONS,
     AGENT_VERSION_TRANSITIONS,
@@ -62,8 +59,12 @@ from rai_gateway.registry.errors import (
 from rai_gateway.registry.material_change import (
     Baseline,
     apply_material_change_analysis,
-    freeze_accepted_snapshot,
     compute_configuration_digest,
+    freeze_accepted_snapshot,
+)
+from rai_gateway.registry.resource_change import (
+    flag_dependent_versions,
+    snapshot_resource,
 )
 
 
@@ -114,7 +115,11 @@ class RegistryService:
             updated_by=created_by,
         )
         self._db.add(system)
-        self._db.commit()
+        try:
+            self._db.commit()
+        except IntegrityError as exc:  # the key belongs to a record we cannot see
+            self._db.rollback()
+            raise DuplicateKeyError("system_key", system_key) from exc
         self._db.refresh(system)
         return system
 
@@ -235,7 +240,11 @@ class RegistryService:
             updated_by=created_by,
         )
         self._db.add(agent)
-        self._db.commit()
+        try:
+            self._db.commit()
+        except IntegrityError as exc:  # the key belongs to a record we cannot see
+            self._db.rollback()
+            raise DuplicateKeyError("agent_key", agent_key) from exc
         self._db.refresh(agent)
         return agent
 

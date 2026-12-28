@@ -8,54 +8,34 @@ import {
   cancelAITest,
   getAIConfiguration,
   listAITests,
-  listProviderTargets,
   newIdempotencyKey,
-  saveAIConfiguration,
   testAIConnection,
   type AIConfigDetail,
   type ProbeView,
-  type ProviderTarget,
 } from "@/lib/onboarding-api";
 import { aiStateLabel, pollDelay, useIntakeAccess } from "@/lib/onboarding-intake";
 
 type Load = { status: "loading" } | { status: "error"; message: string } | { status: "ready" };
 
 /**
- * Screen D. Choosing an approved target/model is explicit; Save and Test are separate
- * actions; nothing runs on page load or save. Keys never appear here.
+ * Screen D. RAI_AI_* on the server sets the connection; this screen shows and tests it.
+ * Nothing runs on page load. Keys never appear here.
  */
 export function AISetup() {
   const access = useIntakeAccess();
   const [load, setLoad] = useState<Load>({ status: "loading" });
   const [config, setConfig] = useState<AIConfigDetail | null>(null);
-  const [targets, setTargets] = useState<ProviderTarget[]>([]);
   const [tests, setTests] = useState<ProbeView[]>([]);
-  const [enabled, setEnabled] = useState(false);
-  const [targetKey, setTargetKey] = useState("");
-  const [model, setModel] = useState("");
-  const [mode, setMode] = useState("");
-  const [tokens, setTokens] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const testKey = useRef<string | null>(null);
 
-  const hydrate = useCallback((c: AIConfigDetail) => {
-    setConfig(c);
-    setEnabled(c.enabled);
-    setTargetKey(c.target_key ?? "");
-    setModel(c.model ?? "");
-    setMode(c.structured_mode ?? "");
-    setTokens(c.max_output_tokens ? String(c.max_output_tokens) : "");
-  }, []);
-
   const reload = useCallback(async () => {
     try {
       const c = await getAIConfiguration();
-      hydrate(c);
+      setConfig(c);
       if (access.canProviders) {
-        const [t, h] = await Promise.all([listProviderTargets(), listAITests()]);
-        setTargets(t.items);
-        setTests(h.items);
+        setTests((await listAITests()).items);
       }
       setLoad({ status: "ready" });
     } catch (e) {
@@ -64,7 +44,7 @@ export function AISetup() {
         message: e instanceof Error ? e.message : "Could not load AI setup",
       });
     }
-  }, [access.canProviders, hydrate]);
+  }, [access.canProviders]);
 
   useEffect(() => {
     void reload();
@@ -96,32 +76,6 @@ export function AISetup() {
       clearTimeout(timer);
     };
   }, [pending]);
-
-  const target = targets.find((t) => t.key === targetKey);
-
-  async function save() {
-    if (!config?.configuration_version) return;
-    setBusy(true);
-    setError(null);
-    try {
-      hydrate(
-        await saveAIConfiguration({
-          expected_configuration_version: config.configuration_version,
-          enabled,
-          target_key: targetKey || null,
-          model: model || null,
-          structured_mode: mode || null,
-          max_output_tokens: tokens ? Number(tokens) : null,
-        }),
-      );
-      testKey.current = null;
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not save");
-      if (e instanceof IntakeApiError && e.code === "CONFIGURATION_CONFLICT") await reload();
-    } finally {
-      setBusy(false);
-    }
-  }
 
   async function test() {
     if (!config?.configuration_version || !config.target_fingerprint) return;
@@ -169,18 +123,11 @@ export function AISetup() {
   if (!config) return null;
 
   const last = config.last_test;
-  const dirty =
-    enabled !== config.enabled ||
-    targetKey !== (config.target_key ?? "") ||
-    model !== (config.model ?? "") ||
-    mode !== (config.structured_mode ?? "") ||
-    tokens !== (config.max_output_tokens ? String(config.max_output_tokens) : "");
   const activeProbe = tests.find((t) => t.state === "ACTIVE");
   const canTest =
     access.canProviders &&
     config.enabled &&
     !!config.target_fingerprint &&
-    !dirty &&
     config.state !== "TEST_PENDING";
 
   return (
@@ -258,125 +205,12 @@ export function AISetup() {
             )}
           </section>
         </>
-      ) : targets.length === 0 ? (
-        <p className="rounded-lg border border-base-200 p-3 text-sm text-ink-600" role="status">
-          No approved AI targets are configured for this deployment. An operator must add one
-          (RAI_AI_PROVIDER, RAI_AI_MODEL and a credential) before you can use AI features.
-        </p>
       ) : (
-        <>
-          <section aria-label="Configuration" className="space-y-3">
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={enabled}
-                onChange={(e) => setEnabled(e.target.checked)}
-              />
-              Enable the AI connection
-            </label>
-            <label className="block text-sm">
-              Approved target
-              <select
-                aria-label="Approved target"
-                className="mt-1 block w-full rounded border border-base-200 p-1"
-                value={targetKey}
-                onChange={(e) => {
-                  setTargetKey(e.target.value);
-                  setModel("");
-                  setMode("");
-                }}
-              >
-                <option value="">Choose…</option>
-                {targets.map((t) => (
-                  <option key={t.key} value={t.key}>
-                    {t.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {target && (
-              <>
-                <p className="text-xs text-ink-500">
-                  Destination <bdi>{target.destination_label}</bdi> ·{" "}
-                  {target.credential_configured
-                    ? "credential configured on this server"
-                    : "credential not configured on this server"}
-                </p>
-                <label className="block text-sm">
-                  Model
-                  <select
-                    aria-label="Model"
-                    className="mt-1 block w-full rounded border border-base-200 p-1"
-                    value={model}
-                    onChange={(e) => setModel(e.target.value)}
-                  >
-                    <option value="">Choose…</option>
-                    {target.models.map((m) => (
-                      <option key={m} value={m}>
-                        {m}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="block text-sm">
-                  Structured output
-                  <select
-                    aria-label="Structured output"
-                    className="mt-1 block w-full rounded border border-base-200 p-1"
-                    value={mode}
-                    onChange={(e) => setMode(e.target.value)}
-                  >
-                    <option value="">Choose…</option>
-                    {target.structured_modes.map((m) => (
-                      <option key={m} value={m}>
-                        {m === "JSON_SCHEMA"
-                          ? "JSON schema"
-                          : m === "JSON_PROMPT"
-                            ? "Prompted JSON"
-                            : "JSON object"}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="block text-sm">
-                  Max output tokens (up to {target.max_output_tokens})
-                  <input
-                    aria-label="Max output tokens"
-                    className="mt-1 block w-32 rounded border border-base-200 p-1"
-                    inputMode="numeric"
-                    value={tokens}
-                    onChange={(e) => setTokens(e.target.value)}
-                  />
-                </label>
-              </>
-            )}
-            <Button disabled={busy || !dirty} onClick={() => void save()}>
-              Save configuration
-            </Button>
-            <p className="text-xs text-ink-500">Saving does not contact the provider.</p>
-          </section>
-
-          <section aria-label="Connection test" className="space-y-2">
-            <Button variant="outline" disabled={busy || !canTest} onClick={() => void test()}>
-              Test AI connection
-            </Button>
-            <p className="text-xs text-ink-500">
-              Sends one short synthetic request and may use provider tokens. Your documents and
-              prompts are not sent. It is never retried automatically.
-            </p>
-            {dirty && <p className="text-xs text-ink-500">Save your changes before testing.</p>}
-            {activeProbe && (
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={busy}
-                onClick={() => void cancel(activeProbe)}
-              >
-                Cancel test
-              </Button>
-            )}
-          </section>
-        </>
+        <p className="rounded-lg border border-base-200 p-3 text-sm text-ink-600" role="status">
+          {config.problem
+            ? `The AI connection on the server is not usable. ${config.problem}`
+            : "The AI connection is not set. Set RAI_AI_PROVIDER, RAI_AI_MODEL and RAI_AI_API_KEY on the server."}
+        </p>
       )}
 
       {error && (

@@ -208,7 +208,9 @@ def test_wp01_toctou_identity_suspended_before_execute(
         credential_secret=runtime_stack["credential_secret"],
     )
     assert result.allowed is False
-    assert result.reason_code == RuntimeEnforcementReasonCode.RUNTIME_STATE_CHANGED.value
+    assert (
+        result.reason_code == RuntimeEnforcementReasonCode.RUNTIME_STATE_CHANGED.value
+    )
     assert result.execution_attempted is False
     assert fake_adapter.invocation_count == 0
 
@@ -232,7 +234,9 @@ def test_wp01_toctou_delegation_revoked_before_execute(
         credential_secret=runtime_stack["credential_secret"],
     )
     assert result.allowed is False
-    assert result.reason_code == RuntimeEnforcementReasonCode.RUNTIME_STATE_CHANGED.value
+    assert (
+        result.reason_code == RuntimeEnforcementReasonCode.RUNTIME_STATE_CHANGED.value
+    )
     assert result.execution_attempted is False
     assert fake_adapter.invocation_count == 0
 
@@ -256,7 +260,9 @@ def test_wp01_toctou_agent_suspended_before_execute(
         credential_secret=runtime_stack["credential_secret"],
     )
     assert result.allowed is False
-    assert result.reason_code == RuntimeEnforcementReasonCode.RUNTIME_STATE_CHANGED.value
+    assert (
+        result.reason_code == RuntimeEnforcementReasonCode.RUNTIME_STATE_CHANGED.value
+    )
     assert result.execution_attempted is False
     assert fake_adapter.invocation_count == 0
 
@@ -286,5 +292,7 @@ def test_wp01_toctou_after_approval_consumption_no_side_effects(
         credential_secret=runtime_stack["credential_secret"],
     )
     assert result.allowed is False
-    assert result.reason_code == RuntimeEnforcementReasonCode.RUNTIME_STATE_CHANGED.value
+    assert (
+        result.reason_code == RuntimeEnforcementReasonCode.RUNTIME_STATE_CHANGED.value
+    )
     assert fake_adapter.invocation_count == 0

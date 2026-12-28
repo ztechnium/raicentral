@@ -21,8 +21,8 @@ It adds, for synthetic systems only:
 from __future__ import annotations
 
 import argparse
-import random
 import os
+import random
 import sys
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -123,7 +123,9 @@ def main() -> None:
 
     def agent_for(system, key: str):
         agent = reg.create_agent(
-            system.id, agent_key=f"{key}-{uuid.uuid4().hex[:6]}", name=key.title(),
+            system.id,
+            agent_key=f"{key}-{uuid.uuid4().hex[:6]}",
+            name=key.title(),
             created_by="seed",
         )
         version = reg.create_agent_version(agent.id, created_by="seed")
@@ -187,9 +189,15 @@ def main() -> None:
 
     # --------------------------------------------------------- gates + waivers
     gate_plan = (
-        (claims, "PASS", 3), (claims, "FAIL", 1), (support, "PASS", 2),
-        (support, "FAIL", 2), (fraud, "FAIL", 3), (fraud, "PASS", 1),
-        (hr, "PASS", 4), (marketing, "PASS", 1), (marketing, "FAIL", 1),
+        (claims, "PASS", 3),
+        (claims, "FAIL", 1),
+        (support, "PASS", 2),
+        (support, "FAIL", 2),
+        (fraud, "FAIL", 3),
+        (fraud, "PASS", 1),
+        (hr, "PASS", 4),
+        (marketing, "PASS", 1),
+        (marketing, "FAIL", 1),
     )
     last_eval = {}
     for system, decision, n in gate_plan:
@@ -226,8 +234,13 @@ def main() -> None:
 
     # ------------------------------------------------------------- findings
     categories = [
-        "ANOMALY", "PRIVACY", "PROMPT_INJECTION", "DATA_LEAKAGE",
-        "POLICY_VIOLATION", "TOXICITY", None,
+        "ANOMALY",
+        "PRIVACY",
+        "PROMPT_INJECTION",
+        "DATA_LEAKAGE",
+        "POLICY_VIOLATION",
+        "TOXICITY",
+        None,
     ]
     sev_weights = [("CRITICAL", 1), ("HIGH", 4), ("MEDIUM", 9), ("LOW", 6)]
     sev_pool = [s for s, w in sev_weights for _ in range(w)]
@@ -255,7 +268,8 @@ def main() -> None:
 
     # ------------------------------------------------------------ incidents
     inc_plan = (
-        ("SECURITY", "HIGH", "TRIAGED", 1, support), ("SECURITY", "MEDIUM", "OPEN", 3, claims),
+        ("SECURITY", "HIGH", "TRIAGED", 1, support),
+        ("SECURITY", "MEDIUM", "OPEN", 3, claims),
         ("DATA_EXPOSURE", "CRITICAL", "INVESTIGATING", 2, hr),
         ("DATA_EXPOSURE", "HIGH", "OPEN", 5, fraud),
         ("UNAUTHORIZED_ACTION", "CRITICAL", "OPEN", 4, marketing),
@@ -287,8 +301,10 @@ def main() -> None:
 
     # ------------------------------------------------------ spend, 30 days
     models = [
-        ("openai", "synthetic-large"), ("anthropic", "synthetic-reasoner"),
-        ("openai", "synthetic-mini"), ("google", "synthetic-flash"),
+        ("openai", "synthetic-large"),
+        ("anthropic", "synthetic-reasoner"),
+        ("openai", "synthetic-mini"),
+        ("google", "synthetic-flash"),
     ]
     for day in range(30):
         for system in all_systems[:6]:
@@ -307,7 +323,9 @@ def main() -> None:
                         ai_system_id=system.id,
                         agent_id=ver[system.id][0].id,
                         cost_state=state,
-                        currency="EUR" if system is marketing and day % 5 == 0 else "USD",
+                        currency="EUR"
+                        if system is marketing and day % 5 == 0
+                        else "USD",
                         provider=prov,
                         model=model,
                         started_at=ago(day, rnd.uniform(0, 20)),
@@ -454,7 +472,9 @@ def main() -> None:
         .filter(~ControlRequirement.id.in_([x.id for x in reqs]))
         .all()
     ):
-        exists = db.query(ControlMapping).filter_by(internal_requirement_id=r.id).first()
+        exists = (
+            db.query(ControlMapping).filter_by(internal_requirement_id=r.id).first()
+        )
         if not exists:
             db.add(
                 ControlMapping(
@@ -466,8 +486,11 @@ def main() -> None:
             )
 
     statuses = (
-        ["SATISFIED"] * 5 + ["PARTIALLY_SATISFIED"] * 2 + ["NOT_SATISFIED"] * 2
-        + ["NOT_ASSESSED"] * 2 + ["EXCEPTION_APPROVED"]
+        ["SATISFIED"] * 5
+        + ["PARTIALLY_SATISFIED"] * 2
+        + ["NOT_SATISFIED"] * 2
+        + ["NOT_ASSESSED"] * 2
+        + ["EXCEPTION_APPROVED"]
     )
     for system in (support, fraud, contract, hr, marketing):
         for k, r in enumerate(reqs):
@@ -480,7 +503,9 @@ def main() -> None:
                     status=status,
                     assessed_at=ago(rnd.uniform(1, 30)),
                     # a few satisfied controls have lapsed
-                    valid_until=ago(3) if status == "SATISFIED" and k % 7 == 0 else None,
+                    valid_until=ago(3)
+                    if status == "SATISFIED" and k % 7 == 0
+                    else None,
                     evidence_refs=[{"type": "document", "ref": f"synthetic-{k}"}]
                     if status == "SATISFIED" and k % 3 != 0
                     else [],
@@ -489,8 +514,12 @@ def main() -> None:
 
     # Reviews: overdue, due soon, later. Exceptions expiring soon / lapsed.
     for system, due in (
-        (support, ago(6)), (fraud, ago(2)), (contract, ahead(3)),
-        (hr, ahead(9)), (marketing, ahead(13)), (claims, ahead(45)),
+        (support, ago(6)),
+        (fraud, ago(2)),
+        (contract, ahead(3)),
+        (hr, ahead(9)),
+        (marketing, ahead(13)),
+        (claims, ahead(45)),
     ):
         db.add(
             GovernanceReview(

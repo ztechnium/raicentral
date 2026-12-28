@@ -19,6 +19,7 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.sql import func
 
 from rai_gateway.models.database import Base
+from rai_gateway.models.tenant_owned import TenantOwned
 
 
 class DataSourceVersion(Base):
@@ -50,7 +51,7 @@ class DataSourceVersion(Base):
     retired_at = Column(DateTime(timezone=True), nullable=True)
 
 
-class DerivedAsset(Base):
+class DerivedAsset(TenantOwned, Base):
     """Tracked derivative of a DataSourceVersion (chunk/embedding/cache/memory/…)."""
 
     __tablename__ = "derived_assets"
@@ -86,7 +87,7 @@ class DerivedAsset(Base):
     disposed_at = Column(DateTime(timezone=True), nullable=True)
 
 
-class DisposalRequest(Base):
+class DisposalRequest(TenantOwned, Base):
     """Disposal workflow for a source version's derivatives."""
 
     __tablename__ = "disposal_requests"

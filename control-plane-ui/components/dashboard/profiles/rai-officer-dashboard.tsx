@@ -1,7 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { Activity, Gauge, GitPullRequestArrow, OctagonX, ShieldAlert, TriangleAlert } from "lucide-react";
+import {
+  Activity,
+  Gauge,
+  GitPullRequestArrow,
+  OctagonX,
+  ShieldAlert,
+  TriangleAlert,
+} from "lucide-react";
 import { DashLink as Link } from "@/components/dashboard/dash-link";
 import { usePeriod } from "@/components/dashboard/dashboard-shell";
 import { WidgetBody } from "@/components/dashboard/widget-body";
@@ -121,13 +128,22 @@ export function RaiOfficerDashboard() {
       }))
     : [];
   const categoryItems: DistributionItem[] = r
-    ? Object.entries(r.category_distribution).map(([k, v]) => ({ key: k, label: titleCase(k), value: v }))
+    ? Object.entries(r.category_distribution).map(([k, v]) => ({
+        key: k,
+        label: titleCase(k),
+        value: v,
+      }))
     : [];
   const policyItems: DistributionItem[] = p
     ? [
         { key: "allow", label: "Allow", value: p.effects.allow },
         { key: "monitor", label: "Monitor", value: p.effects.monitor },
-        { key: "require_approval", label: "Require approval", value: p.effects.require_approval, color: "var(--warn-600)" },
+        {
+          key: "require_approval",
+          label: "Require approval",
+          value: p.effects.require_approval,
+          color: "var(--warn-600)",
+        },
         { key: "deny", label: "Deny", value: p.effects.deny, color: "var(--danger-600)" },
         { key: "suspend", label: "Suspend", value: p.effects.suspend, color: "var(--danger-600)" },
       ]
@@ -136,23 +152,46 @@ export function RaiOfficerDashboard() {
   const enforcementItems: DistributionItem[] = rt
     ? [
         { key: "denied", label: "Denied", value: rt.denied, color: "var(--danger-600)" },
-        { key: "approvals", label: "Sent for approval", value: rt.approvals_required, color: "var(--warn-600)" },
-        { key: "suspensions", label: "Runtime suspensions", value: rt.runtime_suspensions, color: "var(--danger-600)" },
+        {
+          key: "approvals",
+          label: "Sent for approval",
+          value: rt.approvals_required,
+          color: "var(--warn-600)",
+        },
+        {
+          key: "suspensions",
+          label: "Runtime suspensions",
+          value: rt.runtime_suspensions,
+          color: "var(--danger-600)",
+        },
       ]
     : [];
   const assuranceItems: DistributionItem[] = a
     ? [
         { key: "valid", label: "Valid", value: a.valid_assurance, color: "var(--chart-teal)" },
-        { key: "conditional", label: "Conditional", value: a.conditional_assurance, color: "var(--warn-600)" },
-        { key: "expired", label: "Expired", value: a.expired_assurance, color: "var(--danger-600)" },
+        {
+          key: "conditional",
+          label: "Conditional",
+          value: a.conditional_assurance,
+          color: "var(--warn-600)",
+        },
+        {
+          key: "expired",
+          label: "Expired",
+          value: a.expired_assurance,
+          color: "var(--danger-600)",
+        },
         { key: "failed", label: "Failed", value: a.failed_assurance, color: "var(--danger-600)" },
       ]
     : [];
 
   const rankSource = r
-    ? { system: r.risk_by_ai_system, agent: r.risk_by_agent, model: r.risk_by_model, tool: r.risk_by_tool }[
-        dimension as "system"
-      ]
+    ? {
+        system: r.risk_by_ai_system,
+        agent: r.risk_by_agent,
+        model: r.risk_by_model,
+        tool: r.risk_by_tool,
+      }[dimension as "system"]
     : [];
   const rankRows: RankedRow[] = (rankSource ?? []).slice(0, 8).map((item) => ({
     id: item.id,
@@ -173,13 +212,22 @@ export function RaiOfficerDashboard() {
         onPeriodChange={setPeriod}
       />
 
-      <section aria-label="Key metrics" className="grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-6">
+      <section
+        aria-label="Key metrics"
+        className="grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-6"
+      >
         <MetricCard
           title="Open critical + high"
           icon={TriangleAlert}
           value={r ? String(r.critical_findings + r.high_findings) : "…"}
-          support={r ? `${r.critical_findings} critical · ${r.high_findings} high · finding records` : undefined}
-          tone={r && r.critical_findings > 0 ? "danger" : r && r.high_findings > 0 ? "warn" : "neutral"}
+          support={
+            r
+              ? `${r.critical_findings} critical · ${r.high_findings} high · finding records`
+              : undefined
+          }
+          tone={
+            r && r.critical_findings > 0 ? "danger" : r && r.high_findings > 0 ? "warn" : "neutral"
+          }
           href="/risk/findings"
         />
         <MetricCard
@@ -192,7 +240,9 @@ export function RaiOfficerDashboard() {
         <MetricCard
           title="Governed actions"
           icon={Activity}
-          value={summary.status === "ready" ? formatCount(summary.data.governed_actions.value) : "…"}
+          value={
+            summary.status === "ready" ? formatCount(summary.data.governed_actions.value) : "…"
+          }
           support="receipts; not evaluations or outcomes"
           href="/runtime/trajectories"
         />
@@ -206,7 +256,9 @@ export function RaiOfficerDashboard() {
         <MetricCard
           title="Pending your approval"
           icon={GitPullRequestArrow}
-          value={pending === null ? (mine.status === "loading" ? "…" : "Unavailable") : String(pending)}
+          value={
+            pending === null ? (mine.status === "loading" ? "…" : "Unavailable") : String(pending)
+          }
           support="approvals you can decide"
           tone={pending ? "warn" : "neutral"}
           href="/governance/approvals"
@@ -214,7 +266,13 @@ export function RaiOfficerDashboard() {
         <MetricCard
           title="Failed deployment gates"
           icon={OctagonX}
-          value={a ? String(a.failed_deployment_gates) : assurance.status === "loading" ? "…" : "Unavailable"}
+          value={
+            a
+              ? String(a.failed_deployment_gates)
+              : assurance.status === "loading"
+                ? "…"
+                : "Unavailable"
+          }
           support={
             a
               ? a.evaluation_pass_rate === null || a.evaluation_pass_rate === undefined
@@ -233,7 +291,10 @@ export function RaiOfficerDashboard() {
             {(data) => (
               <TimeSeriesChart
                 title="Findings created over time"
-                points={data.finding_trends.map((t) => ({ date: t.timestamp, values: { findings: t.value } }))}
+                points={data.finding_trends.map((t) => ({
+                  date: t.timestamp,
+                  values: { findings: t.value },
+                }))}
                 metrics={[
                   {
                     id: "findings",
@@ -249,15 +310,42 @@ export function RaiOfficerDashboard() {
           </WidgetBody>
         </div>
         <div className="xl:col-span-4">
-          <AttentionPanel title="High-priority" items={attention} failedSources={failed} viewAllHref="/risk" />
+          <AttentionPanel
+            title="High-priority"
+            items={attention}
+            failedSources={failed}
+            viewAllHref="/risk"
+          />
         </div>
       </div>
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
-        <DistributionChart title="Open findings by severity" variant="bar" items={severityItems} emptyTitle="No open findings" />
-        <DistributionChart title="Risk by category" variant="bar" items={categoryItems} emptyTitle="No categorized findings" />
-        <DistributionChart title="Policy decisions" variant="bar" totalLabel="evaluations" items={policyItems} emptyTitle="No policy evaluations" />
-        <DistributionChart title="Enforcement outcomes" variant="bar" totalLabel="events" items={enforcementItems} emptyTitle="No interventions in this period" />
+        <DistributionChart
+          title="Open findings by severity"
+          variant="bar"
+          items={severityItems}
+          emptyTitle="No open findings"
+        />
+        <DistributionChart
+          title="Risk by category"
+          variant="bar"
+          items={categoryItems}
+          emptyTitle="No categorized findings"
+        />
+        <DistributionChart
+          title="Policy decisions"
+          variant="bar"
+          totalLabel="evaluations"
+          items={policyItems}
+          emptyTitle="No policy evaluations"
+        />
+        <DistributionChart
+          title="Enforcement outcomes"
+          variant="bar"
+          totalLabel="events"
+          items={enforcementItems}
+          emptyTitle="No interventions in this period"
+        />
       </div>
 
       <div className="grid grid-cols-1 gap-3 xl:grid-cols-12">
@@ -282,12 +370,24 @@ export function RaiOfficerDashboard() {
           </WidgetBody>
         </div>
         <div className="space-y-3 xl:col-span-4">
-          <DistributionChart title="Assurance status" items={assuranceItems} totalLabel="records" emptyTitle="No assurance records" />
-          <section aria-label="Expiring exceptions and waivers" className="rounded-lg border border-base-200 bg-base-50 p-3">
-            <h2 className="mb-1 text-sm font-semibold text-ink-900">Expiring exceptions and waivers</h2>
+          <DistributionChart
+            title="Assurance status"
+            items={assuranceItems}
+            totalLabel="records"
+            emptyTitle="No assurance records"
+          />
+          <section
+            aria-label="Expiring exceptions and waivers"
+            className="rounded-lg border border-base-200 bg-base-50 p-3"
+          >
+            <h2 className="mb-1 text-sm font-semibold text-ink-900">
+              Expiring exceptions and waivers
+            </h2>
             {a ? (
               <p className="text-xs text-ink-700">
-                <span className="font-mono text-base font-semibold text-ink-900">{a.expiring_exceptions + a.expiring_waivers}</span>{" "}
+                <span className="font-mono text-base font-semibold text-ink-900">
+                  {a.expiring_exceptions + a.expiring_waivers}
+                </span>{" "}
                 expiring ({a.expiring_exceptions} exceptions, {a.expiring_waivers} waivers) ·{" "}
                 {a.open_exceptions} open exceptions ·{" "}
                 <Link href="/risk/exceptions" className="font-semibold text-accent-700">
@@ -295,13 +395,18 @@ export function RaiOfficerDashboard() {
                 </Link>
               </p>
             ) : (
-              <p className="text-xs text-ink-500">{assurance.status === "loading" ? "Loading…" : "Unavailable"}</p>
+              <p className="text-xs text-ink-500">
+                {assurance.status === "loading" ? "Loading…" : "Unavailable"}
+              </p>
             )}
           </section>
         </div>
       </div>
 
-      <section aria-label="Policy recommendations" className="rounded-lg border border-base-200 bg-base-50 p-3">
+      <section
+        aria-label="Policy recommendations"
+        className="rounded-lg border border-base-200 bg-base-50 p-3"
+      >
         <div className="mb-1 flex items-center justify-between">
           <h2 className="text-sm font-semibold text-ink-900">Policy recommendations</h2>
           <Link href="/risk/monitoring" className="text-xs font-semibold text-accent-700">
@@ -309,14 +414,19 @@ export function RaiOfficerDashboard() {
           </Link>
         </div>
         {!recItems ? (
-          <p className="text-xs text-ink-500">{recs.status === "loading" ? "Loading…" : "Unavailable"}</p>
+          <p className="text-xs text-ink-500">
+            {recs.status === "loading" ? "Loading…" : "Unavailable"}
+          </p>
         ) : recItems.length === 0 ? (
           <DashboardEmptyState title="No policy recommendations" className="min-h-[64px]" />
         ) : (
           <ul className="divide-y divide-base-200 text-xs">
             {recItems.slice(0, 5).map((rec) => (
               <li key={rec.id} className="flex items-center justify-between gap-2 py-1.5">
-                <Link href="/risk/monitoring" className="truncate font-medium text-ink-900 hover:text-accent-700">
+                <Link
+                  href="/risk/monitoring"
+                  className="truncate font-medium text-ink-900 hover:text-accent-700"
+                >
                   {rec.title}
                 </Link>
                 <span className="shrink-0 text-ink-500">

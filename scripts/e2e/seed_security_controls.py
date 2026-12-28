@@ -45,10 +45,16 @@ def main() -> None:
     from rai_gateway.models.registry import AISystem
 
     db = sessionmaker(bind=create_engine(args.existing_db))()
-    if db.query(ControlFramework).filter_by(framework_key="security-baseline-e2e").first():
+    if (
+        db.query(ControlFramework)
+        .filter_by(framework_key="security-baseline-e2e")
+        .first()
+    ):
         sys.exit("Security controls already seeded.")
     fw = ControlFramework(
-        framework_key="security-baseline-e2e", name="Security baseline", created_by="seed"
+        framework_key="security-baseline-e2e",
+        name="Security baseline",
+        created_by="seed",
     )
     db.add(fw)
     db.flush()
@@ -57,12 +63,24 @@ def main() -> None:
     )
     db.add(obj)
     db.flush()
-    names = ["Claims triage", "Support copilot", "Fraud scoring", "Contract reviewer",
-             "HR screening assistant", "Marketing content generator"]
-    systems = {s.name: s for s in db.query(AISystem).filter(AISystem.name.in_(names)).all()}
+    names = [
+        "Claims triage",
+        "Support copilot",
+        "Fraud scoring",
+        "Contract reviewer",
+        "HR screening assistant",
+        "Marketing content generator",
+    ]
+    systems = {
+        s.name: s for s in db.query(AISystem).filter(AISystem.name.in_(names)).all()
+    }
     reqs = []
-    for key in ("SEC-1 Prompt injection defence", "SEC-2 Secret handling",
-                "SEC-3 Tool permission review", "SEC-4 Output data-loss controls"):
+    for key in (
+        "SEC-1 Prompt injection defence",
+        "SEC-2 Secret handling",
+        "SEC-3 Tool permission review",
+        "SEC-4 Output data-loss controls",
+    ):
         r = ControlRequirement(
             objective_id=obj.id, requirement_key=key.split()[0], statement="Synthetic"
         )
@@ -70,17 +88,27 @@ def main() -> None:
         db.flush()
         reqs.append(r)
     now = datetime.now(timezone.utc)
-    grid = ["SATISFIED", "SATISFIED", "PARTIALLY_SATISFIED", "NOT_SATISFIED", "NOT_ASSESSED"]
+    grid = [
+        "SATISFIED",
+        "SATISFIED",
+        "PARTIALLY_SATISFIED",
+        "NOT_SATISFIED",
+        "NOT_ASSESSED",
+    ]
     n = 0
     for system in systems.values():
         for r in reqs:
             status = grid[n % len(grid)]
             n += 1
-            db.add(ControlAssessment(
-                ai_system_id=system.id, control_requirement_id=r.id,
-                applicability="REQUIRED", status=status,
-                assessed_at=now - timedelta(days=n % 20),
-            ))
+            db.add(
+                ControlAssessment(
+                    ai_system_id=system.id,
+                    control_requirement_id=r.id,
+                    applicability="REQUIRED",
+                    status=status,
+                    assessed_at=now - timedelta(days=n % 20),
+                )
+            )
     db.commit()
     print("Security controls seeded.")
 

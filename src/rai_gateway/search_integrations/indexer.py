@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from datetime import datetime, timezone
 from typing import Any
 
@@ -10,10 +11,30 @@ from sqlalchemy.orm import Session
 
 from rai_gateway.evidence.domain import CONTENT_PAYLOAD_FIELDS
 from rai_gateway.models.evidence import EvidenceEvent, RuntimeTrajectory
+from rai_gateway.models.productization import SearchBackendIntegration
 from rai_gateway.models.runtime_enforcement import RuntimeEnforcementReceipt
 from rai_gateway.search_integrations.service import SearchIntegrationService
 
 logger = logging.getLogger(__name__)
+
+
+# One gateway call writes a dozen evidence events; without this each one looks the
+# integration up again. Only "nothing to index into" is remembered, per session.
+_OFF_KEY = "search_indexing_off_until"
+_OFF_SECONDS = 5.0
+
+
+def forget_indexing_target(db: Session) -> None:
+    db.info.pop(_OFF_KEY, None)
+
+
+def _indexing_target(db: Session) -> SearchBackendIntegration | None:
+    if time.monotonic() < db.info.get(_OFF_KEY, 0.0):
+        return None
+    row = SearchIntegrationService(db).get_for_indexing()
+    if row is None:
+        db.info[_OFF_KEY] = time.monotonic() + _OFF_SECONDS
+    return row
 
 
 def _content_snippet(payload: dict[str, Any] | None) -> str:
@@ -41,7 +62,7 @@ def index_evidence_event(
     event: EvidenceEvent,
     trajectory: RuntimeTrajectory,
 ) -> None:
-    row = SearchIntegrationService(db).get_for_indexing()
+    row = _indexing_target(db)
     if not row:
         return
     svc = SearchIntegrationService(db)
@@ -77,7 +98,7 @@ def index_enforcement_receipt(
     receipt: RuntimeEnforcementReceipt,
     include_execution: bool = False,
 ) -> None:
-    row = SearchIntegrationService(db).get_for_indexing()
+    row = _indexing_target(db)
     if not row:
         return
     svc = SearchIntegrationService(db)
@@ -124,7 +145,7 @@ def index_trajectory_summary(
     agent_name: str | None = None,
     runtime_identity_name: str | None = None,
 ) -> None:
-    row = SearchIntegrationService(db).get_for_indexing()
+    row = _indexing_target(db)
     if not row:
         return
     svc = SearchIntegrationService(db)

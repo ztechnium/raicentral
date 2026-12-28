@@ -29,9 +29,7 @@ def upgrade() -> None:
         sa.Column(
             "receiver_identity_id", postgresql.UUID(as_uuid=True), nullable=False
         ),
-        sa.Column(
-            "parent_delegation_id", postgresql.UUID(as_uuid=True), nullable=True
-        ),
+        sa.Column("parent_delegation_id", postgresql.UUID(as_uuid=True), nullable=True),
         sa.Column("decision", sa.String(length=16), nullable=False),
         sa.Column("reason_code", sa.String(length=64), nullable=False),
         sa.Column("human_explanation", sa.Text(), nullable=True),

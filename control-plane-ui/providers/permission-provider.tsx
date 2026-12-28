@@ -1,6 +1,14 @@
 "use client";
 
-import { useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   AuthContext,
   OrganizationContext,
@@ -40,7 +48,9 @@ export function PermissionProvider({ children }: { children: ReactNode }) {
   }
 
   const { isAuthenticated, platformRoles, isPlatformAdmin } = auth;
-  const { activeOrganization } = org;
+  // Only the error fallback reads it; as a dependency it loaded the permissions twice.
+  const activeOrganization = useRef(org.activeOrganization);
+  activeOrganization.current = org.activeOrganization;
 
   const loadPermissions = useCallback(async () => {
     // Permissions come from the server context for the signed-in user; they do
@@ -82,7 +92,7 @@ export function PermissionProvider({ children }: { children: ReactNode }) {
       console.error("Failed to load permissions:", err);
       setError(err instanceof Error ? err.message : "Unable to load permissions");
       // Fall back to membership roles from /v1/auth/me so nav stays usable.
-      const fallbackRoles = activeOrganization?.roles ?? [];
+      const fallbackRoles = activeOrganization.current?.roles ?? [];
       setTenantPermissions({
         canRead: fallbackRoles.length > 0,
         canWrite: fallbackRoles.some((r) => ["ORGANIZATION_ADMIN", "RAI_OFFICER"].includes(r)),
@@ -98,7 +108,7 @@ export function PermissionProvider({ children }: { children: ReactNode }) {
     } finally {
       setIsLoading(false);
     }
-  }, [isAuthenticated, activeOrganization]);
+  }, [isAuthenticated]);
 
   useEffect(() => {
     void loadPermissions();

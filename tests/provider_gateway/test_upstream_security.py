@@ -2,15 +2,12 @@
 
 from __future__ import annotations
 
-import socket
-
 import pytest
 
 from rai_gateway.core.config import settings
 from rai_gateway.provider_gateway.errors import ProviderGatewayError
 from rai_gateway.provider_gateway.production import upstream_guard
 from rai_gateway.provider_gateway.production.upstream_guard import (
-    assert_resolved_addresses_match_pins,
     validate_upstream_url,
 )
 
@@ -27,43 +24,44 @@ def test_blocks_disallowed_host() -> None:
     assert exc.value.code == "UPSTREAM_HOST_DENIED"
 
 
-def test_private_endpoint_suffix_allowed(monkeypatch) -> None:
+def _resolve_to(monkeypatch, *addresses: str) -> None:
     monkeypatch.setattr(
-        settings,
-        "provider_gateway_outbound_allowlist",
-        "myaccount.privatelink.azure.com",
+        upstream_guard, "resolve_addresses", lambda _host: list(addresses)
     )
-    upstream_guard._resolve_pinned_addresses.cache_clear()
-    monkeypatch.setattr(
-        upstream_guard,
-        "_resolve_pinned_addresses",
-        lambda _host: ("10.20.30.40",),
-    )
-    validated = validate_upstream_url(
-        "https://myaccount.privatelink.azure.com/openai/deployments/x/chat/completions"
-    )
-    assert validated.hostname.endswith("privatelink.azure.com")
-    assert validated.pinned_addresses == ("10.20.30.40",)
 
 
-def test_dns_rebind_detected(monkeypatch) -> None:
-    host = "api.openai.com"
-    # Resolve the host to a fixed public address so the pin does not depend on live DNS.
-    public = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("8.8.8.8", 443))]
-    monkeypatch.setattr(upstream_guard.socket, "getaddrinfo", lambda *a, **k: public)
-    upstream_guard._resolve_pinned_addresses.cache_clear()
-    validated = validate_upstream_url(f"https://{host}/v1/chat/completions")
-    upstream_guard._resolve_pinned_addresses.cache_clear()
-    pins = validated.pinned_addresses
-
-    original = upstream_guard._resolve_pinned_addresses
-
-    def fake_pin(hostname: str) -> tuple[str, ...]:
-        if hostname == host:
-            return ("198.51.100.9",)
-        return original(hostname)
-
-    monkeypatch.setattr(upstream_guard, "_resolve_pinned_addresses", fake_pin)
+def test_private_endpoint_needs_private_hosts_allowed(monkeypatch) -> None:
+    host = "myaccount.privatelink.azure.com"
+    url = f"https://{host}/openai/deployments/x/chat/completions"
+    monkeypatch.setattr(settings, "provider_gateway_outbound_allowlist", host)
+    _resolve_to(monkeypatch, "10.20.30.40")
     with pytest.raises(ProviderGatewayError) as exc:
-        assert_resolved_addresses_match_pins(host, pins)
-    assert exc.value.code == "UPSTREAM_DNS_REBIND"
+        validate_upstream_url(url)
+    assert exc.value.code == "UPSTREAM_HOST_DENIED"
+    monkeypatch.setattr(settings, "mcp_allow_private_hosts", True)
+    assert validate_upstream_url(url).hostname == host
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "127.0.0.1",
+        "10.0.0.1",
+        "::1",
+        "fd12::1",
+        "fe80::1",
+        "::ffff:10.0.0.1",
+        "64:ff9b::a9fe:a9fe",  # 169.254.169.254 through NAT64
+    ],
+)
+def test_internal_addresses_are_blocked(monkeypatch, address) -> None:
+    # One internal address among public ones is enough.
+    _resolve_to(monkeypatch, "8.8.8.8", address)
+    with pytest.raises(ProviderGatewayError) as exc:
+        validate_upstream_url("https://api.openai.com/v1/chat/completions")
+    assert exc.value.code == "UPSTREAM_HOST_DENIED"
+
+
+def test_public_addresses_are_allowed(monkeypatch) -> None:
+    _resolve_to(monkeypatch, "8.8.8.8", "2606:4700::1111", "64:ff9b::808:808")
+    validate_upstream_url("https://api.openai.com/v1/chat/completions")

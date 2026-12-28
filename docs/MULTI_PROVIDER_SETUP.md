@@ -1,6 +1,48 @@
 # Multi-Provider LLM Support
 
-The RAI Control Plane supports **all major LLM providers** with a unified governance interface. Configure providers globally in `.env` or per-prompt in the model policy.
+The RAI Control Plane supports **all major LLM providers** with a unified governance interface. 
+
+## RaiCentral's own AI
+
+Set one connection and every AI feature of RaiCentral uses it: the assistant, onboarding,
+content rules, `/v1/execute` (with or without retrieval) and the judge.
+
+```bash
+RAI_AI_PROVIDER=openai   # openai | anthropic | gemini | vertex | openai_compatible
+RAI_AI_MODEL=gpt-4o
+RAI_AI_API_KEY=sk-...
+```
+
+DeepSeek, OpenRouter, vLLM, LiteLLM and Ollama work with `openai_compatible` and
+`RAI_AI_BASE_URL` (for DeepSeek, `https://api.deepseek.com`). AI onboarding needs `https`.
+Vertex uses `RAI_AI_LOCATION`, else `GCP_LOCATION`.
+
+A prompt version can still choose in its `model_policy`:
+
+| `model_policy` | What answers `/v1/execute` |
+|----------------|----------------------------|
+| no `provider` | `RAI_AI_*`, with `default_model` if the prompt names one |
+| the same provider as `RAI_AI_PROVIDER` | `RAI_AI_*` connection and key |
+| another provider and a `default_model` | that provider, with its own key below |
+| `auto` | `RAI_AI_*`, then every provider that has a key |
+
+Only `fallback_providers` adds more providers. OpenAI is no longer tried on its own when the
+chosen provider fails. Without `RAI_AI_*` and without a provider in the prompt,
+`/v1/execute` answers `503 AI_NOT_CONFIGURED`.
+
+### Settings this replaces
+
+| Old setting | What to do |
+|-------------|------------|
+| `CONTENT_EVALUATOR_PROVIDER`, `_MODEL`, `_API_KEY`, `_BASE_URL`, `_LOCATION`, `_GCP_PROJECT_ID`, `_SERVICE_ACCOUNT_JSON` | Move them to `RAI_AI_*`. Production does not start with `CONTENT_EVALUATOR_PROVIDER` and no `RAI_AI_PROVIDER`. |
+| `ONBOARDING_AI_TARGETS_JSON`, `ONBOARDING_AI_KEY_*` | Move the target you use to `RAI_AI_*` (`openai_compatible`). |
+| `LLM_PROVIDER`, `LLM_PROVIDER_MODEL` | Move them to `RAI_AI_PROVIDER` and `RAI_AI_MODEL`, and set `RAI_AI_API_KEY`. |
+| A content evaluator saved for one AI system with its own key | Set `RAI_AI_*`. Until then its checks fail and are recorded; if it was fail-closed, calls are refused. |
+
+The server logs `retired_setting_ignored` at startup for each old setting it still finds.
+
+The rest of this page is about the keys for your agents' traffic, which a prompt version can
+also name.
 
 ## Supported Providers
 
@@ -17,13 +59,12 @@ The RAI Control Plane supports **all major LLM providers** with a unified govern
 
 ## Configuration
 
-### 1. OpenAI (Default)
+### 1. OpenAI
 
 **Environment Variables**:
 ```bash
 LLM_PROVIDER_API_KEY=sk-proj-...
 LLM_PROVIDER_URL=https://api.openai.com/v1
-LLM_PROVIDER_MODEL=gpt-4o  # or gpt-3.5-turbo, gpt-4-turbo
 ```
 
 **Model Policy** (in prompt version):
@@ -97,7 +138,8 @@ ANTHROPIC_API_KEY=sk-ant-...
 **Environment Variables**:
 ```bash
 AWS_REGION=us-east-1
-# AWS credentials from ~/.aws/credentials or IAM role
+# Credentials come from the standard AWS chain: AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY,
+# a shared config file, IRSA (web identity), an ECS task role or an EC2 instance role.
 ```
 
 **Model Policy**:
@@ -115,10 +157,9 @@ AWS_REGION=us-east-1
 - `mistral.mistral-large-*` - Mistral Large
 - `meta.llama3-70b-*` - Llama 3 70B
 
-**Setup**: Requires `boto3` package:
-```bash
-pip install boto3
-```
+**Setup**: no extra package. The identity needs `bedrock:InvokeModel` and `bedrock:InvokeModelWithResponseStream`. `/v1/execute` uses the Converse API, so any chat model that supports Converse works. Agents call Bedrock through the AI Gateway: see [Amazon Bedrock](developer/UNIFIED_AI_GATEWAY.md#amazon-bedrock).
+
+Checked against the AWS signing specification and simulated responses, not against a live AWS account. Try one call in your account before you depend on it.
 
 **Why Bedrock?**
 - ✅ AWS-native integration (VPC, IAM, CloudWatch)
@@ -293,7 +334,7 @@ Tier your providers for resilience:
 }
 ```
 
-Future implementation will auto-retry failed providers in this order.
+If a provider fails, the next one is tried.
 
 ---
 

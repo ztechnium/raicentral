@@ -15,9 +15,10 @@ from dataclasses import dataclass
 import httpx
 
 from rai_gateway.core.config import settings
+from rai_gateway.core.connection_guard import BlockedAddressError, guard_connections
 from rai_gateway.provider_gateway import errors
 from rai_gateway.provider_gateway.production.upstream_guard import (
-    assert_resolved_addresses_match_pins,
+    address_blocked,
 )
 
 _RETRY_STATUS = frozenset({429, 503})
@@ -43,17 +44,20 @@ class UpstreamTransport:
         verify: bool | str = settings.provider_gateway_verify_tls
         if settings.provider_gateway_ca_bundle_path:
             verify = settings.provider_gateway_ca_bundle_path
-        self._client = client or httpx.AsyncClient(
-            timeout=httpx.Timeout(
-                connect=settings.provider_gateway_connect_timeout_seconds,
-                read=settings.provider_gateway_read_timeout_seconds,
-                write=30.0,
-                pool=10.0,
-            ),
-            limits=httpx.Limits(max_connections=200, max_keepalive_connections=50),
-            follow_redirects=False,
-            verify=verify,
-        )
+        if client is None:
+            client = httpx.AsyncClient(
+                timeout=httpx.Timeout(
+                    connect=settings.provider_gateway_connect_timeout_seconds,
+                    read=settings.provider_gateway_read_timeout_seconds,
+                    write=30.0,
+                    pool=10.0,
+                ),
+                limits=httpx.Limits(max_connections=200, max_keepalive_connections=50),
+                follow_redirects=False,
+                verify=verify,
+            )
+            guard_connections(client, address_blocked)
+        self._client = client
         self._max_retries = (
             settings.provider_gateway_max_retries
             if max_retries is None
@@ -74,23 +78,22 @@ class UpstreamTransport:
         headers: Mapping[str, str],
         content: bytes,
         params: Mapping[str, str] | None,
-        *,
-        pinned_addresses: tuple[str, ...] | None = None,
     ) -> httpx.Response:
         """Open a streamed response, retrying only before any bytes are consumed."""
         attempt = 0
-        if pinned_addresses:
-            from urllib.parse import urlparse
-
-            host = urlparse(url).hostname
-            if host:
-                assert_resolved_addresses_match_pins(host, pinned_addresses)
         while True:
             request = self._client.build_request(
                 method, url, headers=dict(headers), content=content, params=params
             )
             try:
                 response = await self._client.send(request, stream=True)
+            except BlockedAddressError as exc:
+                raise errors.ProviderGatewayError(
+                    403,
+                    "UPSTREAM_DNS_REBIND",
+                    "Upstream host resolved to a private or metadata address "
+                    "when connecting",
+                ) from exc
             except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
                 if attempt < self._max_retries:
                     attempt += 1
@@ -119,8 +122,6 @@ class UpstreamTransport:
         headers: Mapping[str, str],
         content: bytes,
         params: Mapping[str, str] | None = None,
-        *,
-        pinned_addresses: tuple[str, ...] | None = None,
     ) -> UpstreamResult:
         """Buffered request/response with a bounded response size."""
         response = await self._open(
@@ -129,7 +130,6 @@ class UpstreamTransport:
             headers,
             content,
             params,
-            pinned_addresses=pinned_addresses,
         )
         try:
             chunks: list[bytes] = []
@@ -160,8 +160,6 @@ class UpstreamTransport:
         headers: Mapping[str, str],
         content: bytes,
         params: Mapping[str, str] | None = None,
-        *,
-        pinned_addresses: tuple[str, ...] | None = None,
     ) -> httpx.Response:
         """Open a streaming response. Caller owns closing it."""
         return await self._open(
@@ -170,5 +168,4 @@ class UpstreamTransport:
             headers,
             content,
             params,
-            pinned_addresses=pinned_addresses,
         )

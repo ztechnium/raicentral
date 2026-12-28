@@ -36,6 +36,7 @@ Start with the [README](../README.md). [Current status](releases/SYSTEM_STATUS.m
 9c. [Gateway response caching](developer/GATEWAY_RESPONSE_CACHING.md)
 9d. [Streaming and multimodal](developer/STREAMING_AND_MULTIMODAL.md)
 9e. [Programmable guardrails](developer/PROGRAMMABLE_GUARDRAILS.md)
+9f. [Retrieval and LLM judge on `/v1/execute`](developer/GOVERNED_RETRIEVAL_AND_JUDGE.md)
 9f. [MCP gateway](developer/MCP_GATEWAY.md)
 9g. [FinOps cost attribution](developer/FINOPS_COST_ATTRIBUTION.md)
 9h. [Native framework integrations](developer/FRAMEWORK_INTEGRATIONS.md)
@@ -49,8 +50,10 @@ Start with the [README](../README.md). [Current status](releases/SYSTEM_STATUS.m
 
 - [Backup, restore, and disaster recovery](operations/BACKUP_RESTORE_DR.md)
 - [Authorization performance](operations/AUTHORIZATION_PERFORMANCE.md)
+- [Gateway latency](operations/GATEWAY_LATENCY.md)
 - [Runtime reliability](operations/RUNTIME_RELIABILITY.md)
 - [Production operations](operations/PRODUCTION_OPERATIONS.md)
+- [Scheduled maintenance](operations/SCHEDULED_MAINTENANCE.md)
 - [Bypass prevention](operations/BYPASS_PREVENTION.md)
 - [API compatibility](operations/API_COMPATIBILITY.md)
 - [Instance / tenant data model](operations/TENANT_OWNERSHIP_MAP.md)

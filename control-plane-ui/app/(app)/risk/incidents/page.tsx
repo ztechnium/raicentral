@@ -142,10 +142,7 @@ export default function RiskIncidentsPage() {
           </p>
         ) : (
           <div data-testid="incidents-table">
-            <Table
-              columns={["Title", "Severity", "Status", "Manager", "Opened"]}
-              rows={rows}
-            />
+            <Table columns={["Title", "Severity", "Status", "Manager", "Opened"]} rows={rows} />
           </div>
         )}
       </Panel>
@@ -158,9 +155,7 @@ export default function RiskIncidentsPage() {
               <StatusBadge status={selected.status} />
               <StatusBadge status={selected.severity} />
             </div>
-            <p className="text-sm text-ink-600">
-              {selected.description || "No description."}
-            </p>
+            <p className="text-sm text-ink-600">{selected.description || "No description."}</p>
             <p className="text-xs text-muted-foreground">
               Manager: {selected.incident_manager || "Unassigned"} · Reported by{" "}
               {selected.reported_by}

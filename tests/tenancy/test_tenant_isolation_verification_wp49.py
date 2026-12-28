@@ -117,8 +117,7 @@ def test_sql_and_events_and_migration_via_db(db_session) -> None:
     assert by_surface[IsolationSurface.SQL].verdict == IsolationVerdict.PASS
     assert by_surface[IsolationSurface.EVENTS].verdict == IsolationVerdict.PASS
     assert (
-        by_surface[IsolationSurface.MIGRATION_RESTORE].verdict
-        == IsolationVerdict.PASS
+        by_surface[IsolationSurface.MIGRATION_RESTORE].verdict == IsolationVerdict.PASS
     )
 
 

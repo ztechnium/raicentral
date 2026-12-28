@@ -25,15 +25,23 @@ def _ver(**kw):
 # ---- pure (no DB) -------------------------------------------------------
 def test_fingerprint_ignores_noise_and_order():
     a, b = _dep(rid=uuid.uuid4()), _dep("model", rid=uuid.uuid4())
-    v1 = _ver(configuration_digest="d", risk_tier="LOW", change_summary="x", version_label="a")
-    v2 = _ver(configuration_digest="d", risk_tier="LOW", change_summary="y", version_label="b")
+    v1 = _ver(
+        configuration_digest="d", risk_tier="LOW", change_summary="x", version_label="a"
+    )
+    v2 = _ver(
+        configuration_digest="d", risk_tier="LOW", change_summary="y", version_label="b"
+    )
     assert compute_fingerprint(v1, [a, b]) == compute_fingerprint(v2, [b, a])
 
 
 @pytest.mark.parametrize(
     "field,before,after",
-    [("access_mode", "READ", "WRITE"), ("usage_purpose", "lookup", "refund"),
-     ("capability_declaration", "read", "write"), ("required", True, False)],
+    [
+        ("access_mode", "READ", "WRITE"),
+        ("usage_purpose", "lookup", "refund"),
+        ("capability_declaration", "read", "write"),
+        ("required", True, False),
+    ],
 )
 def test_shared_dependency_field_change_is_material(field, before, after):
     rid = uuid.uuid4()
@@ -78,7 +86,9 @@ def stack(db_session, test_organization):
         system_key=f"mc-{uuid.uuid4().hex[:8]}", name="S", created_by="t"
     )
     agent = reg.create_agent(
-        system.id, agent_key=f"a-{uuid.uuid4().hex[:6]}", name="A",
+        system.id,
+        agent_key=f"a-{uuid.uuid4().hex[:6]}",
+        name="A",
         created_by="t",
     )
     return reg, system, agent
@@ -125,7 +135,9 @@ def test_repeat_analysis_is_idempotent_and_history_kept(stack, db_session):
         .filter(ReassessmentTrigger.agent_version_id == v2.id)
         .all()
     )
-    assert len(triggers) == 1 and triggers[0].status == ReassessmentStatus.REQUIRED.value
+    assert (
+        len(triggers) == 1 and triggers[0].status == ReassessmentStatus.REQUIRED.value
+    )
     assert len(reg.get_material_changes(v2.id)) == 1
     # revert the change -> comparison superseded (history kept), no longer current
     reg.update_draft_version(v2.id, risk_tier="LOW")

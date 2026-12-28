@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID
@@ -22,7 +23,9 @@ from rai_gateway.approval.domain import (
 from rai_gateway.approval.errors import ApprovalDeniedError
 from rai_gateway.approval.requirement import ApprovalRequirementService
 from rai_gateway.approval.service import ApprovalService
+from rai_gateway.core.deferred import DeferredWriter
 from rai_gateway.core.observability import generate_trace_id, log_admin_audit
+from rai_gateway.core.tenant_scope import current_scope, set_scope
 from rai_gateway.identity.domain import RuntimeIdentityStatus
 from rai_gateway.identity.errors import AuthorityDeniedError
 from rai_gateway.identity.resolver import (
@@ -58,6 +61,8 @@ from rai_gateway.runtime_enforcement.domain import (
 )
 from rai_gateway.runtime_enforcement.repository import RuntimeEnforcementRepository
 
+logger = logging.getLogger(__name__)
+
 
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
@@ -85,8 +90,11 @@ class RuntimeEnforcementService:
         db: Session,
         *,
         adapter_registry: RuntimeAdapterRegistry | None = None,
+        deferred: DeferredWriter | None = None,
     ) -> None:
+        """``deferred`` writes the evidence of an executed action after the response."""
         self._db = db
+        self._deferred = deferred
         self._resolver = RuntimeAuthorityResolver(db)
         self._authority_validator = ActionAuthorityValidator(db)
         self._policy = PolicyEvaluationService(db)
@@ -97,17 +105,37 @@ class RuntimeEnforcementService:
             [MCPToolExecutionAdapter(db)]
         )
 
-    def _project_evidence(self, receipt_id: UUID | None) -> None:
+    def _project_evidence(self, receipt_id: UUID | None) -> UUID | None:
         """Best-effort WP5 trajectory projection; never fails the enforcement path."""
         if not receipt_id:
-            return
+            return None
         from rai_gateway.evidence.service import TrajectoryService
 
         trajectory = TrajectoryService(self._db).project_receipt_safe(receipt_id)
-        self._project_risk(
-            receipt_id,
-            trajectory_id=trajectory.id if trajectory is not None else None,
-        )
+        trajectory_id = trajectory.id if trajectory is not None else None
+        self._project_risk(receipt_id, trajectory_id=trajectory_id)
+        return trajectory_id
+
+    def _project_executed(self, receipt_id: UUID, correlation_id: str) -> None:
+        """Project an executed action: inline, or in order off the response.
+
+        Denials and approval requests stay inline, so the risk signals they raise
+        already count for the agent's next request.
+        """
+        if self._deferred is None:
+            self._project_evidence(receipt_id)
+            return
+        bind = self._db.get_bind()
+        scope = current_scope(self._db)
+
+        def project() -> None:
+            with Session(bind=bind, autoflush=False) as session:
+                set_scope(session, scope)
+                RuntimeEnforcementService(session)._project_evidence(receipt_id)
+                session.commit()
+
+        # Receipts with one correlation id share a trajectory: keep them in order.
+        self._deferred.submit(correlation_id, project)
 
     def _project_risk(
         self, receipt_id: UUID, *, trajectory_id: UUID | None = None
@@ -440,11 +468,15 @@ class RuntimeEnforcementService:
         downstream_reference: str | None = None,
         safe_result_metadata: dict[str, Any] | None = None,
         execution_status: str | None = None,
+        project: bool = True,
     ) -> bool:
         """Record the actual gateway-observed outcome on an existing receipt.
 
         Idempotent: a receipt already in a terminal execution state is left
         untouched and ``False`` is returned.
+
+        With ``project=False`` the receipt, cost and budgets are settled here and the
+        caller runs :meth:`project_gateway_execution` afterwards.
         """
         receipt = self._repo.get_receipt(receipt_id)
         if receipt is None:
@@ -485,7 +517,8 @@ class RuntimeEnforcementService:
             self._db.commit()
         else:
             self._release_finops_on_failed_gateway_execution(receipt, meta)
-        self._project_evidence(receipt.id)
+        if project:
+            self._project_evidence(receipt.id)
         log_admin_audit(
             trace_id=receipt.trace_id or receipt.correlation_id or generate_trace_id(),
             actor_user_id="runtime",
@@ -500,6 +533,10 @@ class RuntimeEnforcementService:
             },
         )
         return True
+
+    def project_gateway_execution(self, receipt_id: UUID) -> UUID | None:
+        """Derived records (trajectory, risk, search) of a finalized receipt."""
+        return self._project_evidence(receipt_id)
 
     def _enforce(
         self,
@@ -620,7 +657,10 @@ class RuntimeEnforcementService:
             )
 
         try:
-            policy_decision = self._policy.evaluate(authority, action)
+            # The authority was validated just above.
+            policy_decision = self._policy.evaluate(
+                authority, action, authority_validated=True
+            )
         except ApprovalDeniedError as exc:
             return self._deny(
                 request,
@@ -664,6 +704,40 @@ class RuntimeEnforcementService:
                 action=action,
                 monitor=monitor,
                 monitoring_instruction=monitoring_instruction,
+            )
+
+        guardrail_denial, guardrail_result = self._tool_call_guardrails(
+            authority, request, action
+        )
+        if guardrail_result:
+            policy_dict = {**policy_dict, "guardrails": guardrail_result}
+        if guardrail_denial:
+            reason_code, explanation = guardrail_denial
+            return self._deny(
+                request,
+                authority=authority,
+                reason_code=reason_code,
+                human_explanation=explanation,
+                correlation_id=correlation_id,
+                trace_id=trace_id,
+                policy_decision=policy_dict,
+                action_digest=action_digest,
+                action=action,
+            )
+
+        sandbox_denial = self._sandbox_denial(authority, request, action)
+        if sandbox_denial:
+            reason_code, explanation = sandbox_denial
+            return self._deny(
+                request,
+                authority=authority,
+                reason_code=reason_code,
+                human_explanation=explanation,
+                correlation_id=correlation_id,
+                trace_id=trace_id,
+                policy_decision=policy_dict,
+                action_digest=action_digest,
+                action=action,
             )
 
         # WP6 dynamic risk / constraint overlay (does not replace WP4)
@@ -805,7 +879,9 @@ class RuntimeEnforcementService:
             }
 
         try:
-            requirement = self._requirement.evaluate(authority, action)
+            requirement = self._requirement.evaluate(
+                authority, action, policy_decision=policy_decision
+            )
         except Exception as exc:
             from rai_gateway.core.config import settings
 
@@ -1194,7 +1270,7 @@ class RuntimeEnforcementService:
             if record:
                 record.execution_status = execution_status
         self._db.commit()
-        self._project_evidence(receipt.id)
+        self._project_executed(receipt.id, correlation_id)
 
         audit_action = (
             "runtime.execution.reported_succeeded"
@@ -1243,6 +1319,84 @@ class RuntimeEnforcementService:
             enforcement_mode=EnforcementMode.PROXY_ENFORCED.value,
             deployment_control=DeploymentControl.PROXY_CONTROLLED.value,
             verification_status=VerificationStatus.VERIFIED.value,
+        )
+
+    def _tool_call_guardrails(
+        self,
+        authority: RuntimeAuthorityContext,
+        request: RuntimeActionRequest,
+        action: ProposedAction,
+    ) -> tuple[tuple[str, str] | None, dict[str, Any] | None]:
+        """Enabled guardrails over tool arguments: ``(denial, result summary)``.
+
+        Model provider calls are scanned by the provider proxy, which holds the body.
+        The approved arguments cannot be rewritten here, so MASK blocks instead.
+        """
+        from rai_gateway.guardrails.configuration import GuardrailConfigurationService
+        from rai_gateway.guardrails.engine import scan_value
+        from rai_gateway.runtime_enforcement.domain import MODEL_PROVIDER_INTEGRATION
+
+        if request.integration_type == MODEL_PROVIDER_INTEGRATION:
+            return None, None
+        try:
+            engine = GuardrailConfigurationService(self._db).engine(
+                authority.ai_system.id, can_mask=False
+            )
+            content = (
+                request.guardrail_content
+                if request.guardrail_content is not None
+                else action.parameters
+            )
+            scan_value(engine, content, "TOOL_CALL")
+        except Exception:  # noqa: BLE001 - fail closed
+            logger.exception("Tool-call guardrails failed")
+            return (
+                RuntimeEnforcementReasonCode.GUARDRAIL_UNAVAILABLE.value,
+                "Guardrails could not be evaluated (fail-closed)",
+            ), None
+        outcome = engine.outcome
+        if not outcome.findings:
+            return None, None
+        if outcome.blocked:
+            return (
+                RuntimeEnforcementReasonCode.GUARDRAIL_DENIED.value,
+                f"Tool call blocked by guardrail: {', '.join(outcome.blocking_names)}",
+            ), outcome.to_dict()
+        return None, outcome.to_dict()
+
+    def _sandbox_denial(
+        self,
+        authority: RuntimeAuthorityContext,
+        request: RuntimeActionRequest,
+        action: ProposedAction,
+    ) -> tuple[str, str] | None:
+        """Constraints of the identity's open sandbox sessions, if it has any."""
+        from rai_gateway.runtime_enforcement.domain import MODEL_PROVIDER_INTEGRATION
+        from rai_gateway.runtime_sandbox.enforcement import sandbox_denial
+
+        if request.integration_type == MODEL_PROVIDER_INTEGRATION:
+            return None
+        try:
+            denial = sandbox_denial(
+                self._db,
+                runtime_identity_id=authority.runtime_identity.id,
+                ai_system_id=authority.ai_system.id,
+                content=request.guardrail_content
+                if request.guardrail_content is not None
+                else action.parameters,
+            )
+        except Exception:  # noqa: BLE001 - fail closed
+            logger.exception("Sandbox constraints failed")
+            return (
+                RuntimeEnforcementReasonCode.SANDBOX_UNAVAILABLE.value,
+                "Sandbox constraints could not be evaluated (fail-closed)",
+            )
+        if denial is None:
+            return None
+        return (
+            RuntimeEnforcementReasonCode.SANDBOX_DENIED.value,
+            f"Blocked by sandbox session {denial.get('session_id')}: "
+            f"{denial.get('reason_code')} - {denial.get('message')}",
         )
 
     def _validate_registered_resources(

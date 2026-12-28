@@ -8,6 +8,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from rai_gateway.core.tenant_scope import scope_to_agent
 from rai_gateway.identity.authority_snapshot import (
     proof_from_api_key_credential,
     proof_from_mtls,
@@ -91,6 +92,7 @@ class RuntimeAuthorityResolver:
     ) -> RuntimeAuthorityContext:
         identity = auth_context.runtime_identity
         credential = auth_context.credential
+        scope_to_agent(self._db, identity.agent_id)
         self._check_identity_lifecycle(identity)
         if (
             auth_context.claimed_agent_id

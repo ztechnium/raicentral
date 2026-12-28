@@ -518,11 +518,10 @@ def version_risk_summary(
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """Baseline (approved assessment) beside observed risk; never combined."""
+    from rai_gateway.models.registry import RiskAssessment
     from rai_gateway.models.risk_intelligence import RiskState
     from rai_gateway.registry.assessment import resolve_current
     from rai_gateway.risk_intelligence.review_rules import effective_rules
-
-    from rai_gateway.models.registry import RiskAssessment
 
     when = now or datetime.now(timezone.utc)
     cur = resolve_current(

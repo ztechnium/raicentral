@@ -8,18 +8,26 @@ import json
 import os
 from typing import Any
 
+from rai_gateway.core.config import settings
 from rai_gateway.licensing.domain import LicenseDocument
+
+
+class LicenseKeyMissingError(RuntimeError):
+    """No key to check license signatures with."""
 
 
 def _signing_secret() -> bytes:
     """Resolve HMAC secret for license documents.
 
-    Prefers ``RAI_LICENSE_SIGNING_KEY``. Falls back to a deterministic
-    development-only key so unit tests work without secrets in CI. Production
-    deployments should set an explicit key.
+    ``RAI_LICENSE_SIGNING_KEY`` is required in production. Elsewhere a fixed
+    development key is used, which anyone can read in this file.
     """
     raw = (os.environ.get("RAI_LICENSE_SIGNING_KEY") or "").strip()
     if not raw:
+        if settings.environment.lower() == "production":
+            raise LicenseKeyMissingError(
+                "RAI_LICENSE_SIGNING_KEY is required in production"
+            )
         raw = "rai-dev-license-signing-key-not-for-production"
     return raw.encode("utf-8")
 

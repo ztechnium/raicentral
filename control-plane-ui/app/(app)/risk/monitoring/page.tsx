@@ -105,23 +105,16 @@ export default function RiskMonitoringPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [
-        monitorsRes,
-        channelsRes,
-        obsRes,
-        trendsRes,
-        rulesRes,
-        anomaliesRes,
-        recsRes,
-      ] = await Promise.all([
-        getRiskMonitors({ status: "ACTIVE", limit: 100 }),
-        getBehaviorChannels(),
-        getBehaviorObservations({ limit: 25 }),
-        getRiskBehaviorTrends({ window: "24h", bucket: "1h" }),
-        getAnomalyRules(),
-        getRiskAnomalies({ limit: 25 }),
-        getPolicyRecommendations({ limit: 25 }),
-      ]);
+      const [monitorsRes, channelsRes, obsRes, trendsRes, rulesRes, anomaliesRes, recsRes] =
+        await Promise.all([
+          getRiskMonitors({ status: "ACTIVE", limit: 100 }),
+          getBehaviorChannels(),
+          getBehaviorObservations({ limit: 25 }),
+          getRiskBehaviorTrends({ window: "24h", bucket: "1h" }),
+          getAnomalyRules(),
+          getRiskAnomalies({ limit: 25 }),
+          getPolicyRecommendations({ limit: 25 }),
+        ]);
       setItems(monitorsRes.data.items ?? []);
       setChannels(channelsRes.data.items ?? []);
       setObservations(obsRes.data.items ?? []);
@@ -295,7 +288,14 @@ export default function RiskMonitoringPage() {
         ) : (
           <div data-testid="anomaly-rules">
             <Table
-              columns={["Rule", "Channel", "Metric", "Threshold / window", "Severity", "Auto policy"]}
+              columns={[
+                "Rule",
+                "Channel",
+                "Metric",
+                "Threshold / window",
+                "Severity",
+                "Auto policy",
+              ]}
               rows={ruleRows}
             />
           </div>
@@ -324,10 +324,7 @@ export default function RiskMonitoringPage() {
             No draft recommendations.
           </p>
         ) : (
-          <Table
-            columns={["Title", "Type", "Status", "Policy change"]}
-            rows={recommendationRows}
-          />
+          <Table columns={["Title", "Type", "Status", "Policy change"]} rows={recommendationRows} />
         )}
         <div data-testid="recommendations-panel" className="sr-only">
           recommendations
@@ -339,15 +336,7 @@ export default function RiskMonitoringPage() {
           <p className="text-sm text-muted-foreground">No active monitors.</p>
         ) : (
           <Table
-            columns={[
-              "Scope",
-              "Reason",
-              "Observed",
-              "Trigger",
-              "Started",
-              "Expires",
-              "Status",
-            ]}
+            columns={["Scope", "Reason", "Observed", "Trigger", "Started", "Expires", "Status"]}
             rows={rows}
           />
         )}

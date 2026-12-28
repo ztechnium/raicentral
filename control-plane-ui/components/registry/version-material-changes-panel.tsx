@@ -24,7 +24,9 @@ export function VersionMaterialChangesPanel({
   const summary = baselineSummary(version, changes);
   const rows = showHistory && history ? history : changes;
   const categories = Array.from(
-    new Set(changes.filter((c) => c.is_material).flatMap((c) => c.impacted_evaluation_categories ?? [])),
+    new Set(
+      changes.filter((c) => c.is_material).flatMap((c) => c.impacted_evaluation_categories ?? []),
+    ),
   ).sort();
 
   return (
@@ -44,7 +46,11 @@ export function VersionMaterialChangesPanel({
         </Button>
       }
     >
-      <p data-testid="baseline-summary" data-kind={summary.kind} className="mb-3 text-sm text-ink-600">
+      <p
+        data-testid="baseline-summary"
+        data-kind={summary.kind}
+        className="mb-3 text-sm text-ink-600"
+      >
         {summary.label}
         {version.baseline_version_id && (
           <span className="ml-2 font-mono text-xs text-ink-400">

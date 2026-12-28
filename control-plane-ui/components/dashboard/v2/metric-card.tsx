@@ -52,8 +52,7 @@ export function MetricCard({
   const up = (trend?.pct ?? 0) >= 0;
   const good =
     trend?.goodWhen === "neutral" || !trend?.goodWhen ? null : trend.goodWhen === "up" ? up : !up;
-  const trendCls =
-    good === null ? "text-ink-500" : good ? "text-accent-700" : "text-danger-700";
+  const trendCls = good === null ? "text-ink-500" : good ? "text-accent-700" : "text-danger-700";
   const body = (
     <div
       className={cn(

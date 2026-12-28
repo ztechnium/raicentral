@@ -88,7 +88,7 @@ def _seed_catalog(db_session, *, prompt_id: str, template: str, version: int = 1
             template=template,
             required_vars_schema={"type": "object"},
             expected_output_schema=None,
-            model_policy={"provider": "openai"},
+            model_policy={"provider": "openai", "default_model": "gpt-4o-mini"},
             policy_version="v1",
             created_by="tester",
         )
@@ -113,7 +113,10 @@ def test_opt_in_required_no_capture_without_policy(
         .all()
     )
     assert events == []
-    assert db_session.query(PromptCaptureRecord).count() == 0
+    captured = db_session.query(PromptCaptureRecord).filter(
+        PromptCaptureRecord.trajectory_id == traj.id
+    )
+    assert captured.count() == 0
 
 
 def test_opt_in_creates_capture_with_agent_version_link(

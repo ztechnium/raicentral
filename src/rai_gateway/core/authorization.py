@@ -142,9 +142,9 @@ def load_permissions_for_roles(db: Session, role_ids: list[str]) -> frozenset[st
         return frozenset()
 
     # Ensure catalog roles exist (idempotent seed).
-    from rai_gateway.services.admin_console import _ensure_default_rbac_seed
+    from rai_gateway.services.admin_console import ensure_rbac_ready
 
-    _ensure_default_rbac_seed(db)
+    ensure_rbac_ready(db)
 
     rows = db.query(RolePermission).filter(RolePermission.role_id.in_(role_ids)).all()
     return frozenset(row.permission for row in rows)
@@ -170,32 +170,35 @@ def resolve_tenant_context(
 
     Raises RaiException when the user has no active membership.
     """
+    from rai_gateway.core.tenant_scope import tenant_scope
     from rai_gateway.tenancy.service import resolve_tenant_for_memberships
 
-    now = datetime.now(timezone.utc)
-    memberships = (
-        db.query(OrganizationMembership)
-        .filter(
-            OrganizationMembership.user_id == principal.user_id,
-            OrganizationMembership.status == MembershipStatus.ACTIVE.value,
-        )
-        .all()
-    )
-
-    active: list[OrganizationMembership] = []
-    for membership in memberships:
-        if _membership_currently_valid(membership, now=now):
-            active.append(membership)
-
-    if not active:
-        raise RaiException(
-            error_code=ErrorCode.NOT_ALLOWED,
-            message="No active membership",
+    # Memberships in every tenant decide which one applies.
+    with tenant_scope(db, None):
+        now = datetime.now(timezone.utc)
+        memberships = (
+            db.query(OrganizationMembership)
+            .filter(
+                OrganizationMembership.user_id == principal.user_id,
+                OrganizationMembership.status == MembershipStatus.ACTIVE.value,
+            )
+            .all()
         )
 
-    tenant = resolve_tenant_for_memberships(
-        db, active, requested_tenant_id=requested_tenant_id
-    )
+        active: list[OrganizationMembership] = []
+        for membership in memberships:
+            if _membership_currently_valid(membership, now=now):
+                active.append(membership)
+
+        if not active:
+            raise RaiException(
+                error_code=ErrorCode.NOT_ALLOWED,
+                message="No active membership",
+            )
+
+        tenant = resolve_tenant_for_memberships(
+            db, active, requested_tenant_id=requested_tenant_id
+        )
 
     scoped = [m for m in active if m.tenant_id is None or m.tenant_id == tenant.id]
     tenant_roles = tuple(sorted({m.role for m in scoped}))
@@ -239,11 +242,11 @@ def require_user(
     from rai_gateway.core.config import settings
     from rai_gateway.models.database import UserAccount
     from rai_gateway.services.admin_console import (
-        _ensure_bootstrap_admin,
         _extract_bearer_token,
+        ensure_bootstrap_ready,
     )
 
-    _ensure_bootstrap_admin(db)
+    ensure_bootstrap_ready(db)
 
     bearer_token = None
     if authorization and authorization.strip():
@@ -294,6 +297,7 @@ def require_user(
                 auth_time=token_principal.auth_time,
             )
             _store_principal(request, principal)
+            _limit_to_tenant(request, db, principal)
             _apply_profile_guard(request, db, principal)
             return principal
 
@@ -319,6 +323,7 @@ def require_user(
             auth_time=token_identity.auth_time,
         )
         _store_principal(request, principal)
+        _limit_to_tenant(request, db, principal)
         _apply_profile_guard(request, db, principal)
         return principal
 
@@ -329,12 +334,19 @@ def require_user(
             session_id=None,
             platform_roles=("admin",),
         )
+        _limit_to_tenant(request, db, principal)
         return _store_principal(request, principal)
 
     raise RaiException(
         error_code=ErrorCode.UNAUTHENTICATED,
         message="Authentication required",
     )
+
+
+def _limit_to_tenant(request: Request, db: Session, principal: Principal) -> None:
+    from rai_gateway.core.tenant_scope import scope_to_user
+
+    scope_to_user(db, principal, request.headers.get("X-Tenant-ID"))
 
 
 def _apply_profile_guard(request: Request, db: Session, principal: Principal) -> None:
@@ -350,7 +362,10 @@ def require_tenant(
     x_tenant_id: Optional[str] = Header(default=None, alias="X-Tenant-ID"),
 ) -> TenantContext:
     """Resolve the caller's memberships into a TenantContext."""
+    from rai_gateway.core.tenant_scope import scope_for_tenant, set_scope
+
     tenant = resolve_tenant_context(db, principal, requested_tenant_id=x_tenant_id)
+    set_scope(db, scope_for_tenant(db, tenant.tenant_id))
     return _store_tenant(request, tenant)
 
 
@@ -364,7 +379,10 @@ def require_organization_member(
 
     Platform roles do not grant product access by themselves.
     """
+    from rai_gateway.core.tenant_scope import scope_for_tenant, set_scope
+
     tenant = resolve_tenant_context(db, principal, requested_tenant_id=x_tenant_id)
+    set_scope(db, scope_for_tenant(db, tenant.tenant_id))
     return _store_tenant(request, tenant)
 
 
@@ -405,6 +423,70 @@ def require_any_permission(*permissions: str) -> Callable[..., TenantContext]:
         return tenant
 
     return _dependency
+
+
+def require_runtime_or_permission(permission: str) -> Callable[..., None]:
+    """Allow an agent with a valid runtime credential, or a user with ``permission``.
+
+    When ``X-Rai-Runtime-Credential`` is sent it is the only credential considered,
+    so a bad one never falls back to a user session.
+    """
+
+    def _dependency(
+        request: Request,
+        runtime_credential: Optional[str] = Header(
+            default=None, alias="X-Rai-Runtime-Credential"
+        ),
+        x_admin_token: Optional[str] = Header(default=None, alias="X-Admin-Token"),
+        authorization: Optional[str] = Header(default=None, alias="Authorization"),
+        x_tenant_id: Optional[str] = Header(default=None, alias="X-Tenant-ID"),
+        db: Session = Depends(get_db),
+    ) -> None:
+        if runtime_credential is None:
+            principal = require_user(request, x_admin_token, authorization, db)
+            tenant = require_tenant(request, principal, db, x_tenant_id)
+            require_permission(permission)(tenant, db)
+            return
+
+        from rai_gateway.identity.errors import AuthorityDeniedError
+        from rai_gateway.identity.resolver import RuntimeAuthorityResolver
+
+        try:
+            RuntimeAuthorityResolver(db).resolve_from_credential(runtime_credential)
+        except AuthorityDeniedError as exc:
+            raise RaiException(
+                error_code=ErrorCode.UNAUTHENTICATED,
+                message="Runtime credential is not valid",
+            ) from exc
+
+    return _dependency
+
+
+def require_runtime_credential(
+    runtime_credential: Optional[str] = Header(
+        default=None, alias="X-Rai-Runtime-Credential"
+    ),
+    db: Session = Depends(get_db),
+) -> str:
+    """Return the runtime credential, refusing one that identifies nobody.
+
+    A known agent that is suspended, expired or ineligible passes: enforcement denies
+    it, logs the requested action and returns its usual denial.
+    """
+    from rai_gateway.identity.domain import AuthorityDenialReason
+    from rai_gateway.identity.errors import AuthorityDeniedError
+    from rai_gateway.identity.resolver import RuntimeAuthorityResolver
+
+    secret = runtime_credential or ""
+    try:
+        RuntimeAuthorityResolver(db).resolve_from_credential(secret)
+    except AuthorityDeniedError as exc:
+        if exc.reason == AuthorityDenialReason.INVALID_CREDENTIAL.value:
+            raise RaiException(
+                error_code=ErrorCode.UNAUTHENTICATED,
+                message="Runtime credential is not valid",
+            ) from exc
+    return secret
 
 
 def _is_mutating_permission(permission: str) -> bool:

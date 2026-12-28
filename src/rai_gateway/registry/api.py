@@ -20,11 +20,11 @@ from rai_gateway.core.database import get_db
 from rai_gateway.core.observability import generate_trace_id, log_admin_audit
 from rai_gateway.core.principal import Principal
 from rai_gateway.core.tenant_context import TenantContext
+from rai_gateway.evaluations.domain import impacted_categories
+from rai_gateway.registry import ownership
 from rai_gateway.registry.catalog_query import ResourceCatalogQueryService
 from rai_gateway.registry.eligibility import EligibilityService
 from rai_gateway.registry.errors import RegistryError
-from rai_gateway.evaluations.domain import impacted_categories
-from rai_gateway.registry import ownership
 from rai_gateway.registry.mcp_discovery import MCPDiscoveryService
 from rai_gateway.registry.seed_mcp_catalog import MCPSeedCatalogService
 from rai_gateway.registry.service import RegistryService

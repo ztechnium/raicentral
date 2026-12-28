@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from rai_gateway.mcp_security import McpFindingCode, McpSecurityService
 from rai_gateway.mcp_security.fingerprints import schema_fingerprint
+
 from .fixtures_inert import (
     DRIFTED_SCHEMA,
     INVALID_ARGS,
@@ -126,6 +127,16 @@ def test_result_validation() -> None:
 
 
 def test_fingerprint_stable_under_key_reorder() -> None:
-    a = schema_fingerprint({"type": "object", "properties": {"b": {"type": "string"}, "a": {"type": "number"}}})
-    b = schema_fingerprint({"properties": {"a": {"type": "number"}, "b": {"type": "string"}}, "type": "object"})
+    a = schema_fingerprint(
+        {
+            "type": "object",
+            "properties": {"b": {"type": "string"}, "a": {"type": "number"}},
+        }
+    )
+    b = schema_fingerprint(
+        {
+            "properties": {"a": {"type": "number"}, "b": {"type": "string"}},
+            "type": "object",
+        }
+    )
     assert a == b

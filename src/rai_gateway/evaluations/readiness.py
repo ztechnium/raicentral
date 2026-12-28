@@ -25,7 +25,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -391,20 +391,31 @@ def evaluate_readiness(
             )
 
     # 4. Blocking runtime findings (open CRITICAL for this version or system-level)
-    findings = (
-        db.query(RuntimeRiskFinding)
-        .filter(
-            RuntimeRiskFinding.ai_system_id == agent.ai_system_id,
-            RuntimeRiskFinding.status.in_(_OPEN_FINDING),
-        )
-        .all()
+    # Counted in SQL: this runs for every governed call, and loading the rows made each
+    # call slower with every finding opened.
+    open_findings = (
+        RuntimeRiskFinding.ai_system_id == agent.ai_system_id,
+        RuntimeRiskFinding.status.in_(_OPEN_FINDING),
+        or_(
+            RuntimeRiskFinding.agent_version_id.is_(None),
+            RuntimeRiskFinding.agent_version_id == agent_version_id,
+        ),
     )
-    relevant = [
-        f
-        for f in findings
-        if f.agent_version_id is None or f.agent_version_id == agent_version_id
-    ]
-    critical = [f for f in relevant if f.severity == "CRITICAL"]
+    by_severity: dict[str, int] = {
+        severity: count
+        for severity, count in db.query(
+            RuntimeRiskFinding.severity, func.count(RuntimeRiskFinding.id)
+        )
+        .filter(*open_findings)
+        .group_by(RuntimeRiskFinding.severity)
+        .all()
+    }
+    critical = by_severity.get("CRITICAL", 0)
+    if by_severity:
+        sample = db.query(RuntimeRiskFinding.id).filter(*open_findings)
+        if critical:
+            sample = sample.filter(RuntimeRiskFinding.severity == "CRITICAL")
+        finding_ids = [str(row.id) for row in sample.limit(10).all()]
     if critical:
         checks.append(
             ReadinessCheck(
@@ -413,11 +424,11 @@ def evaluate_readiness(
                 CheckStatus.FAIL,
                 strict,
                 "BLOCKING_FINDING_OPEN",
-                f"{len(critical)} open CRITICAL finding(s)",
-                [str(f.id) for f in critical[:10]],
+                f"{critical} open CRITICAL finding(s)",
+                finding_ids,
             )
         )
-    elif relevant:
+    elif by_severity:
         checks.append(
             ReadinessCheck(
                 "FINDINGS",
@@ -425,8 +436,9 @@ def evaluate_readiness(
                 CheckStatus.FAIL,
                 False,
                 "NON_BLOCKING_FINDING_OPEN",
-                f"{len(relevant)} open non-critical finding(s) (review, not deny)",
-                [str(f.id) for f in relevant[:10]],
+                f"{sum(by_severity.values())} open non-critical finding(s) "
+                "(review, not deny)",
+                finding_ids,
             )
         )
 

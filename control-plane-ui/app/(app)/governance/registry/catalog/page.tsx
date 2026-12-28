@@ -152,7 +152,7 @@ export default function CatalogPage() {
 
   useEffect(() => {
     void loadStats();
-  }, [loadStats, total]);
+  }, [loadStats]);
 
   useEffect(() => {
     void getAISystems()
@@ -163,6 +163,11 @@ export default function CatalogPage() {
   useEffect(() => {
     void load(0, false);
   }, [load]);
+
+  // The cards ignore the filters, so they only change with the catalog itself.
+  const reload = async () => {
+    await Promise.all([load(0, false), loadStats()]);
+  };
 
   const openUpdate = (item: ResourceCatalogItem) => {
     setDrawer(null);
@@ -178,7 +183,7 @@ export default function CatalogPage() {
       setSeedMessage(
         `Seeded catalog (${res.data.mcps_created ?? 0} MCP servers created, ${res.data.models_created ?? 0} models created)`,
       );
-      await load(0, false);
+      await reload();
     } catch (err) {
       setSeedMessage(err instanceof Error ? err.message : "Seed failed");
     } finally {
@@ -195,7 +200,7 @@ export default function CatalogPage() {
         subtitle="Models, MCPs, data sources, and services available to AI Systems"
         actions={
           <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" onClick={() => void load(0, false)}>
+            <Button variant="secondary" onClick={() => void reload()}>
               Refresh
             </Button>
             <Button variant="secondary" disabled={seeding} onClick={() => void handleSeed()}>
@@ -216,7 +221,7 @@ export default function CatalogPage() {
 
       {seedMessage && <p className="text-sm text-muted-foreground">{seedMessage}</p>}
 
-      <CatalogUpload downloadLabel="Download example" onImported={() => void load(0, false)} />
+      <CatalogUpload downloadLabel="Download example" onImported={() => void reload()} />
 
       <MetricStrip>
         <KpiCard title="Total Resources" value={String(stats.all)} />
@@ -439,13 +444,9 @@ export default function CatalogPage() {
       <CatalogCreateDrawer
         open={createOpen}
         onClose={() => setCreateOpen(false)}
-        onCreated={() => load(0, false)}
+        onCreated={reload}
       />
-      <CatalogUpdateDrawer
-        item={editing}
-        onClose={() => setEditing(null)}
-        onSaved={() => load(0, false)}
-      />
+      <CatalogUpdateDrawer item={editing} onClose={() => setEditing(null)} onSaved={reload} />
     </div>
   );
 }

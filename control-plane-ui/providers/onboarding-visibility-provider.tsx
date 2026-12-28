@@ -1,6 +1,14 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { usePathname } from "next/navigation";
 import { hasCompleteOnboardingInventory } from "@/lib/onboarding-visibility";
 
@@ -22,14 +30,23 @@ export function OnboardingVisibilityProvider({ children }: { children: ReactNode
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [state, setState] = useState<OnboardingVisibilityState>({ status: "loading" });
 
-  const refresh = useCallback(() => setRefreshVersion((version) => version + 1), []);
+  // Finished onboarding stays finished, so later navigations do not check again.
+  const complete = useRef(false);
+
+  const refresh = useCallback(() => {
+    complete.current = false;
+    setRefreshVersion((version) => version + 1);
+  }, []);
 
   useEffect(() => {
+    if (complete.current) return;
     let active = true;
     setState({ status: "loading" });
     void hasCompleteOnboardingInventory()
-      .then((complete) => {
-        if (active) setState({ status: complete ? "complete" : "incomplete" });
+      .then((isComplete) => {
+        if (!active) return;
+        complete.current = isComplete;
+        setState({ status: isComplete ? "complete" : "incomplete" });
       })
       .catch((error: unknown) => {
         if (active) {

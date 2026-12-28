@@ -80,7 +80,12 @@ class PromptCaptureRetentionService:
         current = now or _utcnow()
         rows = (
             self._db.query(PromptCaptureRecord)
+            .join(
+                RuntimeTrajectory,
+                RuntimeTrajectory.id == PromptCaptureRecord.trajectory_id,
+            )
             .filter(
+                RuntimeTrajectory.legal_hold.is_(False),
                 PromptCaptureRecord.content_purged_at.is_(None),
                 PromptCaptureRecord.eligible_for_purge_at.isnot(None),
                 PromptCaptureRecord.eligible_for_purge_at <= current,

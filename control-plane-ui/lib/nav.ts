@@ -204,6 +204,19 @@ export const navSections: NavSection[] = [
         roles: ["General Admin", "RAI Officer"],
       },
       {
+        label: "Guardrails",
+        href: "/risk/guardrails",
+        icon: "shield-check",
+        roles: ["General Admin", "RAI Officer"],
+      },
+      {
+        label: "RAG Domains",
+        href: "/governance/rag-domains",
+        icon: "file-search",
+        roles: ["General Admin", "Auditor"],
+        platformOnly: true,
+      },
+      {
         label: "Content Evaluation",
         href: "/risk/content-evaluator",
         icon: "scan-text",

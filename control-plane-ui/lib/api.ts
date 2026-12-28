@@ -12,6 +12,7 @@ import type {
   PolicyObligation,
   RagDomainSummary,
   RagDomainDetail,
+  RagSourceDetail,
   RagSourceSummary,
   CaseSummary,
   CaseDetail,
@@ -303,26 +304,57 @@ async function request<T>(path: string, init?: RequestInit): Promise<ApiResponse
   return parseResponse<T>(response);
 }
 
-export function apiGet<T>(path: string): Promise<ApiResponse<T>> {
-  return request<T>(path);
+// GETs that are on the wire right now. The shell, its providers and the page often ask for
+// the same list at the same moment; they share one request instead of repeating it. Only a
+// request that just left is shared: an older one could miss a write made since.
+const SHARE_WINDOW_MS = 100;
+const getsInFlight = new Map<string, { sentAt: number; response: Promise<ApiResponse<unknown>> }>();
+
+export async function apiGet<T>(path: string): Promise<ApiResponse<T>> {
+  const token =
+    typeof window === "undefined" ? "" : window.localStorage.getItem(ADMIN_AUTH_TOKEN_STORAGE_KEY);
+  const key = `${token ?? ""} ${path}`;
+  const shared = getsInFlight.get(key);
+  if (shared && Date.now() - shared.sentAt < SHARE_WINDOW_MS) {
+    const response = (await shared.response) as ApiResponse<T>;
+    // Each caller owns its data: some sort or edit the list they get.
+    return { ...response, data: structuredClone(response.data) };
+  }
+
+  const pending = { sentAt: Date.now(), response: request<T>(path) };
+  getsInFlight.set(key, pending);
+  try {
+    return await pending.response;
+  } finally {
+    if (getsInFlight.get(key) === pending) getsInFlight.delete(key);
+  }
+}
+
+/** A write must be visible to the next read, so that read never joins an older GET. */
+async function write<T>(path: string, init: RequestInit): Promise<ApiResponse<T>> {
+  try {
+    return await request<T>(path, init);
+  } finally {
+    getsInFlight.clear();
+  }
 }
 
 export function apiPost<T>(path: string, body: unknown): Promise<ApiResponse<T>> {
-  return request<T>(path, {
+  return write<T>(path, {
     method: "POST",
     body: JSON.stringify(body),
   });
 }
 
 export function apiPut<T>(path: string, body: unknown): Promise<ApiResponse<T>> {
-  return request<T>(path, {
+  return write<T>(path, {
     method: "PUT",
     body: JSON.stringify(body),
   });
 }
 
 export function apiPatch<T>(path: string, body: unknown): Promise<ApiResponse<T>> {
-  return request<T>(path, {
+  return write<T>(path, {
     method: "PATCH",
     body: JSON.stringify(body),
   });
@@ -335,7 +367,7 @@ async function unwrapResponse<T>(promise: Promise<ApiResponse<T>>): Promise<T> {
 }
 
 export function apiDelete<T>(path: string): Promise<ApiResponse<T>> {
-  return request<T>(path, { method: "DELETE" });
+  return write<T>(path, { method: "DELETE" });
 }
 
 export function adminLogin(payload: { email: string; password: string }) {
@@ -508,10 +540,41 @@ export function addRagSource(
     access_url?: string;
     description?: string;
     leakage_risk_level?: string;
+    content?: string;
   },
 ): Promise<RagSourceSummary> {
   return unwrapResponse(
     apiPost<RagSourceSummary>(`/admin/api/rag-domains/${domainId}/sources`, data),
+  );
+}
+
+function ragSourcePath(domainId: string, sourceId: string) {
+  return `/admin/api/rag-domains/${encodeURIComponent(domainId)}/sources/${encodeURIComponent(sourceId)}`;
+}
+
+export function getRagSource(domainId: string, sourceId: string): Promise<RagSourceDetail> {
+  return unwrapResponse(apiGet<RagSourceDetail>(ragSourcePath(domainId, sourceId)));
+}
+
+export function setRagSourceStatus(
+  domainId: string,
+  sourceId: string,
+  action: "approve" | "revoke",
+): Promise<{ source_id: string; status: string }> {
+  return unwrapResponse(
+    apiPost<{ source_id: string; status: string }>(
+      `${ragSourcePath(domainId, sourceId)}/${action}`,
+      {},
+    ),
+  );
+}
+
+export function archiveRagDomain(domainId: string): Promise<{ domain_id: string; status: string }> {
+  return unwrapResponse(
+    apiPost<{ domain_id: string; status: string }>(
+      `/admin/api/rag-domains/${encodeURIComponent(domainId)}/archive`,
+      {},
+    ),
   );
 }
 
@@ -2188,6 +2251,85 @@ export function testContentEvaluator(payload: {
   content_type?: string;
 }) {
   return apiPost<Record<string, unknown>>(`/v1/content-evaluator/test`, payload);
+}
+
+// --- Guardrail templates ----------------------------------------------------
+
+export type GuardrailMode = "OFF" | "OBSERVE" | "ENFORCE";
+export type GuardrailSurface = "INPUT" | "OUTPUT" | "TOOL_CALL" | "TOOL_RESULT";
+
+export type GuardrailSettings = {
+  action: "MASK" | "BLOCK";
+  surfaces: GuardrailSurface[];
+  detectors: string[];
+  mask_style: "LABEL" | "LAST4";
+  terms: string[];
+  allow_terms: string[];
+  max_chars: number;
+};
+
+export type GuardrailTemplate = {
+  key: string;
+  name: string;
+  category: string;
+  category_label: string;
+  description: string;
+  detectors: Array<{ key: string; label: string }>;
+  surfaces: GuardrailSurface[];
+  actions: Array<"MASK" | "BLOCK">;
+  severity: string;
+  method: "PATTERN" | "HEURISTIC";
+  standards: string[];
+  requires_terms: boolean;
+  has_size_limit: boolean;
+  configuration: GuardrailSettings & {
+    mode: GuardrailMode;
+    source: "DEFAULT" | "ORGANIZATION" | "AI_SYSTEM";
+    updated_by: string | null;
+    updated_at: string | null;
+  };
+};
+
+export type GuardrailTestResult = {
+  decision: "ALLOW" | "MASK" | "BLOCK";
+  output: string | null;
+  evaluated: number;
+  findings: Array<{
+    template_key: string;
+    template_name: string;
+    detector: string;
+    label: string;
+    count: number;
+    mode: GuardrailMode;
+    action: string;
+  }>;
+};
+
+export function listGuardrailTemplates(aiSystemId?: string) {
+  const suffix = aiSystemId ? `?ai_system_id=${encodeURIComponent(aiSystemId)}` : "";
+  return apiGet<{ items: GuardrailTemplate[] }>(`/v1/guardrails/templates${suffix}`);
+}
+
+export function saveGuardrail(
+  key: string,
+  payload: { mode: GuardrailMode; ai_system_id?: string; settings: Partial<GuardrailSettings> },
+) {
+  return apiPut<GuardrailTemplate>(`/v1/guardrails/templates/${key}/configuration`, payload);
+}
+
+export function resetGuardrail(key: string, aiSystemId?: string) {
+  const suffix = aiSystemId ? `?ai_system_id=${encodeURIComponent(aiSystemId)}` : "";
+  return apiDelete<GuardrailTemplate>(`/v1/guardrails/templates/${key}/configuration${suffix}`);
+}
+
+export function testGuardrails(payload: {
+  text: string;
+  surface: GuardrailSurface;
+  ai_system_id?: string;
+  template_key?: string;
+  settings?: Partial<GuardrailSettings>;
+}) {
+  return apiPost<GuardrailTestResult>(`/v1/guardrails/test`, payload);
 }
 
 export function getTrajectoryRisk(trajectoryId: string) {

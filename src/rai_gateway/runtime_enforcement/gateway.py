@@ -132,6 +132,7 @@ class RuntimeGateway:
         downstream_reference: str | None = None,
         safe_result_metadata: dict | None = None,
         execution_status: str | None = None,
+        project: bool = True,
     ) -> bool:
         """Finalize a receipt from a real gateway execution (idempotent)."""
         return self._enforcement.finalize_gateway_execution(
@@ -141,7 +142,15 @@ class RuntimeGateway:
             downstream_reference=downstream_reference,
             safe_result_metadata=safe_result_metadata,
             execution_status=execution_status,
+            project=project,
         )
+
+    def project_execution(self, receipt_id: UUID) -> UUID | None:
+        """Write the records skipped by ``finalize_execution(project=False)``.
+
+        Returns the trajectory id.
+        """
+        return self._enforcement.project_gateway_execution(receipt_id)
 
     def _run(
         self,

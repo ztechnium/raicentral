@@ -7,14 +7,23 @@ from typing import Callable
 
 from sqlalchemy.orm import Session
 
-from rai_gateway.models.onboarding import OnboardingRun, OnboardingVerificationAttempt
+from rai_gateway.models.onboarding import (
+    OnboardingRun,
+    OnboardingVerificationAttempt,
+    OnboardingVerificationPlan,
+)
 from rai_gateway.models.productization import BackgroundJob
 from rai_gateway.onboarding.preparation import (
     TerminalError,
     publish_failure,
     publish_success,
 )
-from rai_gateway.onboarding.service import STAGE_VERIFY, VERIFY_JOB_TYPE, IntakeService
+from rai_gateway.onboarding.service import (
+    STAGE_VERIFY,
+    VERIFY_JOB_TYPE,
+    IntakeService,
+    utcnow,
+)
 from rai_gateway.onboarding.storage import OnboardingSourceStore, get_source_store
 from rai_gateway.onboarding.verification_plans import VerificationCoordinator
 
@@ -77,27 +86,23 @@ def process_verify_job(
         coordinator = VerificationCoordinator(
             IntakeService(db, get_source_store(), actor=actor)
         )
-        result = coordinator.execute_verification_job(
-            db, plan_id=plan_id, attempt_id=attempt_id, actor=actor
-        )
-        run = db.get(OnboardingRun, run_id)
-        if run:
-            from rai_gateway.onboarding.service import utcnow
-
-            run.ended_at = utcnow()
-        db.commit()
-    except Exception:
-        db.rollback()
-        db = session_factory()
-        ok = publish_failure(
-            db, run_id, job_id, token, code="INTERNAL_ERROR", terminal=True
-        )
-        return "failed" if ok else "lost_ownership"
-    finally:
-        db.close()
-
-    db = session_factory()
-    try:
+        try:
+            result = coordinator.execute_verification_job(
+                db, plan_id=plan_id, attempt_id=attempt_id, actor=actor
+            )
+        except Exception:
+            db.rollback()
+            plan = db.get(OnboardingVerificationPlan, plan_id)
+            attempt = db.get(OnboardingVerificationAttempt, attempt_id)
+            if plan and attempt and plan.status == "VERIFYING":
+                plan.status = "FAILED"
+                attempt.outcome = "FAILED"
+                attempt.ended_at = utcnow()
+                db.flush()
+            ok = publish_failure(
+                db, run_id, job_id, token, code="INTERNAL_ERROR", terminal=True
+            )
+            return "failed" if ok else "lost_ownership"
         ok = publish_success(db, run_id, job_id, token, result)
         return "succeeded" if ok else "lost_ownership"
     finally:

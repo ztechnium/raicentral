@@ -59,7 +59,9 @@ export function DashboardHeader({
           </label>
         ))}
         {extra}
-        {period && onPeriodChange ? <PeriodControl period={period} onChange={onPeriodChange} /> : null}
+        {period && onPeriodChange ? (
+          <PeriodControl period={period} onChange={onPeriodChange} />
+        ) : null}
       </div>
     </header>
   );

@@ -19,9 +19,10 @@ from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 
 from rai_gateway.models.database import Base
+from rai_gateway.models.tenant_owned import TenantOwned
 
 
-class PolicySource(Base):
+class PolicySource(TenantOwned, Base):
     """Policy source (file / URL / manual text).
 
     Coexists with legacy ``policy_documents``; new library UX writes here.

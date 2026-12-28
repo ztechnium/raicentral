@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-import ipaddress
 import json
 import socket
+import threading
 import uuid
+from http.cookiejar import CookieJar, DefaultCookiePolicy
 from typing import Any
 from urllib.parse import urlparse
 
@@ -14,6 +15,11 @@ from sqlalchemy.orm import Session
 
 from rai_gateway.approval.domain import IntegrationType, ProposedAction
 from rai_gateway.core.config import settings
+from rai_gateway.core.connection_guard import (
+    guard_connections,
+    is_internal,
+    parse_address,
+)
 from rai_gateway.identity.resolver import RuntimeAuthorityContext
 from rai_gateway.models.registry import MCPServer, ToolResource
 from rai_gateway.runtime_enforcement.adapters.base import RuntimeActionAdapter
@@ -21,6 +27,50 @@ from rai_gateway.runtime_enforcement.domain import DownstreamExecutionResult
 
 DEMO_SIMULATED = "DEMO_SIMULATED"
 PRODUCTION = "PRODUCTION"
+
+_TIMEOUT_SECONDS = 30.0
+# Below the usual 60 second idle limit of load balancers, so we close first.
+_KEEPALIVE_SECONDS = 30.0
+
+# One client per address policy, so a connection that was opened without the address
+# check is never reused by a call that needs it.
+_clients: dict[bool, httpx.Client] = {}
+_clients_lock = threading.Lock()
+
+
+def _shared_client() -> httpx.Client:
+    """Client that keeps connections to MCP servers open between calls.
+
+    Failed calls are not retried: the tool may already have run.
+    """
+    guarded = not settings.mcp_allow_private_hosts
+    with _clients_lock:
+        client = _clients.get(guarded)
+        if client is None:
+            client = httpx.Client(
+                timeout=_TIMEOUT_SECONDS,
+                limits=httpx.Limits(
+                    max_connections=None,
+                    max_keepalive_connections=50,
+                    keepalive_expiry=_KEEPALIVE_SECONDS,
+                ),
+                # Agents share this client: a cookie set for one must not reach another.
+                cookies=CookieJar(policy=DefaultCookiePolicy(allowed_domains=[])),
+            )
+            if guarded:
+                # DNS may answer differently now than in _validate_endpoint.
+                guard_connections(client)
+            _clients[guarded] = client
+        return client
+
+
+def close_clients() -> None:
+    """Close the idle connections; the next call opens new ones."""
+    with _clients_lock:
+        clients = list(_clients.values())
+        _clients.clear()
+    for client in clients:
+        client.close()
 
 
 class MCPToolExecutionAdapter(RuntimeActionAdapter):
@@ -113,6 +163,10 @@ class MCPToolExecutionAdapter(RuntimeActionAdapter):
                 ),
             )
 
+        # Give the connection back to the pool: the tool may take many seconds. The
+        # caller committed the receipt already, so this only ends our reads.
+        self._db.commit()
+
         endpoint_error = self._validate_endpoint(endpoint)
         if endpoint_error:
             return DownstreamExecutionResult(
@@ -121,12 +175,7 @@ class MCPToolExecutionAdapter(RuntimeActionAdapter):
             )
 
         try:
-            response = httpx.post(
-                endpoint,
-                json=payload,
-                timeout=30.0,
-                headers={"Content-Type": "application/json"},
-            )
+            response = _shared_client().post(endpoint, json=payload)
             if response.status_code >= 400:
                 return DownstreamExecutionResult(
                     success=False,
@@ -166,18 +215,11 @@ class MCPToolExecutionAdapter(RuntimeActionAdapter):
         from rai_gateway.data_access.domain import DataAccessRequest
         from rai_gateway.data_access.service import DataAccessService
 
-        sample: dict[str, Any] | None = None
-        if isinstance(body, dict):
-            sample = body
-        elif isinstance(body, list) and body and isinstance(body[0], dict):
-            sample = body[0]
-        if sample is None:
-            return body
-
-        fields = list(sample.keys())
-        # Mask dict payloads only; list-of-rows masking is via SDK authorize.
-        if not isinstance(body, dict):
-            return body
+        rows = body if isinstance(body, list) else [body]
+        # Every column that appears in any row, in first-seen order.
+        fields = list(
+            dict.fromkeys(k for row in rows if isinstance(row, dict) for k in row)
+        )
         request = DataAccessRequest(
             runtime_identity_id=authority.runtime_identity.id,
             agent_version_id=authority.agent_version.id,
@@ -253,14 +295,7 @@ class MCPToolExecutionAdapter(RuntimeActionAdapter):
                 f"({host!r}); set mcp_allow_private_hosts for non-production"
             )
         try:
-            addr = ipaddress.ip_address(host)
-            if (
-                addr.is_private
-                or addr.is_loopback
-                or addr.is_link_local
-                or addr.is_reserved
-                or addr.is_multicast
-            ):
+            if is_internal(parse_address(host)):
                 return (
                     "CONFIGURATION_ERROR: MCP endpoint targets a private/reserved "
                     f"address ({host!r})"
@@ -282,16 +317,10 @@ class MCPToolExecutionAdapter(RuntimeActionAdapter):
             return None
         for info in infos:
             try:
-                addr = ipaddress.ip_address(info[4][0])
+                addr = parse_address(str(info[4][0]))
             except (ValueError, IndexError):
                 continue
-            if (
-                addr.is_private
-                or addr.is_loopback
-                or addr.is_link_local
-                or addr.is_reserved
-                or addr.is_multicast
-            ):
+            if is_internal(addr):
                 return (
                     "CONFIGURATION_ERROR: MCP endpoint resolves to a private/"
                     f"reserved address ({host!r} → {addr})"

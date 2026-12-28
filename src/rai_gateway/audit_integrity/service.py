@@ -58,6 +58,7 @@ class AuditIntegrityService:
         when = occurred_at or _utcnow()
         if when.tzinfo is None:
             when = when.replace(tzinfo=timezone.utc)
+        when = when.astimezone(timezone.utc)
         occurred_iso = when.isoformat()
         body = dict(payload)
         payload_hash = canonical_payload_hash(body)

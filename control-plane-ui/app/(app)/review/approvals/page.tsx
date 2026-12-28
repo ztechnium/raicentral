@@ -1,10 +1,6 @@
-import { PlaceholderPage } from "@/components/placeholder-page";
+import { redirect } from "next/navigation";
 
-export default function ApprovalsPage() {
-  return (
-    <PlaceholderPage
-      title="Approvals Queue"
-      subtitle="Pending approvals requiring step-up verification."
-    />
-  );
+/** Approval requests live under Runtime → Approvals. */
+export default function ReviewApprovalsRedirect() {
+  redirect("/governance/approvals");
 }

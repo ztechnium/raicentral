@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import UUID
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from rai_gateway.auth.domain import SessionTokens
@@ -23,6 +24,9 @@ from rai_gateway.models.auth import AuthSession
 from rai_gateway.models.database import AdminCredential, UserAccount, UserRole
 from rai_gateway.models.governance import OrganizationMembership
 from rai_gateway.models.productization import OrganizationOnboarding
+
+# ``last_used_at`` is informational; it is stored at this resolution.
+LAST_USED_RESOLUTION = timedelta(seconds=60)
 
 
 def _utcnow() -> datetime:
@@ -232,6 +236,20 @@ def login_with_oidc(
     return body
 
 
+def _create_bootstrap_admin(db: Session, email: str) -> AdminCredential | None:
+    """First sign-in on a new database, whichever login endpoint it uses.
+
+    Creates nothing unless the bootstrap admin is enabled (it is off in production).
+    """
+    from rai_gateway.services.admin_console import _ensure_bootstrap_admin
+
+    try:
+        _ensure_bootstrap_admin(db)
+    except IntegrityError:  # another request created it at the same moment
+        db.rollback()
+    return db.query(AdminCredential).filter(AdminCredential.email == email).first()
+
+
 def login_with_password(
     db: Session,
     *,
@@ -244,6 +262,10 @@ def login_with_password(
     credential = (
         db.query(AdminCredential).filter(AdminCredential.email == normalized).first()
     )
+    if credential is None and normalized == (
+        settings.admin_bootstrap_email.strip().lower()
+    ):
+        credential = _create_bootstrap_admin(db, normalized)
     if not credential or not credential.is_active:
         raise RaiException(
             error_code=ErrorCode.UNAUTHENTICATED,
@@ -419,8 +441,15 @@ def require_active_session(db: Session, session_id: str | None, user_id: str) ->
             error_code=ErrorCode.UNAUTHENTICATED,
             message="Session expired",
         )
-    session.last_used_at = _utcnow()
-    db.commit()
+    last_used_at = session.last_used_at
+    if last_used_at is not None and last_used_at.tzinfo is None:
+        last_used_at = last_used_at.replace(tzinfo=timezone.utc)
+    now = _utcnow()
+    # Writing on every request costs a commit and makes parallel requests of the same
+    # session wait for each other's row lock.
+    if last_used_at is None or now - last_used_at >= LAST_USED_RESOLUTION:
+        session.last_used_at = now
+        db.commit()
 
 
 def build_me_response(db: Session, user: UserAccount) -> dict[str, Any]:

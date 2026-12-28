@@ -37,6 +37,14 @@ describe("onboarding inventory visibility", () => {
     await expect(hasCompleteOnboardingInventory()).resolves.toBe(false);
   });
 
+  it("stops at the first agent with a version", async () => {
+    api.getAISystems.mockResolvedValue({ data: [{ id: "s1" }, { id: "s2" }, { id: "s3" }] });
+    api.getAgents.mockResolvedValue({ data: [{ id: "a1" }, { id: "a2" }] });
+    await expect(hasCompleteOnboardingInventory()).resolves.toBe(true);
+    expect(api.getAgents).toHaveBeenCalledTimes(1);
+    expect(api.getAgentVersions).toHaveBeenCalledTimes(1);
+  });
+
   it("surfaces API errors instead of treating unknown inventory as complete", async () => {
     api.getAISystems.mockRejectedValue(new Error("registry unavailable"));
     await expect(hasCompleteOnboardingInventory()).rejects.toThrow("registry unavailable");

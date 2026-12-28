@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from typing import Any
 
 from rai_gateway.provider_gateway.domain import UsageConfidence, UsageInfo
@@ -31,6 +31,42 @@ def strip_route_prefix(path: str, prefix: str) -> str:
     return suffix or "/"
 
 
+def content_text(content: Any) -> Iterator[str]:
+    """Text of a message ``content``: a string, or OpenAI / Anthropic content blocks.
+
+    Also reads what tool results and text documents carry, since the model reads it too.
+    Images, audio and encoded files have no text to return.
+    """
+    if isinstance(content, str):
+        if content:
+            yield content
+    elif isinstance(content, list):
+        for block in content:
+            yield from content_text(block)
+    elif isinstance(content, dict):
+        for key in ("text", "refusal"):
+            if isinstance(content.get(key), str) and content[key]:
+                yield content[key]
+        yield from content_text(content.get("content"))
+        yield from content_text(content.get("output"))
+        source = content.get("source")
+        if isinstance(source, dict):
+            if source.get("type") == "text":
+                yield from content_text(source.get("data"))
+            yield from content_text(source.get("content"))
+
+
+def turns_text(turns: Any) -> list[str]:
+    """``[role] text`` for each message, as the evaluator and evidence show it."""
+    lines: list[str] = []
+    for turn in turns if isinstance(turns, list) else []:
+        text = "\n".join(content_text(turn))
+        if text:
+            role = turn.get("role") if isinstance(turn, dict) else None
+            lines.append(f"[{role or 'user'}] {text}")
+    return lines
+
+
 def declared_tool_names(body: dict[str, Any]) -> list[str]:
     names: list[str] = []
     for entry in body.get("tools") or []:
@@ -55,6 +91,11 @@ def max_output_tokens(body: dict[str, Any]) -> int | None:
     generation_config = body.get("generationConfig")
     if isinstance(generation_config, dict):
         value = generation_config.get("maxOutputTokens")
+        if isinstance(value, int) and value >= 0:
+            return value
+    inference_config = body.get("inferenceConfig")
+    if isinstance(inference_config, dict):
+        value = inference_config.get("maxTokens")
         if isinstance(value, int) and value >= 0:
             return value
     return None

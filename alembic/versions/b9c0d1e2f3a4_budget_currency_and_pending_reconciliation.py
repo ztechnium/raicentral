@@ -1,7 +1,7 @@
 """budget currency columns (additive, no guessed currency)
 
 Revision ID: b9c0d1e2f3a4
-Revises: a1b2c3d4e5f7
+Revises: d4e5f6a8b9c0
 Create Date: 2026-12-23 10:00:00.000000
 
 Adds currency_code / currency_state / currency_parameter_path to
@@ -16,7 +16,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "b9c0d1e2f3a4"
-down_revision: Union[str, None] = "a1b2c3d4e5f7"
+down_revision: Union[str, None] = "d4e5f6a8b9c0"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

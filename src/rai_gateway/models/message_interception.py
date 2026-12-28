@@ -9,9 +9,10 @@ from sqlalchemy.dialects.postgresql import JSON, UUID
 from sqlalchemy.sql import func
 
 from rai_gateway.models.database import Base
+from rai_gateway.models.tenant_owned import TenantOwned
 
 
-class MessageInterceptionReceipt(Base):
+class MessageInterceptionReceipt(TenantOwned, Base):
     """Durable evidence for a mandatory INPUT/OUTPUT interception decision."""
 
     __tablename__ = "message_interception_receipts"
@@ -37,7 +38,7 @@ class MessageInterceptionReceipt(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
-class MessageInterceptionApproval(Base):
+class MessageInterceptionApproval(TenantOwned, Base):
     """Approval bound to an exact destination+content binding digest."""
 
     __tablename__ = "message_interception_approvals"

@@ -505,6 +505,8 @@ export interface AIConfigDetail extends AIStatusSummary {
   target_key?: string | null;
   /** True when RAI_AI_* in the server environment is the only source (nothing to edit). */
   managed_by_environment?: boolean;
+  /** Why RAI_AI_* cannot be used. Names settings, never values. */
+  problem?: string | null;
   provider?: string | null;
   model?: string | null;
   structured_mode?: string | null;
@@ -514,20 +516,6 @@ export interface AIConfigDetail extends AIStatusSummary {
   destination_label?: string | null;
   last_test?: ProbeView | null;
   available_targets?: number;
-}
-
-export interface ProviderTarget {
-  key: string;
-  label: string;
-  protocol: string;
-  provider?: string;
-  managed_by_environment?: boolean;
-  destination_label: string;
-  models: string[];
-  structured_modes: string[];
-  max_output_tokens: number;
-  credential_configured: boolean;
-  credential_version: number;
 }
 
 export interface ExtractionItem {
@@ -677,21 +665,6 @@ export function getCitation(id: string, blockId: string, range?: { start: number
 
 export function getAIConfiguration() {
   return rootRequest<AIConfigDetail>("/ai-configuration");
-}
-
-export function saveAIConfiguration(body: {
-  expected_configuration_version: number;
-  enabled: boolean;
-  target_key: string | null;
-  model: string | null;
-  structured_mode: string | null;
-  max_output_tokens: number | null;
-}) {
-  return rootRequest<AIConfigDetail>("/ai-configuration", { method: "PUT", body });
-}
-
-export function listProviderTargets() {
-  return rootRequest<{ items: ProviderTarget[]; invalid_entries: number }>("/provider-targets");
 }
 
 export function testAIConnection(args: {
@@ -957,6 +930,15 @@ export function applyChangeSet(
   });
 }
 
+export interface SelectableControl {
+  id: string;
+  binding_key: string;
+  title: string;
+  effect: string;
+  enabled: boolean;
+  ai_system_id: string;
+}
+
 export interface RuntimeContextView {
   session_id: string;
   session_row_version: number;
@@ -964,9 +946,11 @@ export interface RuntimeContextView {
   reasons: string[];
   application?: { id: string; change_set_id: string; status: string };
   selectable: {
-    ai_systems: { id: string; binding_key: string }[];
-    agents: { id: string; binding_key: string }[];
-    content_rules: { id: string; binding_key: string }[];
+    ai_systems: { id: string; binding_key: string; name: string }[];
+    agents: { id: string; binding_key: string; name: string; ai_system_id: string }[];
+    content_rules: SelectableControl[];
+    tool_rules: SelectableControl[];
+    budgets: SelectableControl[];
     policy_sources: { id: string; binding_key: string }[];
   };
   context?: {
@@ -980,10 +964,38 @@ export interface RuntimeContextView {
   readiness?: Record<string, unknown> | null;
 }
 
-export interface ActivationPlanSummary {
+export interface ActivationTarget {
+  kind: "content_rule" | "tool_rule" | "runtime_budget";
   id: string;
-  status: string;
+  title: string;
+  effect: string;
+  enabled: boolean;
+  warnings: string[];
+}
+
+export interface ActivationPlan {
+  id: string;
+  status: "PREPARED" | "ACTIVATING" | "ACTIVATED" | "FAILED" | "DISCARDED";
   payload_digest: string;
+  payload: { targets: ActivationTarget[] };
+  job_status?: string | null;
+  error_code?: string | null;
+}
+
+export interface VerificationPlan {
+  id: string;
+  status: "PREPARED" | "VERIFYING" | "VERIFIED" | "INCOMPLETE" | "FAILED" | "DISCARDED";
+  payload_digest: string;
+  payload: { scenarios: { key: string; kind: string; description: string }[] };
+  latest_attempt?: {
+    job_status: string | null;
+    error_code: string | null;
+    dispatches: {
+      scenario_key: string;
+      status: "PENDING" | "SUCCEEDED" | "FAILED" | "SKIPPED";
+      evidence: { reason?: string; message?: string };
+    }[];
+  };
 }
 
 export function getRuntimeContext(sessionId: string) {
@@ -1008,22 +1020,48 @@ export function prepareActivationPlan(
   sessionId: string,
   args: { expected_row_version: number; expected_selection_digest: string },
 ) {
-  return request<ActivationPlanSummary>(`/${sessionId}/activation-plans`, {
+  return request<ActivationPlan>(`/${sessionId}/activation-plans`, {
     method: "POST",
     body: args,
   });
 }
 
+type StartPlanArgs = { expected_row_version: number; payload_digest: string; key: string };
+
+function startPlan<T>(path: string, planId: string, args: StartPlanArgs) {
+  return rootRequest<T>(path, {
+    method: "POST",
+    key: args.key,
+    body: {
+      expected_row_version: args.expected_row_version,
+      plan_id: planId,
+      expected_payload_digest: args.payload_digest,
+    },
+  });
+}
+
+export function activateControls(planId: string, args: StartPlanArgs) {
+  return startPlan<ActivationPlan>(`/activation-plans/${planId}/activate`, planId, args);
+}
+
+export function getActivationPlan(planId: string) {
+  return rootRequest<ActivationPlan>(`/activation-plans/${planId}/result`);
+}
+
 export function prepareVerificationPlan(
   sessionId: string,
-  args: {
-    activation_plan_id: string;
-    expected_row_version: number;
-    scenarios?: Record<string, unknown>[];
-  },
+  args: { activation_plan_id: string; expected_row_version: number },
 ) {
-  return request<{ id: string; payload_digest: string; status: string }>(
-    `/${sessionId}/verification-plans`,
-    { method: "POST", body: args },
-  );
+  return request<VerificationPlan>(`/${sessionId}/verification-plans`, {
+    method: "POST",
+    body: args,
+  });
+}
+
+export function startVerification(planId: string, args: StartPlanArgs) {
+  return startPlan<VerificationPlan>(`/verification-plans/${planId}/start`, planId, args);
+}
+
+export function getVerificationPlan(planId: string) {
+  return rootRequest<VerificationPlan>(`/verification-plans/${planId}`);
 }

@@ -33,7 +33,7 @@ No certification has been granted. Words such as certified, compliant, or produc
 | Gateway routing | Route profiles, load balancing, circuit breakers, policy-checked fallback (RAI-WP19) |
 | Virtual keys | Scoped gateway keys, RPM/TPM limits, revocation, concurrent usage reservations (RAI-WP20); console issue/revoke on runtime identities with `virtual_keys:*` permissions |
 | Provider connections | ENVIRONMENT secret references, runtime grants, fail-closed isolated routing when `PROVIDER_GATEWAY_ISOLATED_CREDENTIALS=true` |
-| Gateway response cache | Exact + semantic caching with tenant-safe keys, TTL, and policy revalidation (RAI-WP21) |
+| Gateway response cache | Exact caching (semantic caching is opt-in, off by default) with tenant-safe keys, TTL, and policy revalidation (RAI-WP21) |
 | Streaming / multimodal | Safe streaming lifecycle, cooperative cancel, modality allowlist, stream usage settlement (RAI-WP22) |
 | Agent Control Spec | ACS v1.0.0 versioned adapter for MESSAGE / HANDOFF / TOOL_HOOK with authoritative decision preservation and conformance suite (RAI-WP16) |
 | Native framework integrations | OpenAI Agents SDK, LangGraph, Google ADK, CrewAI, Microsoft Agent Framework adapters over ACS with no-bypass contract tests (RAI-WP26) |

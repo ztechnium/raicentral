@@ -10,6 +10,7 @@ from sqlalchemy import (
     Column,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -19,6 +20,7 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.sql import func
 
 from rai_gateway.models.database import Base
+from rai_gateway.models.tenant_owned import TenantOwned, tenant_key
 
 
 class SdkIntegration(Base):
@@ -156,7 +158,7 @@ class SdkDecisionRecord(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
-class WebhookEndpoint(Base):
+class WebhookEndpoint(TenantOwned, Base):
     __tablename__ = "webhook_endpoints"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -177,7 +179,7 @@ class WebhookEndpoint(Base):
     last_rotated_at = Column(DateTime(timezone=True), nullable=True)
 
 
-class AlertChannelIntegration(Base):
+class AlertChannelIntegration(TenantOwned, Base):
     """Outbound alert connector (Slack, Teams, Jira, etc.)."""
 
     __tablename__ = "alert_channel_integrations"
@@ -271,13 +273,16 @@ class BackgroundJob(Base):
     heartbeat_at = Column(DateTime(timezone=True), nullable=True)
 
 
-class OrganizationOnboarding(Base):
+class OrganizationOnboarding(TenantOwned, Base):
     """Singleton in-app welcome progress for this instance."""
 
     __tablename__ = "organization_onboarding"
+    __table_args__ = (
+        Index("uq_onboarding_singleton", "singleton_key", tenant_key(), unique=True),
+    )
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    singleton_key = Column(String, nullable=False, unique=True, default="default")
+    singleton_key = Column(String, nullable=False, default="default")
     current_step = Column(String, nullable=False, default="organization_profile")
     completed_steps = Column(JSON, nullable=False, default=list)
     first_ai_system_id = Column(UUID(as_uuid=True), nullable=True)

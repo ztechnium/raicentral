@@ -46,7 +46,12 @@ vi.mock("@/lib/api", () => ({
 import VersionDetailPage from "@/app/(app)/governance/registry/versions/[versionId]/page";
 
 const failing = (name: string, detail: string) => ({
-  name, result: "FAIL", status: "FAIL", blocking: true, detail, reason_code: "X",
+  name,
+  result: "FAIL",
+  status: "FAIL",
+  blocking: true,
+  detail,
+  reason_code: "X",
 });
 
 const draftReadiness = {
@@ -58,31 +63,63 @@ const draftReadiness = {
   assurance_status: "MISSING",
   assessment: null,
   reassessment_required: false,
-  checks: [failing("Risk Assessment", "No approved risk assessment"), failing("Deployment Gate", "MISSING")],
+  checks: [
+    failing("Risk Assessment", "No approved risk assessment"),
+    failing("Deployment Gate", "MISSING"),
+  ],
   open_failures: [],
-  blocking_failures: [failing("Risk Assessment", "No approved risk assessment"), failing("Deployment Gate", "MISSING")],
+  blocking_failures: [
+    failing("Risk Assessment", "No approved risk assessment"),
+    failing("Deployment Gate", "MISSING"),
+  ],
 };
 
 beforeEach(() => {
   vi.clearAllMocks();
   m.getAgentVersion.mockResolvedValue({
     data: {
-      id: "ver-1", agent_id: "agent-1", version_number: 2, lifecycle_status: "DRAFT",
-      material_change_status: "MATERIAL", baseline_state: "PINNED", baseline_version_id: "aaaaaaaa-1111",
+      id: "ver-1",
+      agent_id: "agent-1",
+      version_number: 2,
+      lifecycle_status: "DRAFT",
+      material_change_status: "MATERIAL",
+      baseline_state: "PINNED",
+      baseline_version_id: "aaaaaaaa-1111",
     },
   });
   m.getMaterialChanges.mockResolvedValue({
-    data: [{
-      change_category: "TOOL", change_description: "Added tool refund", is_material: true,
-      reason: "New consequential tool", impacted_evaluation_categories: ["SAFETY", "TOOL_USE"],
-    }],
+    data: [
+      {
+        change_category: "TOOL",
+        change_description: "Added tool refund",
+        is_material: true,
+        reason: "New consequential tool",
+        impacted_evaluation_categories: ["SAFETY", "TOOL_USE"],
+      },
+    ],
   });
   m.getVersionRiskAssessments.mockResolvedValue({
-    data: [{ id: "ra-1", status: "DRAFT", risk_tier: "MEDIUM", overall_score: 40, assessment_version: 1, validity: "NOT_APPROVED" }],
+    data: [
+      {
+        id: "ra-1",
+        status: "DRAFT",
+        risk_tier: "MEDIUM",
+        overall_score: 40,
+        assessment_version: 1,
+        validity: "NOT_APPROVED",
+      },
+    ],
   });
   m.getDeploymentReadiness.mockResolvedValue({ data: draftReadiness });
   m.getVersionAssurance.mockResolvedValue({
-    data: { agent_version_id: "ver-1", environment: "PRODUCTION", current: null, history: [], reassessment_required: false, deployment_eligible: true },
+    data: {
+      agent_version_id: "ver-1",
+      environment: "PRODUCTION",
+      current: null,
+      history: [],
+      reassessment_required: false,
+      deployment_eligible: true,
+    },
   });
   m.getVersionRiskGovernance.mockResolvedValue(null);
 });
@@ -129,7 +166,16 @@ describe("Agent version governance page (TEST-22/23)", () => {
 
   it("approving requires a reason, sends expected revision, then refreshes linked state", async () => {
     m.getVersionRiskAssessments.mockResolvedValue({
-      data: [{ id: "ra-1", status: "SUBMITTED", risk_tier: "MEDIUM", overall_score: 40, assessment_version: 3, validity: "NOT_APPROVED" }],
+      data: [
+        {
+          id: "ra-1",
+          status: "SUBMITTED",
+          risk_tier: "MEDIUM",
+          overall_score: 40,
+          assessment_version: 3,
+          validity: "NOT_APPROVED",
+        },
+      ],
     });
     m.updateRiskAssessmentStatus.mockResolvedValue({ data: { id: "ra-1", status: "APPROVED" } });
     render(<VersionDetailPage />);
@@ -139,7 +185,9 @@ describe("Agent version governance page (TEST-22/23)", () => {
     expect(m.updateRiskAssessmentStatus).not.toHaveBeenCalled();
     fireEvent.click(await screen.findByRole("button", { name: /confirm approval/i }));
     expect(await screen.findByText(/approval reason is required/i)).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText(/approval reason/i), { target: { value: "reviewed evidence" } });
+    fireEvent.change(screen.getByLabelText(/approval reason/i), {
+      target: { value: "reviewed evidence" },
+    });
     m.getDeploymentReadiness.mockClear();
     fireEvent.click(screen.getByRole("button", { name: /confirm approval/i }));
     await waitFor(() =>
@@ -153,9 +201,19 @@ describe("Agent version governance page (TEST-22/23)", () => {
 
   it("surfaces a server-side approval rejection (no UI-only enforcement)", async () => {
     m.getVersionRiskAssessments.mockResolvedValue({
-      data: [{ id: "ra-1", status: "SUBMITTED", risk_tier: "LOW", overall_score: 80, assessment_version: 1 }],
+      data: [
+        {
+          id: "ra-1",
+          status: "SUBMITTED",
+          risk_tier: "LOW",
+          overall_score: 80,
+          assessment_version: 1,
+        },
+      ],
     });
-    m.updateRiskAssessmentStatus.mockRejectedValue(new Error("risk_tier LOW inconsistent with score 80"));
+    m.updateRiskAssessmentStatus.mockRejectedValue(
+      new Error("risk_tier LOW inconsistent with score 80"),
+    );
     render(<VersionDetailPage />);
     fireEvent.change(await screen.findByRole("combobox", { name: /risk assessment ra-1/i }), {
       target: { value: "APPROVED" },
@@ -180,18 +238,47 @@ describe("Risk Intelligence panel", () => {
   const gov = (over: Record<string, unknown> = {}) => ({
     data: {
       agent_version_id: "ver-1",
-      assessment_baseline: { validity: "CURRENT", id: "a1", risk_tier: "LOW", overall_score: 10, methodology_revision: "assessment-tier-v1", valid_until: null },
-      observed_cumulative: { score_type: "OBSERVED_CUMULATIVE", score: 90, level: "CRITICAL", signal_count: 6, score_cap: 100 },
+      assessment_baseline: {
+        validity: "CURRENT",
+        id: "a1",
+        risk_tier: "LOW",
+        overall_score: 10,
+        methodology_revision: "assessment-tier-v1",
+        valid_until: null,
+      },
+      observed_cumulative: {
+        score_type: "OBSERVED_CUMULATIVE",
+        score: 90,
+        level: "CRITICAL",
+        signal_count: 6,
+        score_cap: 100,
+      },
       observed_recent: {
-        score_type: "OBSERVED_RECENT", score: 45, level: "HIGH", signal_count: 3, high_severity_count: 1,
-        window_start: "2026-11-22T00:00:00Z", window_end: "2026-12-22T00:00:00Z", window_days: 30,
-        as_of: "2026-12-22T00:00:00Z", coverage: "PARTIAL", formula_revision: "wp4.recent.v1",
+        score_type: "OBSERVED_RECENT",
+        score: 45,
+        level: "HIGH",
+        signal_count: 3,
+        high_severity_count: 1,
+        window_start: "2026-11-22T00:00:00Z",
+        window_end: "2026-12-22T00:00:00Z",
+        window_days: 30,
+        as_of: "2026-12-22T00:00:00Z",
+        coverage: "PARTIAL",
+        formula_revision: "wp4.recent.v1",
         top_drivers: [{ driver: "HIGH X", points: 30 }],
       },
       baseline_vs_observed: "OBSERVED_ABOVE_BASELINE",
       open_findings: [],
       open_reassessment_triggers: [
-        { id: "t1", trigger_type: "RISK_REVIEW", status: "REQUIRED", severity: "CRITICAL", blocking: false, reason: "Observed risk level CRITICAL", evidence_refs: ["signal:s1"] },
+        {
+          id: "t1",
+          trigger_type: "RISK_REVIEW",
+          status: "REQUIRED",
+          severity: "CRITICAL",
+          blocking: false,
+          reason: "Observed risk level CRITICAL",
+          evidence_refs: ["signal:s1"],
+        },
       ],
       rules_revision: 1,
       ...over,
@@ -209,18 +296,35 @@ describe("Risk Intelligence panel", () => {
     expect(within(panel).getByText(/signal:s1/)).toBeInTheDocument();
     fireEvent.click(within(panel).getByRole("button", { name: /start reassessment/i }));
     await waitFor(() => expect(m.startReassessment).toHaveBeenCalledWith("ver-1", ["t1"]));
-    expect(await within(panel).findByText(/must still be reviewed and approved/i)).toBeInTheDocument();
+    expect(
+      await within(panel).findByText(/must still be reviewed and approved/i),
+    ).toBeInTheDocument();
     expect(m.updateRiskAssessmentStatus).not.toHaveBeenCalled();
   });
 
   it("no telemetry is UNKNOWN, not an observed zero", async () => {
     m.getVersionRiskGovernance.mockResolvedValue(
       gov({
-        observed_cumulative: { score_type: "OBSERVED_CUMULATIVE", score: null, level: null, signal_count: 0, score_cap: 100 },
+        observed_cumulative: {
+          score_type: "OBSERVED_CUMULATIVE",
+          score: null,
+          level: null,
+          signal_count: 0,
+          score_cap: 100,
+        },
         observed_recent: {
-          score_type: "OBSERVED_RECENT", score: null, level: null, signal_count: 0, high_severity_count: 0,
-          window_start: "a", window_end: "b", window_days: 30, as_of: "2026-12-22T00:00:00Z",
-          coverage: "UNKNOWN", formula_revision: "wp4.recent.v1", top_drivers: [],
+          score_type: "OBSERVED_RECENT",
+          score: null,
+          level: null,
+          signal_count: 0,
+          high_severity_count: 0,
+          window_start: "a",
+          window_end: "b",
+          window_days: 30,
+          as_of: "2026-12-22T00:00:00Z",
+          coverage: "UNKNOWN",
+          formula_revision: "wp4.recent.v1",
+          top_drivers: [],
         },
         baseline_vs_observed: "NO_DISCREPANCY",
         open_reassessment_triggers: [],

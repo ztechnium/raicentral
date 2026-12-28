@@ -111,6 +111,7 @@ def evaluate_content_gate(
             content=text,
             content_type=content_type,
             evaluation_mode=eval_mode.value,
+            release_connection=True,
         )
         status = evaluation.get("status")
         if status == ContentEvaluationStatus.FAILED.value:
@@ -144,6 +145,8 @@ def record_evaluations(
     session: Session,
     receipt_id: UUID,
     evaluations: list[tuple[str, dict[str, Any], bool]],
+    *,
+    trajectory_id: UUID | None = None,
 ) -> None:
     """Attach evaluation results to the trajectory (event + risk signals/findings).
 
@@ -160,7 +163,7 @@ def record_evaluations(
         if receipt is None:
             return
         evidence = TrajectoryService(session)
-        trajectory = evidence.project_receipt(receipt_id)
+        trajectory = evidence.trajectory_of(receipt_id, trajectory_id)
         if trajectory is None:
             return
         for content_type, evaluation, blocked in evaluations:

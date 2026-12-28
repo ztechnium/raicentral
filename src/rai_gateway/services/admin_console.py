@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import os
+import time
 from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
@@ -23,10 +24,11 @@ from uuid import uuid4
 import httpx
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from rai_gateway.core import ai_provider
 from rai_gateway.core.auth import (
     AdminIdentity,
     create_admin_access_token,
@@ -59,6 +61,8 @@ from rai_gateway.models.database import (
     UserRole,
 )
 from rai_gateway.models.registry import AISystem
+from rai_gateway.services import execute_cache, execute_judge, rag_retrieval
+from rai_gateway.services.llm_providers import DEFAULT_OPENAI_MODEL
 from rai_gateway.services.provider_settings_store import (
     load_provider_settings_into_runtime,
     persist_provider_settings,
@@ -582,11 +586,12 @@ def _normalize_role(raw_role: Optional[str]) -> Optional[str]:
 
 
 def _ensure_default_rbac_seed(db: Session) -> None:
-    for role_id, role_data in DEFAULT_RBAC_ROLES.items():
-        role = (
-            db.query(RoleDefinition).filter(RoleDefinition.role_id == role_id).first()
-        )
-        if not role:
+    """Add missing built-in roles and permissions. Two reads when nothing is missing."""
+    known_roles = {role_id for (role_id,) in db.query(RoleDefinition.role_id)}
+    missing_roles = [r for r in DEFAULT_RBAC_ROLES if r not in known_roles]
+    if missing_roles:
+        for role_id in missing_roles:
+            role_data = DEFAULT_RBAC_ROLES[role_id]
             db.add(
                 RoleDefinition(
                     role_id=role_id,
@@ -595,24 +600,68 @@ def _ensure_default_rbac_seed(db: Session) -> None:
                     is_system=True,
                 )
             )
-    db.commit()
+        db.commit()
 
-    for role_id, role_data in DEFAULT_RBAC_ROLES.items():
-        existing = {
-            row.permission
-            for row in db.query(RolePermission)
-            .filter(RolePermission.role_id == role_id)
-            .all()
-        }
-        for permission in role_data["permissions"]:
-            if permission in existing:
-                continue
+    granted = {
+        (role_id, permission)
+        for role_id, permission in db.query(
+            RolePermission.role_id, RolePermission.permission
+        )
+    }
+    missing = [
+        (role_id, permission)
+        for role_id, role_data in DEFAULT_RBAC_ROLES.items()
+        for permission in dict.fromkeys(role_data["permissions"])
+        if (role_id, permission) not in granted
+    ]
+    if missing:
+        for role_id, permission in missing:
             db.add(RolePermission(role_id=role_id, permission=permission))
-    db.commit()
+        db.commit()
+
+
+# How long one successful check of the built-in roles and the bootstrap admin is trusted
+# by request authentication. Login and the CLI always check.
+BOOTSTRAP_CHECK_TTL_SECONDS = 60.0
+_bootstrap_checked_at: float | None = None
+
+
+def ensure_bootstrap_ready(db: Session) -> None:
+    """:func:`_ensure_bootstrap_admin` for the request path.
+
+    The rows it guards change only when the application is upgraded or an operator edits
+    them, so every authenticated request does not have to read them all again.
+    """
+    global _bootstrap_checked_at
+    if _bootstrap_recently_checked():
+        return
+    started = time.monotonic()
+    _ensure_bootstrap_admin(db)
+    _bootstrap_checked_at = started
+
+
+def ensure_rbac_ready(db: Session) -> None:
+    """:func:`_ensure_default_rbac_seed`, skipped when a recent check covered it."""
+    if not _bootstrap_recently_checked():
+        _ensure_default_rbac_seed(db)
+
+
+def _bootstrap_recently_checked() -> bool:
+    checked_at = _bootstrap_checked_at
+    return (
+        checked_at is not None
+        and time.monotonic() - checked_at < BOOTSTRAP_CHECK_TTL_SECONDS
+    )
+
+
+def forget_bootstrap_check() -> None:
+    """Make the next authenticated request check again (after a reset, and in tests)."""
+    global _bootstrap_checked_at
+    _bootstrap_checked_at = None
 
 
 def _resolve_permissions(db: Session, role_id: str) -> List[str]:
-    _ensure_default_rbac_seed(db)
+    ensure_rbac_ready(db)
     rows = db.query(RolePermission).filter(RolePermission.role_id == role_id).all()
     return sorted({row.permission for row in rows})
 
@@ -936,7 +985,7 @@ def require_admin(
     - Legacy ``admin_session`` JWTs
     - Shared ``X-Admin-Token`` bootstrap (dev / automation)
     """
-    _ensure_bootstrap_admin(db)
+    ensure_bootstrap_ready(db)
 
     bearer_token = _extract_bearer_token(authorization)
     if bearer_token:
@@ -1085,6 +1134,49 @@ class CreatePromptRequest(BaseModel):
     owner_system_id: Optional[str] = None
 
 
+class PromptCachePolicy(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = False
+    ttl_seconds: int = Field(
+        default=execute_cache.DEFAULT_TTL_SECONDS,
+        ge=1,
+        le=execute_cache.MAX_TTL_SECONDS,
+    )
+
+
+class PromptRagPolicy(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = False
+    domain_ids: List[str] = Field(default_factory=list)
+    top_k: int = Field(
+        default=rag_retrieval.DEFAULT_TOP_K, ge=1, le=rag_retrieval.MAX_TOP_K
+    )
+    require_citations: bool = True
+    query_variable: Optional[str] = None
+
+    @model_validator(mode="after")
+    def _needs_a_domain(self) -> "PromptRagPolicy":
+        if self.enabled and not self.domain_ids:
+            raise ValueError("domain_ids is required when retrieval is enabled")
+        return self
+
+
+class PromptJudgePolicy(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = False
+    criteria: List[str] = Field(default_factory=list)
+    threshold: float = Field(default=execute_judge.DEFAULT_THRESHOLD, gt=0, le=1)
+
+    @model_validator(mode="after")
+    def _needs_criteria(self) -> "PromptJudgePolicy":
+        if self.enabled and not any(c.strip() for c in self.criteria):
+            raise ValueError("criteria is required when the judge is enabled")
+        return self
+
+
 class CreatePromptVersionRequest(BaseModel):
     prompt_id: str = Field(..., min_length=1)
     version: int = Field(..., ge=1)
@@ -1094,6 +1186,9 @@ class CreatePromptVersionRequest(BaseModel):
     policy_version: str = Field(..., min_length=1)
     created_by: str = Field(..., min_length=1)
     status: str = Field(default="draft")
+    cache_policy: PromptCachePolicy = Field(default_factory=PromptCachePolicy)
+    rag_policy: PromptRagPolicy = Field(default_factory=PromptRagPolicy)
+    judge_policy: PromptJudgePolicy = Field(default_factory=PromptJudgePolicy)
 
 
 class AllowlistUpsertRequest(BaseModel):
@@ -1119,8 +1214,10 @@ class ExecutionQueryRequest(BaseModel):
 
 
 class ProviderSettingsUpdateRequest(BaseModel):
-    default_provider: Optional[str] = None
-    default_model: Optional[str] = None
+    """Keys for agent traffic. RaiCentral's own AI is set only by RAI_AI_*."""
+
+    model_config = ConfigDict(extra="forbid")
+
     llm_provider_url: Optional[str] = None
     llm_provider_api_key: Optional[str] = None
     azure_openai_api_key: Optional[str] = None
@@ -1385,8 +1482,6 @@ def _mask_secret(value: Optional[str]) -> Optional[str]:
 
 def _provider_settings_payload() -> Dict[str, Any]:
     return {
-        "default_provider": getattr(settings, "llm_provider", "openai"),
-        "default_model": settings.llm_provider_model,
         "llm_provider_url": settings.llm_provider_url,
         "llm_provider_api_key": _mask_secret(settings.llm_provider_api_key),
         "azure_openai_api_key": _mask_secret(settings.azure_openai_api_key),
@@ -2136,10 +2231,10 @@ def create_prompt_version(
         expected_output_schema=None,
         model_policy=payload.model_policy,
         policy_version=payload.policy_version,
-        cache_policy={"enabled": False},
+        cache_policy=payload.cache_policy.model_dump(),
         case_policy={"enabled": False},
-        rag_policy={"enabled": False},
-        judge_policy={"enabled": False},
+        rag_policy=payload.rag_policy.model_dump(),
+        judge_policy=payload.judge_policy.model_dump(),
         xai_policy={"enabled": False},
         review_prompt_template=None,
         created_by=payload.created_by,
@@ -2589,7 +2684,6 @@ def list_feature_flags(_: None = Depends(require_admin)):
         {"key": "ENABLE_CASES", "enabled": bool(settings.enable_cases)},
         {"key": "ENABLE_RAG", "enabled": bool(settings.enable_rag)},
         {"key": "ENABLE_JUDGE", "enabled": bool(settings.enable_judge)},
-        {"key": "ENABLE_XAI", "enabled": bool(settings.enable_xai)},
         {"key": "ENABLE_ETHICS_EVAL", "enabled": bool(settings.enable_ethics_eval)},
     ]
 
@@ -2778,12 +2872,13 @@ def get_provider_status(
     x_admin_role: Optional[str] = Header(default=None, alias="X-Admin-Role"),
 ):
     require_admin_permission(db, "settings:read", x_admin_role)
-    primary_provider = getattr(settings, "llm_provider", "openai")
+    shared, _problem = ai_provider.try_load_ai_config()
+    primary_provider = shared.provider if shared else None
     providers = [
         {
             "provider": "openai",
             "configured": bool(settings.llm_provider_api_key),
-            "default_model": settings.llm_provider_model,
+            "default_model": DEFAULT_OPENAI_MODEL,
             "notes": "Requires LLM_PROVIDER_API_KEY",
             "is_primary": primary_provider == "openai",
         },
@@ -2830,8 +2925,18 @@ def get_provider_status(
             "is_primary": primary_provider == "ollama",
         },
     ]
-    if primary_provider == "auto":
-        providers = [{**provider, "is_primary": False} for provider in providers]
+    if shared is not None:
+        note = {
+            "configured": True,
+            "default_model": shared.model,
+            "notes": "Set by RAI_AI_*",
+            "is_primary": True,
+        }
+        match = next((p for p in providers if p["provider"] == shared.provider), None)
+        if match is not None:
+            match.update(note)
+        else:
+            providers.insert(0, {"provider": shared.provider, **note})
     if active_only:
         providers = [provider for provider in providers if provider.get("configured")]
     return providers
@@ -2865,14 +2970,22 @@ async def test_provider(
     require_admin_permission(db, "settings:write", x_admin_role)
     from rai_gateway.services.llm_providers import get_llm_provider
 
-    model = payload.model or settings.llm_provider_model
+    shared, _problem = ai_provider.try_load_ai_config()
+    model = payload.model
+    if (
+        not model
+        and shared is not None
+        and ai_provider.normalize_provider(payload.provider) == shared.provider
+    ):
+        model = shared.model
+    if not model:
+        raise HTTPException(status_code=422, detail="Name the model to test")
     provider = get_llm_provider(payload.provider)
     try:
         result = await provider.generate(
             prompt="Say hello to {name} in one short sentence.",
             variables={"name": "RAI Gateway"},
             model=model,
-            max_tokens=60,
             temperature=0.2,
         )
     except httpx.HTTPStatusError as exc:
@@ -3155,6 +3268,7 @@ def get_rag_domain(
                 "access_url": s.access_url,
                 "leakage_risk_level": s.leakage_risk_level,
                 "status": s.status,
+                "content_length": _rag_content_length(s),
             }
             for s in sources
         ],
@@ -3230,6 +3344,24 @@ def add_rag_source(
                 status_code=400, detail=f"Missing required field: {field}"
             )
 
+    if db.get(RagSource, data["source_id"]) is not None:
+        raise HTTPException(
+            status_code=400, detail="Source with this ID already exists"
+        )
+    content = data.get("content")
+    if content is not None:
+        if data.get("source_type") != rag_retrieval.SEARCHABLE_TYPE:
+            raise HTTPException(
+                status_code=400, detail="Only a document source can hold content"
+            )
+        if not isinstance(content, str) or not content.strip():
+            raise HTTPException(status_code=400, detail="content must be text")
+        if len(content) > rag_retrieval.MAX_CONTENT_CHARS:
+            raise HTTPException(
+                status_code=413,
+                detail=f"content is over {rag_retrieval.MAX_CONTENT_CHARS} characters",
+            )
+
     source = RagSource(
         source_id=data["source_id"],
         domain_id=domain_id,
@@ -3239,6 +3371,7 @@ def add_rag_source(
         description=data.get("description"),
         leakage_risk_level=data.get("leakage_risk_level", "low"),
         redaction_rules=data.get("redaction_rules"),
+        source_metadata={"content": content} if content is not None else None,
     )
     db.add(source)
     db.commit()
@@ -3278,10 +3411,133 @@ def list_rag_sources(
             "description": s.description,
             "leakage_risk_level": s.leakage_risk_level,
             "status": s.status,
+            "content_length": _rag_content_length(s),
             "created_at": s.created_at.isoformat() if s.created_at else None,
         }
         for s in sources
     ]
+
+
+def _rag_content_length(source: RagSource) -> int:
+    content = (source.source_metadata or {}).get("content")
+    return len(content) if isinstance(content, str) else 0
+
+
+def _rag_source_or_404(db: Session, domain_id: str, source_id: str) -> RagSource:
+    source = (
+        db.query(RagSource)
+        .filter(RagSource.domain_id == domain_id, RagSource.source_id == source_id)
+        .first()
+    )
+    if not source:
+        raise HTTPException(status_code=404, detail="RAG source not found")
+    return source
+
+
+def _audit_rag(
+    db: Session, identity: AdminIdentity, role: str, action: str, **target: Any
+) -> None:
+    db.add(
+        AdminAudit(
+            trace_id=str(uuid4()),
+            actor_user_id=identity.user_id,
+            actor_role=role,
+            action=action,
+            target=target,
+        )
+    )
+
+
+@router.get("/admin/api/rag-domains/{domain_id}/sources/{source_id}")
+def get_rag_source(
+    domain_id: str,
+    source_id: str,
+    db: Session = Depends(get_db),
+    _: None = Depends(require_admin),
+    x_admin_role: Optional[str] = Header(default=None, alias="X-Admin-Role"),
+):
+    """One source with its text, so that an approver can read it first."""
+    require_admin_permission(db, "rag:read", x_admin_role)
+    source = _rag_source_or_404(db, domain_id, source_id)
+    return {
+        "source_id": source.source_id,
+        "domain_id": source.domain_id,
+        "source_name": source.source_name,
+        "source_type": source.source_type,
+        "leakage_risk_level": source.leakage_risk_level,
+        "status": source.status,
+        "content": (source.source_metadata or {}).get("content"),
+    }
+
+
+@router.post("/admin/api/rag-domains/{domain_id}/sources/{source_id}/approve")
+def approve_rag_source(
+    domain_id: str,
+    source_id: str,
+    db: Session = Depends(get_db),
+    identity: AdminIdentity = Depends(require_admin),
+    __: None = Depends(require_step_up),
+    x_admin_role: Optional[str] = Header(default=None, alias="X-Admin-Role"),
+):
+    """Let retrieval use a source. Its text cannot be changed afterwards."""
+    role = require_admin_permission(db, "rag:approve", x_admin_role)
+    source = _rag_source_or_404(db, domain_id, source_id)
+    if source.status != "draft":
+        raise HTTPException(status_code=409, detail=f"Source is {source.status}")
+    source.status = "approved"
+    source.approved_at = datetime.now(timezone.utc)
+    _audit_rag(
+        db,
+        identity,
+        role,
+        "rag.source.approved",
+        domain_id=domain_id,
+        source_id=source_id,
+    )
+    db.commit()
+    return {"source_id": source.source_id, "status": source.status}
+
+
+@router.post("/admin/api/rag-domains/{domain_id}/sources/{source_id}/revoke")
+def revoke_rag_source(
+    domain_id: str,
+    source_id: str,
+    db: Session = Depends(get_db),
+    identity: AdminIdentity = Depends(require_admin),
+    x_admin_role: Optional[str] = Header(default=None, alias="X-Admin-Role"),
+):
+    """Stop retrieval from using a source, from the next request on."""
+    role = require_admin_permission(db, "rag:approve", x_admin_role)
+    source = _rag_source_or_404(db, domain_id, source_id)
+    source.status = "revoked"
+    _audit_rag(
+        db,
+        identity,
+        role,
+        "rag.source.revoked",
+        domain_id=domain_id,
+        source_id=source_id,
+    )
+    db.commit()
+    return {"source_id": source.source_id, "status": source.status}
+
+
+@router.post("/admin/api/rag-domains/{domain_id}/archive")
+def archive_rag_domain(
+    domain_id: str,
+    db: Session = Depends(get_db),
+    identity: AdminIdentity = Depends(require_admin),
+    x_admin_role: Optional[str] = Header(default=None, alias="X-Admin-Role"),
+):
+    """Stop retrieval from using any source of the domain."""
+    role = require_admin_permission(db, "rag:approve", x_admin_role)
+    domain = db.query(RagDomain).filter(RagDomain.domain_id == domain_id).first()
+    if not domain:
+        raise HTTPException(status_code=404, detail="RAG domain not found")
+    domain.status = "archived"
+    _audit_rag(db, identity, role, "rag.domain.archived", domain_id=domain_id)
+    db.commit()
+    return {"domain_id": domain.domain_id, "status": domain.status}
 
 
 @router.post("/admin/api/rag-domains/{domain_id}/approve")
@@ -3289,17 +3545,18 @@ def approve_rag_domain(
     domain_id: str,
     data: dict,
     db: Session = Depends(get_db),
-    _: None = Depends(require_admin),
+    identity: AdminIdentity = Depends(require_admin),
     __: None = Depends(require_step_up),
     x_admin_role: Optional[str] = Header(default=None, alias="X-Admin-Role"),
 ):
-    require_admin_permission(db, "rag:approve", x_admin_role)
-    """Approve a RAG domain (requires step-up verification in real scenario)"""
+    """Let retrieval use the approved sources of a domain."""
+    role = require_admin_permission(db, "rag:approve", x_admin_role)
     domain = db.query(RagDomain).filter(RagDomain.domain_id == domain_id).first()
     if not domain:
         raise HTTPException(status_code=404, detail="RAG domain not found")
 
     domain.status = "active"
+    _audit_rag(db, identity, role, "rag.domain.approved", domain_id=domain_id)
     db.commit()
 
     return {

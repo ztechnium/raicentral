@@ -33,19 +33,15 @@ class Settings(BaseSettings):
     enable_cases: bool = True
     enable_rag: bool = False
     enable_judge: bool = False
-    enable_xai: bool = True
     enable_ethics_eval: bool = True
 
     # Security Configuration
     jwt_secret_key: str = "your-secret-key-change-in-production"
     jwt_algorithm: str = "HS256"
-    jwt_access_token_expire_minutes: int = 30
 
     # External Services - LLM Providers (Multi-Provider Support)
     # OpenAI
-    llm_provider: str = "openai"
     llm_provider_url: str = "https://api.openai.com/v1"
-    llm_provider_model: str = "gpt-3.5-turbo"
     llm_provider_api_key: Optional[str] = None
 
     # Azure OpenAI
@@ -80,10 +76,6 @@ class Settings(BaseSettings):
     # Ollama (local/on-prem)
     ollama_endpoint: str = "http://localhost:11434"
     provider_gateway_ollama_enabled: bool = False
-    provider_gateway_ollama_allowlist: str = "localhost,127.0.0.1"
-
-    # Data Classification Service
-    data_classification_url: Optional[str] = None
 
     # Runtime Auth
     # If true, /v1/execute requires a valid X-API-Key.
@@ -91,35 +83,20 @@ class Settings(BaseSettings):
 
     # Cache Configuration
     redis_url: str = "redis://localhost:6379"
-    cache_ttl_seconds: int = 3600
 
-    # Content Rule evaluator (LLM-as-judge). When CONTENT_EVALUATOR_PROVIDER is set it is
-    # the default for every AI system that has no evaluator row of its own, and
-    # CONTENT_EVALUATOR_API_KEY / _BASE_URL fill in what a row leaves blank.
-    # provider: mock | openai | openai_compatible | deepseek | gemini | vertex
-    content_evaluator_provider: Optional[str] = None
-    content_evaluator_model: Optional[str] = None
-    content_evaluator_api_key: Optional[str] = None
-    content_evaluator_base_url: Optional[str] = None
-    # Vertex region for the evaluator model (Gemini 3.x models are global-only).
-    content_evaluator_location: str = "global"
-    # Optional dedicated Google project / service-account key for the evaluator
-    # (defaults to GCP_PROJECT_ID and the gateway's own service account).
-    content_evaluator_gcp_project_id: Optional[str] = None
-    content_evaluator_service_account_json: Optional[str] = None
+    # Content rules (LLM-as-judge). The model comes from RAI_AI_*; these only tune it.
     content_evaluator_timeout_seconds: int = 30
     content_evaluator_temperature: float = 0.0
     content_evaluator_fail_closed: bool = False
     content_evaluator_min_confidence_to_intervene: float = 0.9
 
-    # Unified internal AI. ONE environment-only configuration shared by every internal AI
-    # feature (content evaluation, AI onboarding, future features). See core/ai_provider.py.
+    # RaiCentral's own AI. The ONE connection for the assistant, onboarding, content
+    # rules, the judge and /v1/execute (with or without retrieval). See core/ai_provider.py.
     # provider: openai | anthropic | gemini | vertex | openai_compatible
     # vertex authenticates with RAI_AI_API_KEY *or* a Google service account
     # (RAI_AI_GCP_SERVICE_ACCOUNT_JSON, else GCP_SERVICE_ACCOUNT_JSON / key file / metadata).
     rai_ai_provider: Optional[str] = None
     rai_ai_model: Optional[str] = None
-    rai_ai_models: str = ""  # extra allowed models, comma separated
     rai_ai_api_key: Optional[str] = None
     rai_ai_base_url: Optional[str] = None
     rai_ai_gcp_project_id: Optional[str] = None  # defaults to GCP_PROJECT_ID
@@ -207,9 +184,6 @@ class Settings(BaseSettings):
     # WP10 productization
     sdk_rate_limit_per_minute: int = 600
     sdk_auth_failure_limit_per_minute: int = 30
-    object_storage_backend: str = "postgres"  # postgres | s3 | minio
-    object_storage_bucket: Optional[str] = None
-    object_storage_endpoint: Optional[str] = None
     oidc_jwks_url: Optional[str] = None
     fail_closed_on_rai_unavailable: bool = True
     # CALENDAR / ROLLING / LIFETIME budget windows (FIXED is unaffected). Gates
@@ -218,6 +192,12 @@ class Settings(BaseSettings):
     # Runtime gateway rollout posture: OBSERVE | WARN | ENFORCE. Unknown values
     # are treated as ENFORCE (fail closed).
     gateway_enforcement_mode: str = "ENFORCE"
+    # Rules for POST /v1/agent-control/messages, on top of the enabled guardrails.
+    # Destinations are "KIND:identifier"; unset allows any destination. Patterns are
+    # regular expressions. In the environment, write each as a JSON list.
+    agent_message_allowed_destinations: Optional[list[str]] = None
+    agent_message_deny_patterns: list[str] = []
+    agent_message_approval_patterns: list[str] = []
     # Shared secret for /v1/network-observation/events collectors (flow logs, eBPF, etc.).
     network_observation_ingest_token: Optional[str] = None
 
@@ -241,7 +221,8 @@ class Settings(BaseSettings):
     # RAI-WP21: exact/semantic response cache on the unified gateway path.
     provider_gateway_response_cache_enabled: bool = True
     provider_gateway_response_cache_ttl_seconds: int = 300
-    provider_gateway_semantic_cache_enabled: bool = True
+    # Off by default: a "close" prompt can mean the opposite ("approve" / "reject").
+    provider_gateway_semantic_cache_enabled: bool = False
     provider_gateway_semantic_cache_threshold: float = 0.92
     provider_gateway_semantic_cache_max_entries_per_tenant: int = 1000
     # RAI-WP22: multimodal modality allowlist (comma-separated). Empty = Core defaults.
@@ -255,11 +236,20 @@ class Settings(BaseSettings):
     provider_gateway_verify_tls: bool = True
     provider_gateway_ca_bundle_path: Optional[str] = None
     provider_gateway_drain_seconds: int = 30
+    # Write evidence, risk and search records of a gateway or MCP tool call right after
+    # the response instead of before it. Receipt, cost and budgets are always settled first.
+    provider_gateway_defer_evidence: bool = True
     gateway_rollout_phase: str = "PROXY_OPTIONAL"
     provider_gateway_max_retries: int = 2
     # When true, upstream provider keys come from credential refs + grants only.
     provider_gateway_isolated_credentials: bool = False
     approval_webhooks_enabled: bool = True
+    # Periodic maintenance in the runtime-events worker (workers/maintenance.py).
+    maintenance_interval_seconds: float = 300.0
+    anomaly_detection_enabled: bool = True
+    # Deletes evidence and prompt text past its retention date. Cannot be undone, so an
+    # operator turns it on.
+    retention_purge_enabled: bool = False
     webhook_allow_private_hosts: bool = False
     webhook_allow_http: bool = False
 
@@ -346,8 +336,6 @@ class Settings(BaseSettings):
     cors_allowed_origins: str = "http://localhost:3000"
     cors_allow_credentials: bool = True
     cors_allow_methods: str = "*"
-    # Include X-Admin-Token — control-plane-ui sends it on every fetch when
-    # NEXT_PUBLIC_ADMIN_TOKEN is set; omitting it fails browser preflight (400).
     # Include X-RAI-Agent-Key — the enforcement test console sends the runtime
     # credential from the browser; omitting it fails that preflight (400).
     # Include Idempotency-Key — onboarding writes (AI test, sources) send it directly from the browser.
@@ -401,10 +389,7 @@ class Settings(BaseSettings):
     onboarding_extract_output_bytes_per_source: int = 16 * 1024 * 1024
     onboarding_extract_output_bytes_per_run: int = 64 * 1024 * 1024
 
-    # Explicit onboarding AI configuration (Step 03). A deployment-managed registry of
-    # approved targets (JSON list). No default provider, model or ambient credential.
-    onboarding_ai_targets_json: str = ""
-    onboarding_ai_probe_timeout_seconds: float = 30.0
+    # Onboarding uses the RAI_AI_* model. These limit its connection test.
     onboarding_ai_probe_max_response_bytes: int = 64 * 1024
     onboarding_ai_probe_default_max_tokens: int = 256
     # Step 04: deterministic partition parser for CI (no live provider calls).

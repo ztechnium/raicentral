@@ -35,7 +35,9 @@ describe("deriveEligibility", () => {
     const r = readiness({
       eligible: true,
       checks: [check({ name: "Assessment", status: "FAIL", result: "FAIL", blocking: true })],
-      blocking_failures: [check({ name: "Assessment", status: "FAIL", result: "FAIL", blocking: true })],
+      blocking_failures: [
+        check({ name: "Assessment", status: "FAIL", result: "FAIL", blocking: true }),
+      ],
     });
     expect(deriveEligibility(r, false).state).toBe("INELIGIBLE");
   });
@@ -61,8 +63,20 @@ describe("deriveEligibility", () => {
     const r = readiness({
       eligible: false,
       checks: [
-        check({ name: "Risk Assessment", status: "FAIL", result: "FAIL", blocking: true, detail: "No approved" }),
-        check({ name: "Deployment Gate", status: "FAIL", result: "FAIL", blocking: true, detail: "MISSING" }),
+        check({
+          name: "Risk Assessment",
+          status: "FAIL",
+          result: "FAIL",
+          blocking: true,
+          detail: "No approved",
+        }),
+        check({
+          name: "Deployment Gate",
+          status: "FAIL",
+          result: "FAIL",
+          blocking: true,
+          detail: "MISSING",
+        }),
       ],
     });
     const d = deriveEligibility(r, false);
@@ -77,9 +91,7 @@ describe("assuranceLabel", () => {
     expect(assuranceLabel(readiness({ assurance_status: "NOT_CONFIGURED" }), null, false)).toBe(
       "NOT_CONFIGURED",
     );
-    expect(
-      assuranceLabel(null, { current: null } as never, false),
-    ).toBe("MISSING");
+    expect(assuranceLabel(null, { current: null } as never, false)).toBe("MISSING");
   });
 });
 
@@ -88,7 +100,11 @@ describe("baselineSummary", () => {
     const k = (s: string | null | undefined, m = "NONE", c = 0) =>
       baselineSummary(
         { baseline_state: s, material_change_status: m },
-        Array.from({ length: c }, () => ({ change_category: "X", change_description: "d", is_material: true })),
+        Array.from({ length: c }, () => ({
+          change_category: "X",
+          change_description: "d",
+          is_material: true,
+        })),
       ).kind;
     expect(k("FIRST_VERSION")).toBe("FIRST_VERSION");
     expect(k("BASELINE_MISSING")).toBe("BASELINE_MISSING");
@@ -102,15 +118,20 @@ describe("baselineSummary", () => {
 describe("assessment form + transitions", () => {
   it("tier bands are inclusive and validated", () => {
     expect([24, 25, 49, 50, 74, 75].map(tierForScore)).toEqual([
-      "LOW", "MEDIUM", "MEDIUM", "HIGH", "HIGH", "CRITICAL",
+      "LOW",
+      "MEDIUM",
+      "MEDIUM",
+      "HIGH",
+      "HIGH",
+      "CRITICAL",
     ]);
     expect(tierForScore(101)).toBeNull();
-    expect(validateAssessmentForm({ risk_tier: "LOW", overall_score: 80, rationale: "x" })[0]).toMatch(
-      /expected CRITICAL/,
+    expect(
+      validateAssessmentForm({ risk_tier: "LOW", overall_score: 80, rationale: "x" })[0],
+    ).toMatch(/expected CRITICAL/);
+    expect(validateAssessmentForm({ risk_tier: "LOW", overall_score: 10, rationale: " " })).toEqual(
+      ["Rationale is required."],
     );
-    expect(validateAssessmentForm({ risk_tier: "LOW", overall_score: 10, rationale: " " })).toEqual([
-      "Rationale is required.",
-    ]);
   });
 
   it("offers no transitions without write access", () => {

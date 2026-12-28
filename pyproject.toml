@@ -49,6 +49,7 @@ dependencies = [
     "defusedxml>=0.7.1",
     "mcp>=2.3.0",
     "tzdata>=2026.6",
+    "botocore>=1.45.8",
 ]
 
 [project.scripts]

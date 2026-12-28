@@ -261,7 +261,7 @@ def test_templates_ship_without_shared_admin_tokens(name):
     values = _template(name)
 
     assert values["ADMIN_TOKEN"] == ""
-    assert values["NEXT_PUBLIC_ADMIN_TOKEN"] == ""
+    assert "NEXT_PUBLIC_ADMIN_TOKEN" not in values
     assert values["STEP_UP_TOKEN"] == ""
     assert values["ALLOW_SHARED_SECRET_STEP_UP"] == "false"
     assert "POSTGRES_PASSWORD" in values

@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from rai_gateway.core.config import settings
 from rai_gateway.core.database import get_db
+from rai_gateway.core.deferred import evidence_writer
 from rai_gateway.provider_gateway.adapters.registry import default_adapter_registry
 from rai_gateway.provider_gateway.api import handle_provider_request
 from rai_gateway.provider_gateway.auth import SettingsCredentialResolver
@@ -48,6 +49,7 @@ def get_provider_proxy(db: Session | None = None) -> ProviderProxy:
             default_adapter_registry(),
             mode=settings.gateway_enforcement_mode,
             credentials=credentials,
+            deferred=evidence_writer(),
         )
     if settings.provider_gateway_isolated_credentials and not isinstance(
         _proxy._credentials, IsolatedProviderCredentialResolver

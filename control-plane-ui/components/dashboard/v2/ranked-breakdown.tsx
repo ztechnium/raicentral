@@ -63,11 +63,18 @@ export function RankedBreakdown({
   const max = Math.max(0, ...rows.map((r) => r.metrics[barMetric] ?? 0));
 
   return (
-    <section aria-label={title} className={cn("rounded-lg border border-base-200 bg-base-50 p-3", className)}>
+    <section
+      aria-label={title}
+      className={cn("rounded-lg border border-base-200 bg-base-50 p-3", className)}
+    >
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-semibold text-ink-900">{title}</h2>
         {dimensions && dimensions.length > 1 ? (
-          <div role="group" aria-label="Group by" className="flex flex-wrap overflow-hidden rounded-md border border-base-200">
+          <div
+            role="group"
+            aria-label="Group by"
+            className="flex flex-wrap overflow-hidden rounded-md border border-base-200"
+          >
             {dimensions.map((d) => (
               <button
                 key={d.id}
@@ -78,7 +85,9 @@ export function RankedBreakdown({
                 onClick={() => onDimensionChange?.(d.id)}
                 className={cn(
                   "px-2.5 py-1 text-xs font-medium disabled:cursor-not-allowed disabled:text-ink-300",
-                  dimension === d.id ? "bg-accent-600 text-white" : "bg-base-50 text-ink-600 hover:bg-base-100",
+                  dimension === d.id
+                    ? "bg-accent-600 text-white"
+                    : "bg-base-50 text-ink-600 hover:bg-base-100",
                 )}
               >
                 {d.label}
@@ -90,13 +99,13 @@ export function RankedBreakdown({
       {rows.length === 0 ? (
         <DashboardEmptyState title={emptyTitle} reason={emptyReason} />
       ) : (
-        <div
-          role="region"
-          aria-label={`${title} table`}
-          tabIndex={0}
-          className="overflow-x-auto"
-        >
-          <table className={cn("w-full text-left text-xs", columns.length > 1 ? "min-w-[30rem]" : "min-w-[18rem]")}>
+        <div role="region" aria-label={`${title} table`} tabIndex={0} className="overflow-x-auto">
+          <table
+            className={cn(
+              "w-full text-left text-xs",
+              columns.length > 1 ? "min-w-[30rem]" : "min-w-[18rem]",
+            )}
+          >
             <thead>
               <tr className="border-b border-base-200 text-[11px] uppercase tracking-wide text-ink-500">
                 <th scope="col" className="py-1.5 pr-3 font-semibold">
@@ -110,13 +119,19 @@ export function RankedBreakdown({
                     key={c.id}
                     scope="col"
                     aria-sort={c.metric && sortBy === c.metric ? "descending" : undefined}
-                    className={cn("py-1.5 pl-3 font-semibold", c.align === "left" ? "text-left" : "text-right")}
+                    className={cn(
+                      "py-1.5 pl-3 font-semibold",
+                      c.align === "left" ? "text-left" : "text-right",
+                    )}
                   >
                     {c.metric ? (
                       <button
                         type="button"
                         onClick={() => setSortBy(c.metric!)}
-                        className={cn("uppercase", sortBy === c.metric ? "text-ink-900" : "hover:text-ink-700")}
+                        className={cn(
+                          "uppercase",
+                          sortBy === c.metric ? "text-ink-900" : "hover:text-ink-700",
+                        )}
                       >
                         {c.header}
                         {sortBy === c.metric ? " ↓" : ""}
@@ -151,7 +166,10 @@ export function RankedBreakdown({
                     {columns.map((c) => (
                       <td
                         key={c.id}
-                        className={cn("py-1.5 pl-3 font-mono text-ink-800", c.align === "left" ? "text-left" : "text-right")}
+                        className={cn(
+                          "py-1.5 pl-3 font-mono text-ink-800",
+                          c.align === "left" ? "text-left" : "text-right",
+                        )}
                       >
                         {r.cells[c.id] ?? "—"}
                       </td>

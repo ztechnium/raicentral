@@ -112,6 +112,9 @@ class AgentControlAdapter:
             details={
                 "effective_scope": result.effective_scope,
                 "chain_depth": result.chain_depth,
+                "delegation_id": str(result.delegation_id)
+                if result.delegation_id
+                else None,
             },
         )
 

@@ -19,7 +19,7 @@ class GatewayCachePolicy(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     tenant_id = Column(UUID(as_uuid=True), nullable=False, unique=True, index=True)
     exact_enabled = Column(Boolean, nullable=False, default=True)
-    semantic_enabled = Column(Boolean, nullable=False, default=True)
+    semantic_enabled = Column(Boolean, nullable=False, default=False)
     ttl_seconds = Column(Integer, nullable=False, default=300)
     semantic_threshold = Column(Float, nullable=False, default=0.92)
     max_entries = Column(Integer, nullable=False, default=1000)

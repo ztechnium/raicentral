@@ -92,8 +92,7 @@ export default function EvaluationRunDetailPage() {
               const metrics = dim.metrics ?? {};
               const ttft = metrics.ttft as { p99_ms?: number | null } | undefined;
               const latency = metrics.latency as
-                | { p95_ms?: number | null; p99_ms?: number | null }
-                | undefined;
+                { p95_ms?: number | null; p99_ms?: number | null } | undefined;
               const cost = metrics.cost as { total?: number | null } | undefined;
               const latencySummary =
                 dim.dimension === "COST_LATENCY"

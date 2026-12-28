@@ -59,11 +59,14 @@ Prompt-body retention is separate from full trajectory purge:
 1. Capture records get `eligible_for_purge_at` from `retention_days`.
 2. `GET /v1/prompt-capture/retention/eligible` lists expired bodies (`evidence:manage`).
 3. `POST /v1/prompt-capture/records/{id}/purge-content` strips event payload bodies and artifact inline content; **attribution metadata is retained**.
-4. Trajectory **legal hold** blocks content purge (`LEGAL_HOLD_ACTIVE`).
+4. With `RETENTION_PURGE_ENABLED=true` the runtime worker does step 3 for you. It is off by default. See [Scheduled maintenance](../operations/SCHEDULED_MAINTENANCE.md).
+5. Trajectory **legal hold** blocks content purge (`LEGAL_HOLD_ACTIVE`).
 
 ## Redaction
 
 - Content handling always runs `redact_secrets` before persistence when text is retained.
+- `REDACTED` also replaces personal data that has a recognizable format (email, phone, payment card, IBAN, US SSN, passport, Egyptian, Saudi and UAE identifiers) with placeholders. This is always on and does not depend on guardrail settings. `FULL` removes secrets only.
+- Names and addresses are not recognized. Use `HASH_ONLY`, `METADATA_ONLY` or `DO_NOT_STORE` when they must not be kept.
 - WP28 exports still secret-scrub independently of content-export permission.
 - Content read/export remains gated by `evidence:content:read` / `evidence:content:export`.
 

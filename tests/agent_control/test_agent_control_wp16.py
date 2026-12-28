@@ -140,7 +140,9 @@ def test_tool_hook_envelope_not_flipped_by_hint(db_session) -> None:
     decision = adapter.evaluate(
         ControlRequest(
             operation=ControlOperation.TOOL_HOOK.value,
-            client_hint=ClientDecisionHint(preferred_allowed=True, preferred_effect="ALLOW"),
+            client_hint=ClientDecisionHint(
+                preferred_allowed=True, preferred_effect="ALLOW"
+            ),
             tool_authoritative_effect=ControlEffect.REQUIRE_APPROVAL.value,
             tool_authoritative_allowed=False,
             tool_reason_code="APPROVAL_REQUIRED",

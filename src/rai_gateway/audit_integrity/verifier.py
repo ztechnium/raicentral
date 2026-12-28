@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Any, Sequence
 
 from rai_gateway.audit_integrity.canonical import (
@@ -44,9 +45,10 @@ def _as_dict(entry: Any) -> dict[str, Any]:
         "prev_hash": entry.prev_hash,
         "entry_hash": entry.entry_hash,
         "event_type": entry.event_type,
+        # Hashed in UTC on append; the database session may return another zone.
         "occurred_at": (
-            entry.occurred_at.isoformat()
-            if hasattr(entry.occurred_at, "isoformat")
+            entry.occurred_at.astimezone(timezone.utc).isoformat()
+            if isinstance(entry.occurred_at, datetime) and entry.occurred_at.tzinfo
             else str(entry.occurred_at)
         ),
         "payload": entry.payload,

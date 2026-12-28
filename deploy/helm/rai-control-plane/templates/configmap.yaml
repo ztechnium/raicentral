@@ -10,15 +10,6 @@ data:
   {{- if .Values.rateLimits.sdkPerMinute }}
   {{- $_ := set $cfg "SDK_RATE_LIMIT_PER_MINUTE" (.Values.rateLimits.sdkPerMinute | toString) }}
   {{- end }}
-  {{- if .Values.objectStorage.backend }}
-  {{- $_ := set $cfg "OBJECT_STORAGE_BACKEND" .Values.objectStorage.backend }}
-  {{- end }}
-  {{- if .Values.objectStorage.bucket }}
-  {{- $_ := set $cfg "OBJECT_STORAGE_BUCKET" .Values.objectStorage.bucket }}
-  {{- end }}
-  {{- if .Values.objectStorage.endpoint }}
-  {{- $_ := set $cfg "OBJECT_STORAGE_ENDPOINT" .Values.objectStorage.endpoint }}
-  {{- end }}
   {{- if .Values.oidc.jwksUrl }}
   {{- $_ := set $cfg "OIDC_JWKS_URL" .Values.oidc.jwksUrl }}
   {{- end }}

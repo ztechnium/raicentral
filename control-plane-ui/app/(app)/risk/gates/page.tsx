@@ -225,7 +225,9 @@ export default function DeploymentGatesPage() {
       </Panel>
 
       <Panel>
-        <h2 className="mb-3 text-base font-semibold text-ink-900">Evaluate / compare / re-evaluate</h2>
+        <h2 className="mb-3 text-base font-semibold text-ink-900">
+          Evaluate / compare / re-evaluate
+        </h2>
         <div className="mb-3 flex flex-wrap gap-3">
           <Input
             aria-label="Candidate agent version id"
@@ -248,7 +250,12 @@ export default function DeploymentGatesPage() {
           <Button type="button" onClick={() => void onEvaluate()} data-testid="evaluate-gate">
             Evaluate gate
           </Button>
-          <Button type="button" variant="secondary" onClick={() => void onCompare()} data-testid="compare-gates">
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => void onCompare()}
+            data-testid="compare-gates"
+          >
             Compare versions
           </Button>
           <Button
@@ -266,15 +273,17 @@ export default function DeploymentGatesPage() {
           </p>
         ) : null}
         {comparison ? (
-          <div className="mt-3 rounded-md border border-base-200 bg-base-50 p-3 text-sm" data-testid="gates-comparison">
+          <div
+            className="mt-3 rounded-md border border-base-200 bg-base-50 p-3 text-sm"
+            data-testid="gates-comparison"
+          >
             <p>
               Baseline decision: <strong>{comparison.baseline_decision ?? "n/a"}</strong>
               {" · "}
               Candidate decision: <strong>{comparison.candidate_decision ?? "n/a"}</strong>
             </p>
             <p>
-              Regression detected:{" "}
-              <strong>{comparison.regression_detected ? "yes" : "no"}</strong>
+              Regression detected: <strong>{comparison.regression_detected ? "yes" : "no"}</strong>
               {comparison.decision_regression ? " (decision regress)" : ""}
             </p>
           </div>

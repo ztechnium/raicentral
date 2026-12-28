@@ -16,15 +16,15 @@ from rai_gateway.models.registry import (
     MaterialChangeRecord,
     ToolResource,
 )
-from rai_gateway.registry.fingerprint import (
-    build_snapshot,
-    compute_fingerprint,
-    fingerprint_snapshot,
-)
 from rai_gateway.registry.domain import (
     AgentVersionStatus,
     ChangeCategory,
     MaterialChangeStatus,
+)
+from rai_gateway.registry.fingerprint import (
+    build_snapshot,
+    compute_fingerprint,
+    fingerprint_snapshot,
 )
 
 
@@ -445,7 +445,6 @@ def _notify_wp7_material_change(
     """Create or update the open reassessment trigger for a material change."""
     try:
         from rai_gateway.evaluations.domain import (
-            IMPACT_MAP,
             ReassessmentStatus,
             ReassessmentTriggerType,
         )

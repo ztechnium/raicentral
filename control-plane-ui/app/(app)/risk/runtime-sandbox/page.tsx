@@ -103,8 +103,8 @@ export default function RiskRuntimeSandboxPage() {
       const key = `default-${Date.now().toString(36)}`;
       await createSandboxProfile({
         profile_key: key,
-        name: "Default isolated profile",
-        description: "Path-jailed profile with network allowlist empty (RAI-WP64)",
+        name: "Default restricted profile",
+        description: "Only /sandbox paths; no network, shell, environment or processes",
         constraints: {
           allowed_path_roots: ["/sandbox"],
           network_mode: "ALLOWLIST",
@@ -126,7 +126,7 @@ export default function RiskRuntimeSandboxPage() {
     <div className="space-y-6" data-testid="risk-runtime-sandbox-page">
       <SectionHeader
         title="Runtime sandbox"
-        subtitle="Isolated execution profiles, sessions, peer trust, and escape checks (RAI-WP64)."
+        subtitle="Limits on the paths, hosts and commands an agent's tool calls may use while a session is open. The tool itself does not run in a container."
       />
       {error ? <p className="text-sm text-red-600">{error}</p> : null}
       {loading ? <p className="text-sm text-muted-foreground">Loading…</p> : null}
@@ -162,10 +162,7 @@ export default function RiskRuntimeSandboxPage() {
           </p>
         ) : (
           <div data-testid="sandbox-sessions-table">
-            <Table
-              columns={["Session", "Profile", "Identity", "Status"]}
-              rows={sessionRows}
-            />
+            <Table columns={["Session", "Profile", "Identity", "Status"]} rows={sessionRows} />
           </div>
         )}
       </Panel>
@@ -177,10 +174,7 @@ export default function RiskRuntimeSandboxPage() {
           </p>
         ) : (
           <div data-testid="sandbox-peer-table">
-            <Table
-              columns={["Result", "Reason", "Left", "Right"]}
-              rows={receiptRows}
-            />
+            <Table columns={["Result", "Reason", "Left", "Right"]} rows={receiptRows} />
           </div>
         )}
       </Panel>

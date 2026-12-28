@@ -17,6 +17,8 @@ from rai_gateway.provider_gateway.adapters.common import (
 from rai_gateway.provider_gateway.adapters.openai import (
     OpenAIStreamUsageCollector,
     _usage_from_openai,
+    openai_prompt_text,
+    openai_response_text,
 )
 from rai_gateway.provider_gateway.domain import (
     ProviderCredential,
@@ -30,6 +32,8 @@ from rai_gateway.runtime_enforcement.gateway_action import (
 
 ROUTE_PREFIX = "/providers/azure-openai"
 _DEPLOYMENT_RE = re.compile(r"/openai/deployments/([^/]+)/")
+# Sends text to the provider but does not generate an answer from it.
+_EMBEDDINGS_RE = re.compile(r"/openai/(?:deployments/[^/]+|v1)/embeddings/?")
 
 
 class AzureOpenAIAdapter(ProviderProtocolAdapter):
@@ -97,6 +101,16 @@ class AzureOpenAIAdapter(ProviderProtocolAdapter):
 
     def new_stream_usage_collector(self):
         return OpenAIStreamUsageCollector()
+
+    def extract_prompt_text(self, request: ProxyRequest) -> str | None:
+        if _EMBEDDINGS_RE.fullmatch(strip_route_prefix(request.path, ROUTE_PREFIX)):
+            return None
+        return openai_prompt_text(load_json(request.body))
+
+    def extract_response_text(
+        self, response_body: Mapping[str, Any] | None
+    ) -> str | None:
+        return openai_response_text(response_body)
 
     def extract_usage(
         self, response_body: Mapping[str, Any] | None

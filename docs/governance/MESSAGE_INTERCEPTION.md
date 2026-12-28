@@ -56,6 +56,40 @@ Rules:
 3. Stream end without a covering verdict — or with an unevaluated tail — fails closed
    (`STREAM_UNEVALUATED_TAIL`).
 
+Pending approvals belong to the agent that asked. Another agent cannot use them. An approval
+answers the approval rule only: a deny rule or guardrail that applies at the time still wins.
+
+## HTTP API
+
+An agent asks before it sends or releases a message, with its own credential in
+`X-RAI-Agent-Key`:
+
+```http
+POST /v1/agent-control/messages
+{"direction": "INPUT", "destination_kind": "MODEL_PROVIDER",
+ "destination_id": "gpt-governed", "content": "..."}
+```
+
+`200` means allowed. `403` carries the decision (`DENY` or `REQUIRE_APPROVAL`), the reason
+and the receipt id. To resume, send the same message with `approval_id`.
+
+| Endpoint | Permission |
+|---|---|
+| `GET /v1/agent-control/message-receipts` | `registry:read` |
+| `GET /v1/agent-control/message-approvals` | `approvals:read` |
+| `POST /v1/agent-control/message-approvals/{id}/grant` or `/reject` | `approvals:approve` |
+
+The enabled guardrails of the agent's AI system always apply. These settings add rules:
+
+| Variable | Meaning |
+|---|---|
+| `AGENT_MESSAGE_ALLOWED_DESTINATIONS` | JSON list of `KIND:identifier`. Unset allows any. |
+| `AGENT_MESSAGE_DENY_PATTERNS` | JSON list of regular expressions that deny |
+| `AGENT_MESSAGE_APPROVAL_PATTERNS` | JSON list of regular expressions that need approval |
+
+An invalid pattern denies every message until it is fixed. RaiCentral decides; the agent must
+wait for the answer. An agent that never asks is only stopped by the gateway and network controls.
+
 ## Service API
 
 ```python

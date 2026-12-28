@@ -13,7 +13,7 @@ from sqlalchemy import create_engine, text
 
 from rai_gateway.core.config import settings
 
-PREV = "a1b2c3d4e5f7"  # before currency + decimal + ledger migrations
+PREV = "d4e5f6a8b9c0"  # before currency + decimal + ledger migrations
 HEAD = "d4b7e1c0a9f3"
 
 

@@ -26,7 +26,7 @@ from sqlalchemy.orm import sessionmaker
 
 ROOT = Path(__file__).resolve().parents[2]
 PRE = "b6c7d8e9f0a1"  # last revision before the closed-loop work
-FIRST = "c7d8e9f0a1b2"
+FIRST = "c8d9e0f1a2b4"
 T0 = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
 
@@ -44,7 +44,8 @@ def _id() -> str:
 @pytest.fixture()
 def legacy():
     raw = os.environ.get(
-        "TEST_DATABASE_URL", "postgresql://rai_user:rai_password@localhost:5434/rai_gateway"
+        "TEST_DATABASE_URL",
+        "postgresql://rai_user:rai_password@localhost:5434/rai_gateway",
     )
     base = raw.split("?")[0]
     schema = f"mig25_{uuid.uuid4().hex}"
@@ -75,20 +76,53 @@ def legacy():
 def _seed(engine) -> dict:
     ids: dict = {}
     with engine.begin() as c:
+
         def ins(table, **cols):
             keys = ", ".join(cols)
-            vals = ", ".join(f"CAST(:{k} AS uuid)" if k == "id" or k.endswith("_id") and isinstance(v, str) and len(v) == 36 else f":{k}" for k, v in cols.items())
+            vals = ", ".join(
+                f"CAST(:{k} AS uuid)"
+                if k == "id"
+                or k.endswith("_id")
+                and isinstance(v, str)
+                and len(v) == 36
+                else f":{k}"
+                for k, v in cols.items()
+            )
             c.execute(text(f"INSERT INTO {table} ({keys}) VALUES ({vals})"), cols)
 
         for tag in ("s1", "s2"):
             sid = ids[tag] = _id()
-            ins("ai_systems", id=sid, system_key=f"mig-{tag}-{sid[:6]}", name=tag, status="ACTIVE", created_by="legacy")
+            ins(
+                "ai_systems",
+                id=sid,
+                system_key=f"mig-{tag}-{sid[:6]}",
+                name=tag,
+                status="ACTIVE",
+                created_by="legacy",
+            )
             aid = ids[f"{tag}_agent"] = _id()
-            ins("agents", id=aid, agent_key=f"ag-{sid[:6]}", ai_system_id=sid, name="A", status="ACTIVE", created_by="legacy")
-        for n, (tag, agent) in enumerate((("v1", "s1_agent"), ("v2", "s1_agent"), ("v3", "s2_agent")), 1):
+            ins(
+                "agents",
+                id=aid,
+                agent_key=f"ag-{sid[:6]}",
+                ai_system_id=sid,
+                name="A",
+                status="ACTIVE",
+                created_by="legacy",
+            )
+        for n, (tag, agent) in enumerate(
+            (("v1", "s1_agent"), ("v2", "s1_agent"), ("v3", "s2_agent")), 1
+        ):
             vid = ids[tag] = _id()
-            ins("agent_versions", id=vid, agent_id=ids[agent], version_number=n,
-                lifecycle_status="APPROVED", material_change_status="NONE", created_by="legacy")
+            ins(
+                "agent_versions",
+                id=vid,
+                agent_id=ids[agent],
+                version_number=n,
+                lifecycle_status="APPROVED",
+                material_change_status="NONE",
+                created_by="legacy",
+            )
 
         def assess(key, system, version, status, minutes, rev=1):
             rid = ids[key] = _id()
@@ -98,8 +132,14 @@ def _seed(engine) -> dict:
                     "assessment_version, status, created_at) VALUES "
                     "(CAST(:id AS uuid), CAST(:s AS uuid), CAST(:v AS uuid), :rev, :st, :ts)"
                 ),
-                {"id": rid, "s": ids[system], "v": ids[version] if version else None,
-                 "rev": rev, "st": status, "ts": T0 + timedelta(minutes=minutes)},
+                {
+                    "id": rid,
+                    "s": ids[system],
+                    "v": ids[version] if version else None,
+                    "rev": rev,
+                    "st": status,
+                    "ts": T0 + timedelta(minutes=minutes),
+                },
             )
 
         # version-scoped: three APPROVED (all revision 1!) + a DRAFT after them
@@ -116,28 +156,40 @@ def _seed(engine) -> dict:
         # clean scope: untouched
         assess("ok", "s2", "v3", "APPROVED", 1)
 
-        c.execute(text(
-            "INSERT INTO reassessment_triggers (id, ai_system_id, agent_version_id, trigger_type, status, created_by) "
-            "VALUES (CAST(:id AS uuid), CAST(:s AS uuid), CAST(:v AS uuid), 'MATERIAL_CHANGE', 'REQUIRED', 'legacy')"),
-            {"id": (ids.setdefault("trig", _id())), "s": ids["s1"], "v": ids["v1"]})
-        c.execute(text(
-            "INSERT INTO assurance_records (id, ai_system_id, agent_version_id, environment, status, created_by) "
-            "VALUES (CAST(:id AS uuid), CAST(:s AS uuid), CAST(:v AS uuid), 'PRODUCTION', 'VALID', 'legacy')"),
-            {"id": (ids.setdefault("assur", _id())), "s": ids["s1"], "v": ids["v1"]})
-        c.execute(text(
-            "INSERT INTO material_change_records (id, to_version_id, change_category, change_description, is_material) "
-            "VALUES (CAST(:id AS uuid), CAST(:v AS uuid), 'TOOL', 'legacy change', true)"),
-            {"id": (ids.setdefault("mcr", _id())), "v": ids["v1"]})
+        c.execute(
+            text(
+                "INSERT INTO reassessment_triggers (id, ai_system_id, agent_version_id, trigger_type, status, created_by) "
+                "VALUES (CAST(:id AS uuid), CAST(:s AS uuid), CAST(:v AS uuid), 'MATERIAL_CHANGE', 'REQUIRED', 'legacy')"
+            ),
+            {"id": (ids.setdefault("trig", _id())), "s": ids["s1"], "v": ids["v1"]},
+        )
+        c.execute(
+            text(
+                "INSERT INTO assurance_records (id, ai_system_id, agent_version_id, environment, status, created_by) "
+                "VALUES (CAST(:id AS uuid), CAST(:s AS uuid), CAST(:v AS uuid), 'PRODUCTION', 'VALID', 'legacy')"
+            ),
+            {"id": (ids.setdefault("assur", _id())), "s": ids["s1"], "v": ids["v1"]},
+        )
+        c.execute(
+            text(
+                "INSERT INTO material_change_records (id, to_version_id, change_category, change_description, is_material) "
+                "VALUES (CAST(:id AS uuid), CAST(:v AS uuid), 'TOOL', 'legacy change', true)"
+            ),
+            {"id": (ids.setdefault("mcr", _id())), "v": ids["v1"]},
+        )
     return ids
 
 
 def _rows(engine, ids, *keys):
     with engine.connect() as c:
         return {
-            k: c.execute(text(
-                "SELECT status, assessment_version, superseded_by_id::text, approved_by, approved_at, "
-                "configuration_fingerprint, methodology_revision FROM risk_assessments WHERE id = CAST(:i AS uuid)"),
-                {"i": ids[k]}).one()
+            k: c.execute(
+                text(
+                    "SELECT status, assessment_version, superseded_by_id::text, approved_by, approved_at, "
+                    "configuration_fingerprint, methodology_revision FROM risk_assessments WHERE id = CAST(:i AS uuid)"
+                ),
+                {"i": ids[k]},
+            ).one()
             for k in keys
         }
 
@@ -158,7 +210,9 @@ def test_single_alembic_head_and_chain_includes_new_revisions():
 def test_duplicates_resolved_history_preserved_one_approved_per_scope(legacy):
     before = _count(legacy.engine, "SELECT count(*) FROM risk_assessments")
     command.upgrade(legacy.cfg, "head")
-    assert _count(legacy.engine, "SELECT count(*) FROM risk_assessments") == before  # nothing deleted
+    assert (
+        _count(legacy.engine, "SELECT count(*) FROM risk_assessments") == before
+    )  # nothing deleted
     r = _rows(legacy.engine, legacy.ids, *ALL)
 
     # version scope: newest approved kept, older two superseded -> pointing at the kept one
@@ -182,9 +236,14 @@ def test_revisions_are_unique_per_scope_and_ordered_oldest_first(legacy):
     assert [r[k].assessment_version for k in ("sys1", "sys2")] == [1, 2]
     assert sorted(r[k].assessment_version for k in ("t1", "t2")) == [1, 2]
     assert r["ok"].assessment_version == 1
-    assert _count(legacy.engine,
-        "SELECT count(*) FROM (SELECT agent_version_id, assessment_version FROM risk_assessments "
-        "WHERE agent_version_id IS NOT NULL GROUP BY 1,2 HAVING count(*) > 1) d") == 0
+    assert (
+        _count(
+            legacy.engine,
+            "SELECT count(*) FROM (SELECT agent_version_id, assessment_version FROM risk_assessments "
+            "WHERE agent_version_id IS NOT NULL GROUP BY 1,2 HAVING count(*) > 1) d",
+        )
+        == 0
+    )
 
 
 def test_legacy_approvals_get_no_invented_provenance(legacy):
@@ -192,21 +251,49 @@ def test_legacy_approvals_get_no_invented_provenance(legacy):
     r = _rows(legacy.engine, legacy.ids, "a3", "sys2", "ok")
     for row in r.values():
         assert row.approved_by is None and row.approved_at is None
-        assert row.configuration_fingerprint is None and row.methodology_revision is None
+        assert (
+            row.configuration_fingerprint is None and row.methodology_revision is None
+        )
 
 
 def test_other_governance_tables_keep_rows_with_safe_defaults(legacy):
     command.upgrade(legacy.cfg, "head")
     e = legacy.engine
-    trig = _count(e, "SELECT count(*) FROM reassessment_triggers WHERE id = CAST(:i AS uuid) "
-                     "AND blocking IS TRUE AND dedupe_key IS NULL AND status = 'REQUIRED'", i=legacy.ids["trig"])
-    assert trig == 1  # legacy trigger still blocks, still open, no fabricated dedupe key
-    assert _count(e, "SELECT count(*) FROM assurance_records WHERE id = CAST(:i AS uuid) "
-                     "AND status = 'VALID' AND assessment_id IS NULL AND policy_revision IS NULL", i=legacy.ids["assur"]) == 1
-    assert _count(e, "SELECT count(*) FROM material_change_records WHERE id = CAST(:i AS uuid) "
-                     "AND comparison_key IS NULL AND superseded_at IS NULL", i=legacy.ids["mcr"]) == 1
-    assert _count(e, "SELECT count(*) FROM agent_versions WHERE baseline_state IS NULL "
-                     "AND accepted_snapshot IS NULL AND governance_fingerprint IS NULL") == 3
+    trig = _count(
+        e,
+        "SELECT count(*) FROM reassessment_triggers WHERE id = CAST(:i AS uuid) "
+        "AND blocking IS TRUE AND dedupe_key IS NULL AND status = 'REQUIRED'",
+        i=legacy.ids["trig"],
+    )
+    assert (
+        trig == 1
+    )  # legacy trigger still blocks, still open, no fabricated dedupe key
+    assert (
+        _count(
+            e,
+            "SELECT count(*) FROM assurance_records WHERE id = CAST(:i AS uuid) "
+            "AND status = 'VALID' AND assessment_id IS NULL AND policy_revision IS NULL",
+            i=legacy.ids["assur"],
+        )
+        == 1
+    )
+    assert (
+        _count(
+            e,
+            "SELECT count(*) FROM material_change_records WHERE id = CAST(:i AS uuid) "
+            "AND comparison_key IS NULL AND superseded_at IS NULL",
+            i=legacy.ids["mcr"],
+        )
+        == 1
+    )
+    assert (
+        _count(
+            e,
+            "SELECT count(*) FROM agent_versions WHERE baseline_state IS NULL "
+            "AND accepted_snapshot IS NULL AND governance_fingerprint IS NULL",
+        )
+        == 3
+    )
     assert _count(e, "SELECT count(*) FROM readiness_policies") == 0
     assert _count(e, "SELECT count(*) FROM risk_review_outbox") == 0
 
@@ -217,10 +304,19 @@ def test_new_constraints_are_enforced_after_upgrade(legacy):
 
     def add(status, rev, version=True):
         with legacy.engine.begin() as c:
-            c.execute(text(
-                "INSERT INTO risk_assessments (id, ai_system_id, agent_version_id, assessment_version, status) "
-                "VALUES (CAST(:id AS uuid), CAST(:s AS uuid), CAST(:v AS uuid), :rev, :st)"),
-                {"id": _id(), "s": ids["s1"], "v": ids["v1"] if version else None, "rev": rev, "st": status})
+            c.execute(
+                text(
+                    "INSERT INTO risk_assessments (id, ai_system_id, agent_version_id, assessment_version, status) "
+                    "VALUES (CAST(:id AS uuid), CAST(:s AS uuid), CAST(:v AS uuid), :rev, :st)"
+                ),
+                {
+                    "id": _id(),
+                    "s": ids["s1"],
+                    "v": ids["v1"] if version else None,
+                    "rev": rev,
+                    "st": status,
+                },
+            )
 
     with pytest.raises(IntegrityError):
         add("APPROVED", 99)  # second APPROVED for the same version
@@ -232,10 +328,13 @@ def test_new_constraints_are_enforced_after_upgrade(legacy):
 
     def trigger(key):
         with legacy.engine.begin() as c:
-            c.execute(text(
-                "INSERT INTO reassessment_triggers (id, ai_system_id, agent_version_id, trigger_type, status, created_by, dedupe_key) "
-                "VALUES (CAST(:id AS uuid), CAST(:s AS uuid), CAST(:v AS uuid), 'RISK_REVIEW', 'REQUIRED', 'x', :k)"),
-                {"id": _id(), "s": ids["s1"], "v": ids["v1"], "k": key})
+            c.execute(
+                text(
+                    "INSERT INTO reassessment_triggers (id, ai_system_id, agent_version_id, trigger_type, status, created_by, dedupe_key) "
+                    "VALUES (CAST(:id AS uuid), CAST(:s AS uuid), CAST(:v AS uuid), 'RISK_REVIEW', 'REQUIRED', 'x', :k)"
+                ),
+                {"id": _id(), "s": ids["s1"], "v": ids["v1"], "k": key},
+            )
 
     trigger("K1")
     with pytest.raises(IntegrityError):
@@ -258,16 +357,23 @@ def test_upgrade_is_repeatable_rerun_and_downgrade_reupgrade(legacy):
     again = _rows(legacy.engine, legacy.ids, *ALL)
 
     def core(rows):  # everything except the supersession pointer
-        return {k: (v.status, v.assessment_version, v.approved_by) for k, v in rows.items()}
+        return {
+            k: (v.status, v.assessment_version, v.approved_by) for k, v in rows.items()
+        }
 
     assert core(again) == core(first)
     # Documented rollback limitation: downgrade drops the superseded_by_id column, so
     # the pointer is not reconstructed (status + history rows are preserved). Prefer
     # roll-forward; see the rollout runbook.
     assert all(v.superseded_by_id is None for v in again.values())
-    assert _count(legacy.engine,
-        "SELECT count(*) FROM (SELECT coalesce(agent_version_id::text, ai_system_id::text) k FROM risk_assessments "
-        "WHERE status = 'APPROVED' GROUP BY 1 HAVING count(*) > 1) d") == 0
+    assert (
+        _count(
+            legacy.engine,
+            "SELECT count(*) FROM (SELECT coalesce(agent_version_id::text, ai_system_id::text) k FROM risk_assessments "
+            "WHERE status = 'APPROVED' GROUP BY 1 HAVING count(*) > 1) d",
+        )
+        == 0
+    )
 
 
 def test_migrated_legacy_data_is_readable_and_fails_safe_through_the_services(legacy):
@@ -280,18 +386,35 @@ def test_migrated_legacy_data_is_readable_and_fails_safe_through_the_services(le
     db = sessionmaker(bind=legacy.engine)()
     try:
         reg, ev = RegistryService(db), EvaluationService(db)
-        cur = reg.resolve_current_assessment(UUIDs(legacy.ids["s1"]), UUIDs(legacy.ids["v1"]))
+        cur = reg.resolve_current_assessment(
+            UUIDs(legacy.ids["s1"]), UUIDs(legacy.ids["v1"])
+        )
         # never silently CURRENT: no current record, validity names the legacy state
         assert cur.assessment is None
         assert cur.validity == AssessmentValidity.LEGACY_UNVERIFIED
-        listed = {str(a.id): a.status for a in reg.list_assessments_for_version(UUIDs(legacy.ids["v1"]))}
-        assert listed[legacy.ids["a3"]] == "APPROVED" and len(listed) == 4  # history intact
+        listed = {
+            str(a.id): a.status
+            for a in reg.list_assessments_for_version(UUIDs(legacy.ids["v1"]))
+        }
+        assert (
+            listed[legacy.ids["a3"]] == "APPROVED" and len(listed) == 4
+        )  # history intact
         # compatibility mode keeps legacy behaviour; strict mode refuses unverified legacy approval
-        compat = ev.evaluate_readiness(UUIDs(legacy.ids["v1"]), "PRODUCTION", include_lifecycle=False)
+        compat = ev.evaluate_readiness(
+            UUIDs(legacy.ids["v1"]), "PRODUCTION", include_lifecycle=False
+        )
         assert compat.mode == ReadinessMode.COMPATIBILITY
-        set_policy(db, ai_system_id=UUIDs(legacy.ids["s1"]), environment="PRODUCTION",
-                   mode="STRICT", reason="post-migration", actor="admin")
-        strict = ev.evaluate_readiness(UUIDs(legacy.ids["v1"]), "PRODUCTION", include_lifecycle=False)
+        set_policy(
+            db,
+            ai_system_id=UUIDs(legacy.ids["s1"]),
+            environment="PRODUCTION",
+            mode="STRICT",
+            reason="post-migration",
+            actor="admin",
+        )
+        strict = ev.evaluate_readiness(
+            UUIDs(legacy.ids["v1"]), "PRODUCTION", include_lifecycle=False
+        )
         assert strict.eligible is False
     finally:
         db.close()

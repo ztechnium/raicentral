@@ -44,7 +44,12 @@ describe("aggregateWeekly", () => {
 
 describe("TimeSeriesChart", () => {
   const metrics = [
-    { id: "cost", label: "Cost", format: (n: number) => `$${n}`, series: [{ key: "a", label: "A" }] },
+    {
+      id: "cost",
+      label: "Cost",
+      format: (n: number) => `$${n}`,
+      series: [{ key: "a", label: "A" }],
+    },
     { id: "dur", label: "Duration", format: String, series: [], disabledReason: "Not reported" },
   ];
   it("renders an empty state, not axes, without data", () => {
@@ -54,11 +59,19 @@ describe("TimeSeriesChart", () => {
   });
   it("disables unreported metrics and toggles aggregation", () => {
     render(
-      <TimeSeriesChart title="T" points={[{ date: "2026-03-02", values: { a: 1 } }]} metrics={metrics} />,
+      <TimeSeriesChart
+        title="T"
+        points={[{ date: "2026-03-02", values: { a: 1 } }]}
+        metrics={metrics}
+      />,
     );
-    expect((screen.getByRole("button", { name: "Duration" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Duration" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
     fireEvent.click(screen.getByRole("button", { name: "Weekly" }));
-    expect(screen.getByRole("button", { name: "Weekly" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Weekly" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
   });
 });
 
@@ -91,8 +104,18 @@ describe("RankedBreakdown", () => {
           { id: "tok", header: "Tokens", metric: "tok" },
         ]}
         rows={[
-          { id: "1", label: "alpha", metrics: { cost: 10, tok: null }, cells: { cost: "10", tok: "—" } },
-          { id: "2", label: "beta", metrics: { cost: 5, tok: 100 }, cells: { cost: "5", tok: "100" } },
+          {
+            id: "1",
+            label: "alpha",
+            metrics: { cost: 10, tok: null },
+            cells: { cost: "10", tok: "—" },
+          },
+          {
+            id: "2",
+            label: "beta",
+            metrics: { cost: 5, tok: 100 },
+            cells: { cost: "5", tok: "100" },
+          },
         ]}
       />,
     );

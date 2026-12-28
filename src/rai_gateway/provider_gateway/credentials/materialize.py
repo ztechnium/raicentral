@@ -2,11 +2,21 @@
 
 from __future__ import annotations
 
+import json
+
 from rai_gateway.core.config import settings
 from rai_gateway.models.provider_credentials import ProviderCredentialRef
+from rai_gateway.provider_gateway.credentials.aws import (
+    AwsCredentialError,
+    aws_credential_provider,
+)
 from rai_gateway.provider_gateway.credentials.domain import (
     ProviderCredentialType,
     normalize_provider_name,
+)
+from rai_gateway.provider_gateway.credentials.gcp_token import (
+    GcpTokenError,
+    gcp_token_provider,
 )
 from rai_gateway.provider_gateway.credentials.secret_resolver import (
     ResolvedProviderSecret,
@@ -24,6 +34,15 @@ def materialize_upstream_credential(
     base_url = ref.base_url_override or transport.get("base_url")
     headers: dict[str, str] = {}
     query_params: dict[str, str] = {}
+    signer = None
+    region = transport.get("region") or settings.aws_region
+    bedrock_url = (
+        settings.bedrock_runtime_url
+        or f"https://bedrock-runtime.{region}.amazonaws.com"
+    )
+    vertex_url = f"https://{settings.gcp_location}-aiplatform.googleapis.com/v1"
+    if settings.gcp_location == "global":
+        vertex_url = "https://aiplatform.googleapis.com/v1"
 
     if cred_type in {
         ProviderCredentialType.API_KEY.value,
@@ -50,22 +69,34 @@ def materialize_upstream_credential(
         elif provider == "google_ai":
             base_url = base_url or settings.google_ai_base_url
             headers["x-goog-api-key"] = token
-        else:
+        elif provider == "bedrock":  # Amazon Bedrock API key
+            base_url = base_url or bedrock_url
             headers["Authorization"] = f"Bearer {token}"
-            base_url = base_url or settings.llm_provider_url or ""
+        elif provider == "vertex":
+            base_url = base_url or vertex_url
+            headers["Authorization"] = f"Bearer {token}"
+        else:
+            # No default host: a key must never go to another provider.
+            headers["Authorization"] = f"Bearer {token}"
     elif cred_type == ProviderCredentialType.GCP_SERVICE_ACCOUNT.value:
-        # Workload / SA paths use ADC at transport layer in later steps.
+        try:
+            token = gcp_token_provider.get_token_for_info(
+                json.loads(secret.payload.get("value") or "")
+            )
+        except (ValueError, AttributeError, GcpTokenError) as exc:
+            raise ValueError("Service account key is not usable") from exc
+        headers["Authorization"] = f"Bearer {token}"
         base_url = base_url or (
-            f"https://{settings.gcp_location}-aiplatform.googleapis.com/v1"
-            if provider == "vertex"
-            else settings.google_ai_base_url
+            vertex_url if provider == "vertex" else settings.google_ai_base_url
         )
     elif cred_type == ProviderCredentialType.AWS_IAM_ROLE.value:
-        region = transport.get("region") or settings.aws_region
-        base_url = base_url or (
-            settings.bedrock_runtime_url
-            or f"https://bedrock-runtime.{region}.amazonaws.com"
-        )
+        base_url = base_url or bedrock_url
+        try:
+            signer = aws_credential_provider.signer(
+                region, role_arn=str(secret.payload.get("value") or "").strip()
+            )
+        except AwsCredentialError as exc:
+            raise ValueError("AWS role is not usable") from exc
     else:
         token = secret.payload.get("value")
         if token:
@@ -80,4 +111,5 @@ def materialize_upstream_credential(
         headers=headers,
         query_params=query_params,
         credential_ref_id=ref.id,
+        signer=signer,
     )

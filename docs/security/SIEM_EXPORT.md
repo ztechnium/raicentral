@@ -35,7 +35,7 @@ Receivers should verify `X-RaiCentral-Signature` (or the envelope signature fiel
 - Default sink: structured log; when `SIEM_ENDPOINT` is set, HTTP POST of the signed envelope
 - Native Splunk / Sentinel / QRadar connectors remain **RAI-WP42**
 
-The runtime-events worker processes SIEM outbox rows alongside webhook outbox delivery.
+The runtime-events worker queues every sealed audit entry (see [Tamper-evident audit trail](TAMPER_EVIDENT_AUDIT.md)) and delivers the outbox alongside webhooks.
 
 ## Redaction
 

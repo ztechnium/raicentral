@@ -23,7 +23,49 @@ Core governance and runtime enforcement do **not** require a premium license.
 | Cache | `tenant_cache_key` (policy cache prefixes when a tenant is bound) |
 | Events | `event_outbox.tenant_id` + payload `tenant_id` via outbox helpers |
 | Storage | `tenant_storage_key` for tenant-aware object paths |
-| DB | `tenants` table; `tenant_id` on memberships, governance profiles, outbox |
+| DB | `tenants` table; `tenant_id` on AI systems, organization records, memberships, governance profiles, outbox. See below. |
+
+## Registry and organization data
+
+In multi mode each database session carries the tenant of the caller
+(`rai_gateway.core.tenant_scope`). A session event adds the tenant condition to every ORM
+select, update and delete, so no service can forget it:
+
+- Tables with `tenant_id` are compared directly.
+- Tables with `ai_system_id` follow their AI system. A record for the whole
+  organization (no AI system) follows its own `tenant_id`.
+- Other tables follow a foreign key to one of these.
+
+| Session | What it sees |
+|---|---|
+| Signed-in user | The tenant from their membership (`X-Tenant-ID` when they have several) |
+| Agent, virtual key, OIDC or mTLS identity | The tenant of its AI system |
+| User without a usable tenant | Nothing |
+| Platform administrator without a membership, admin console, command line | Every tenant |
+| Worker | One tenant at a time where a task creates records or sends events |
+
+New rows get the tenant of the session. A row that points at another tenant's record is
+refused. Another tenant's record answers `404`, as if it did not exist.
+
+`tenant_id IS NULL` means the default tenant. Rows from single mode therefore stay with it
+when you change to multi mode, without a backfill.
+
+**Shared by the whole installation:** users and platform roles, the legacy prompt catalog
+and its `/v1/execute` audit, RAG domains, control frameworks, enterprise risk references,
+pricing, provider settings, onboarding AI configuration, extension licenses, background
+jobs, the sealed audit chain and SIEM export. `INSTALLATION_TABLES` is the full list, and
+a test fails when a new table is not classified. Built-in (`PLATFORM`) catalog entries
+are visible to every tenant.
+
+Things to know:
+
+- `system_key` and `agent_key` are unique in the installation. A tenant that picks a key
+  already used by another gets an error, which tells it that the key exists.
+- Core statements on tables and raw SQL bypass the filter. Do not use them on tenant data.
+- `purge` refuses a tenant that still owns AI systems, runtime identities or policies.
+  RAI does not delete them for you.
+- Organization reset is refused in multi mode, because it empties every table.
+- PostgreSQL row-level security is not used. The filter is in the application.
 
 ## Migration from single organization
 

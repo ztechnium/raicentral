@@ -72,7 +72,10 @@ Without OpenSSL: `python3 -c "import secrets; print(secrets.token_hex(32))"`.
 | `APP_PUBLIC_URL` | Public console URL, for example `https://rai.example.com` |
 | `CORS_ALLOWED_ORIGINS` | The console origin. Never `*`. |
 | `NEXT_PUBLIC_API_BASE_URL` | Public API URL, no trailing slash. Compiled into the console. |
+| `AUDIT_INTEGRITY_HMAC_KEY` | Generated. Without it the audit trail is not signed and nothing is exported. |
 | `COMPOSE_FILE` | Preset to `docker-compose.yml:docker-compose.prod.yml` |
+
+These are Part 1 of `.env.production.example`. Part 2 holds optional features and Part 3 limits and tuning; each setting is explained there.
 
 Optional: model provider keys, SMTP settings, and `FORWARDED_ALLOW_IPS` (see [Client addresses](#client-addresses)).
 

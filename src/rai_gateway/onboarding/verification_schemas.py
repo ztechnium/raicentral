@@ -4,15 +4,17 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
-RUNTIME_CONTRACT_VERSION = "onboarding-runtime-v1"
-VERIFICATION_CONTRACT_VERSION = "onboarding-verify-v1"
+RUNTIME_CONTRACT_VERSION = "onboarding-runtime-v2"
+VERIFICATION_CONTRACT_VERSION = "onboarding-verify-v2"
 
 DELEGATION_MODES = frozenset({"NONE", "EXPLICIT", "TENANT"})
 
+MAX_CONTROLS = 100
+
 VERIFICATION_LIMITS = {
-    "max_scenarios": 32,
+    "max_scenarios": MAX_CONTROLS + 1,  # every control, plus the connection
     "max_payload_bytes": 256 * 1024,
 }
 
@@ -50,9 +52,11 @@ class ActivateControlsBody(BaseModel):
 
 
 class PrepareVerificationPlanBody(BaseModel):
+    # The server decides what is checked. Refuse a caller's list instead of ignoring it.
+    model_config = ConfigDict(extra="forbid")
+
     activation_plan_id: str
     expected_row_version: int = Field(ge=1)
-    scenarios: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class VerifyRuntimeBody(BaseModel):
@@ -61,32 +65,23 @@ class VerifyRuntimeBody(BaseModel):
     expected_payload_digest: str
 
 
-def default_verification_scenarios(selected: dict[str, Any]) -> list[dict[str, Any]]:
-    """Minimal smoke scenarios derived from the saved runtime selection."""
-    controls = selected.get("controls") or {}
-    scenarios: list[dict[str, Any]] = [
+def default_verification_scenarios(
+    targets: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """One scenario per activated control, plus the runtime connection."""
+    return [
         {
             "key": "connection_preflight",
             "kind": "CONNECTIVITY",
-            "description": "Confirm runtime context binding is present",
-        }
+            "description": "Selected agent and runtime identity are ready to connect",
+        },
+        *(
+            {
+                "key": f"{target['kind']}_{target['id']}",
+                "kind": target["kind"].upper(),
+                "target": {k: target[k] for k in ("kind", "id", "digest")},
+                "description": target["title"],
+            }
+            for target in targets
+        ),
     ]
-    for rule_id in controls.get("content_rule_ids") or []:
-        scenarios.append(
-            {
-                "key": f"content_rule_{rule_id[:8]}",
-                "kind": "CONTENT_RULE",
-                "target_id": rule_id,
-                "description": "Verify content rule is registered for the selected scope",
-            }
-        )
-    for rule_id in controls.get("tool_rule_ids") or []:
-        scenarios.append(
-            {
-                "key": f"tool_rule_{rule_id[:8]}",
-                "kind": "TOOL_RULE",
-                "target_id": rule_id,
-                "description": "Verify tool rule is registered for the selected scope",
-            }
-        )
-    return scenarios[: VERIFICATION_LIMITS["max_scenarios"]]

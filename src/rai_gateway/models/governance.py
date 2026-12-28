@@ -10,6 +10,7 @@ from sqlalchemy import (
     Column,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -20,6 +21,7 @@ from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 
 from rai_gateway.models.database import Base
+from rai_gateway.models.tenant_owned import TenantOwned, tenant_key
 
 
 class OrganizationGovernanceProfile(Base):
@@ -30,9 +32,17 @@ class OrganizationGovernanceProfile(Base):
     """
 
     __tablename__ = "organization_governance_profiles"
+    __table_args__ = (
+        Index(
+            "uq_governance_profile_singleton",
+            "singleton_key",
+            tenant_key(),
+            unique=True,
+        ),
+    )
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    singleton_key = Column(String, nullable=False, unique=True, default="default")
+    singleton_key = Column(String, nullable=False, default="default")
     tenant_id = Column(
         UUID(as_uuid=True),
         ForeignKey("tenants.id", ondelete="RESTRICT"),
@@ -61,9 +71,9 @@ class OrganizationGovernanceProfile(Base):
     )
 
 
-class Department(Base):
+class Department(TenantOwned, Base):
     __tablename__ = "departments"
-    __table_args__ = (UniqueConstraint("name", name="uq_department_name"),)
+    __table_args__ = (Index("uq_department_name", "name", tenant_key(), unique=True),)
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     name = Column(String, nullable=False)
@@ -351,7 +361,7 @@ class GovernanceReviewAssignment(Base):
     review = relationship("GovernanceReview", back_populates="assignments")
 
 
-class GovernanceAttestation(Base):
+class GovernanceAttestation(TenantOwned, Base):
     __tablename__ = "governance_attestations"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -483,7 +493,7 @@ class IncidentCorrectiveAction(Base):
     incident = relationship("AIIncident", back_populates="corrective_actions")
 
 
-class GovernanceEvidencePackage(Base):
+class GovernanceEvidencePackage(TenantOwned, Base):
     __tablename__ = "governance_evidence_packages"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -528,7 +538,7 @@ class PeriodicReviewSchedule(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
-class Pilot(Base):
+class Pilot(TenantOwned, Base):
     __tablename__ = "pilots"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -579,7 +589,7 @@ class PilotAISystem(Base):
     pilot = relationship("Pilot", back_populates="ai_systems")
 
 
-class PilotReadinessEvaluation(Base):
+class PilotReadinessEvaluation(TenantOwned, Base):
     __tablename__ = "pilot_readiness_evaluations"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)

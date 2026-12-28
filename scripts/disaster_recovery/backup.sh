@@ -58,7 +58,6 @@ optional = [
     "EVIDENCE_ENCRYPTION_KEY_PREVIOUS",
     "POSTGRES_PASSWORD",
     "REDIS_URL",
-    "OBJECT_STORAGE_BACKEND",
 ]
 inventory = {
     "required": {k: bool(os.environ.get(k)) for k in required},

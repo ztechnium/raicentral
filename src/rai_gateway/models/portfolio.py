@@ -9,18 +9,19 @@ from sqlalchemy import (
     Boolean,
     Column,
     DateTime,
+    Index,
     Integer,
     String,
     Text,
-    UniqueConstraint,
 )
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.sql import func
 
 from rai_gateway.models.database import Base
+from rai_gateway.models.tenant_owned import TenantOwned, tenant_key
 
 
-class PortfolioReport(Base):
+class PortfolioReport(TenantOwned, Base):
     """Immutable organization-scoped transparency report snapshot."""
 
     __tablename__ = "portfolio_reports"
@@ -43,16 +44,18 @@ class PortfolioReport(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
-class PortfolioReportSchedule(Base):
+class PortfolioReportSchedule(TenantOwned, Base):
     """In-app report schedule seam (delivery integration left optional)."""
 
     __tablename__ = "portfolio_report_schedules"
     __table_args__ = (
-        UniqueConstraint(
+        Index(
+            "uq_portfolio_report_schedule_scope",
             "cadence",
             "scope_type",
             "scope_id",
-            name="uq_portfolio_report_schedule_scope",
+            tenant_key(),
+            unique=True,
         ),
     )
 
@@ -72,7 +75,7 @@ class PortfolioReportSchedule(Base):
     )
 
 
-class ExecutiveGovernanceDecision(Base):
+class ExecutiveGovernanceDecision(TenantOwned, Base):
     """Portfolio-level decision record; execution stays in source domains."""
 
     __tablename__ = "executive_governance_decisions"

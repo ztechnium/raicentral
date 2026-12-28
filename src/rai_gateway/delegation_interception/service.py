@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Protocol
+from typing import Any, Protocol
 from uuid import UUID, uuid4
 
 from sqlalchemy.orm import Session
@@ -32,6 +32,10 @@ class HandoffLookup(Protocol):
         self, delegation_id: UUID
     ) -> ParentDelegationSnapshot | None: ...
 
+    def root_scope(self, proposal: HandoffProposal) -> tuple[bool, dict[str, Any]]:
+        """Bound a handoff that has no parent by what the sender itself holds."""
+        ...
+
 
 class InMemoryHandoffLookup:
     """Test double / offline evaluator — no DB required for pure authorization."""
@@ -52,6 +56,9 @@ class InMemoryHandoffLookup:
         self, delegation_id: UUID
     ) -> ParentDelegationSnapshot | None:
         return self.parents.get(delegation_id)
+
+    def root_scope(self, proposal: HandoffProposal) -> tuple[bool, dict[str, Any]]:
+        return True, dict(proposal.requested_scope)
 
 
 class DelegationInterceptionService:
@@ -127,10 +134,32 @@ class DelegationInterceptionService:
                 chain_depth=None,
             )
 
-        chain_depth = 1
-        effective_scope = dict(proposal.requested_scope)
+        if proposal.sender_identity_id == proposal.receiver_identity_id:
+            return self._persist(
+                proposal,
+                allowed=False,
+                decision=HandoffDecision.DENY,
+                reason_code=HandoffReasonCode.CYCLE_DETECTED,
+                human_explanation="An agent cannot hand off to itself",
+                effective_scope=None,
+                chain_depth=None,
+            )
 
-        if proposal.parent_delegation_id is not None:
+        chain_depth = 1
+
+        if proposal.parent_delegation_id is None:
+            ok, effective_scope = self._lookup.root_scope(proposal)
+            if not ok:
+                return self._persist(
+                    proposal,
+                    allowed=False,
+                    decision=HandoffDecision.DENY,
+                    reason_code=HandoffReasonCode.SCOPE_EXCEEDS_SENDER,
+                    human_explanation="Requested scope exceeds the sender's authority",
+                    effective_scope=effective_scope,
+                    chain_depth=None,
+                )
+        else:
             parent = self._lookup.get_parent_delegation(proposal.parent_delegation_id)
             if parent is None:
                 return self._persist(
@@ -233,6 +262,20 @@ class DelegationInterceptionService:
             human_explanation="Agent-to-agent handoff authorized",
             effective_scope=effective_scope,
             chain_depth=chain_depth,
+        )
+
+    def deny(
+        self, proposal: HandoffProposal, *, reason_code: str, human_explanation: str
+    ) -> HandoffAuthorizationResult:
+        """Record a denial decided outside the identity and scope checks."""
+        return self._persist(
+            proposal,
+            allowed=False,
+            decision=HandoffDecision.DENY,
+            reason_code=reason_code,
+            human_explanation=human_explanation,
+            effective_scope=None,
+            chain_depth=None,
         )
 
     def get_receipt(self, receipt_id: UUID) -> DelegationHandoffReceipt | None:

@@ -282,8 +282,8 @@ def persist_canonical_receipt(
     if decision_chain_id is not None:
         payload["decision_chain_id"] = decision_chain_id
     receipt = repo.create_decision_receipt(**payload)
-    for control in controls:
-        repo.append_control_decision(receipt, control)
+    for sequence, control in enumerate(controls, start=1):
+        repo.append_control_decision(receipt, control, sequence=sequence)
     summary = {
         "control_count": len(controls),
         "control_types": [c.control_type for c in controls],

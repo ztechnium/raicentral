@@ -62,12 +62,19 @@ def main() -> None:
     ]
     for label, script, extra in steps:
         print(f"-> {label}")
-        cmd = [sys.executable, str(E2E / script), "--existing-db", args.database_url, *extra]
+        cmd = [
+            sys.executable,
+            str(E2E / script),
+            "--existing-db",
+            args.database_url,
+            *extra,
+        ]
         done = subprocess.run(cmd, env=env, cwd=ROOT, capture_output=True, text=True)
         if done.returncode != 0:
             tail = (done.stdout + done.stderr).strip().splitlines()[-3:]
             sys.exit(
-                f"Step failed: {label}\n" + "\n".join(tail)
+                f"Step failed: {label}\n"
+                + "\n".join(tail)
                 + "\nEarlier steps may already have been applied."
             )
 

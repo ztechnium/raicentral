@@ -1,4 +1,4 @@
-"""Worker entry for onboarding control activation (Step 07 stub)."""
+"""Worker entry for onboarding control activation (Step 07)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from rai_gateway.models.onboarding import OnboardingActivationPlan, OnboardingRun
 from rai_gateway.models.productization import BackgroundJob
-from rai_gateway.onboarding.activation import ActivationCoordinator
+from rai_gateway.onboarding.activation import ActivationCoordinator, ActivationError
 from rai_gateway.onboarding.preparation import (
     TerminalError,
     publish_failure,
@@ -82,17 +82,17 @@ def process_activate_job(
             outcome = coordinator.execute_activation_job(
                 db, plan_id=plan_id, actor=actor
             )
-            db.commit()
-        except Exception:
+        except Exception as exc:
             db.rollback()
+            code = exc.code if isinstance(exc, ActivationError) else "INTERNAL_ERROR"
             plan = db.get(OnboardingActivationPlan, plan_id)
-            if plan:
+            if plan and plan.status == "ACTIVATING":
                 plan.status = "FAILED"
-                db.commit()
-            ok = publish_failure(
-                db, run_id, job_id, token, code="INTERNAL_ERROR", terminal=True
-            )
+                db.flush()
+            ok = publish_failure(db, run_id, job_id, token, code=code, terminal=True)
             return "failed" if ok else "lost_ownership"
+        # Controls, plan and job are committed together, only while this worker still
+        # owns the job. Otherwise everything is rolled back.
         ok = publish_success(db, run_id, job_id, token, outcome)
         return "succeeded" if ok else "lost_ownership"
     finally:

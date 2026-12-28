@@ -23,13 +23,14 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.sql import func
 
 from rai_gateway.models.database import Base
+from rai_gateway.models.tenant_owned import TenantOwned, tenant_key
 
 # Exact fixed-point storage for every budget quantity (counts, tokens, money).
 # 12 fractional digits covers sub-cent token pricing without float drift.
 Quantity = Numeric(38, 12)
 
 
-class ContentEvaluatorConfig(Base):
+class ContentEvaluatorConfig(TenantOwned, Base):
     """Server-side content evaluator provider configuration."""
 
     __tablename__ = "content_evaluator_configs"
@@ -348,7 +349,7 @@ class ContentEvaluationResult(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
-class RuntimeBudget(Base):
+class RuntimeBudget(TenantOwned, Base):
     """Operational runtime budget / limit configuration."""
 
     __tablename__ = "runtime_budgets"
@@ -398,7 +399,7 @@ class RuntimeBudget(Base):
     )
 
 
-class RuntimeBudgetWindow(Base):
+class RuntimeBudgetWindow(TenantOwned, Base):
     """Locked current usage window for concurrency-safe budget checks."""
 
     __tablename__ = "runtime_budget_windows"
@@ -434,7 +435,7 @@ class RuntimeBudgetWindow(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
-class RuntimeBudgetCheck(Base):
+class RuntimeBudgetCheck(TenantOwned, Base):
     """Evidence record for each budget evaluation."""
 
     __tablename__ = "runtime_budget_checks"
@@ -695,7 +696,7 @@ class RiskReviewOutbox(Base):
     processed_at = Column(DateTime(timezone=True), nullable=True)
 
 
-class RiskReviewRuleSet(Base):
+class RiskReviewRuleSet(TenantOwned, Base):
     """Append-only, revisioned risk-review rule overrides.
 
     ``ai_system_id`` NULL = instance (organization) default. The effective rules for
@@ -716,6 +717,7 @@ class RiskReviewRuleSet(Base):
         Index(
             "uq_risk_review_rules_default_rev",
             "revision",
+            tenant_key(),
             unique=True,
             postgresql_where=text("ai_system_id IS NULL"),
             sqlite_where=text("ai_system_id IS NULL"),

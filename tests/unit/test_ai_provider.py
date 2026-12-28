@@ -29,7 +29,6 @@ def env(monkeypatch):
         defaults = {
             "rai_ai_provider": None,
             "rai_ai_model": None,
-            "rai_ai_models": "",
             "rai_ai_api_key": None,
             "rai_ai_base_url": None,
             "rai_ai_gcp_project_id": None,
@@ -110,14 +109,26 @@ def test_vertex_falls_back_to_gateway_gcp_settings(env, monkeypatch):
     assert cfg.service_account_json is None  # token comes from GCP_SERVICE_ACCOUNT_JSON
 
 
-def test_models_are_deduplicated_with_primary_first(env):
+def test_base_url_must_be_http(env):
     env(
-        rai_ai_provider="openai",
-        rai_ai_model="a",
-        rai_ai_models="b, a ,c",
-        rai_ai_api_key="k",
+        rai_ai_provider="openai_compatible",
+        rai_ai_model="m",
+        rai_ai_base_url="file:///etc",
     )
-    assert ai_provider.load_ai_config().models == ("a", "b", "c")
+    assert "http or https" in ai_provider.try_load_ai_config()[1]
+
+
+def test_retired_settings_are_named(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    for name in ai_provider.RETIRED_SETTINGS:
+        monkeypatch.delenv(name, raising=False)
+    assert ai_provider.retired_settings_in_use() == []
+    (tmp_path / ".env").write_text("CONTENT_EVALUATOR_PROVIDER=openai\nLLM_PROVIDER=\n")
+    monkeypatch.setenv("ONBOARDING_AI_TARGETS_JSON", "[]")
+    assert ai_provider.retired_settings_in_use() == [
+        "CONTENT_EVALUATOR_PROVIDER",
+        "ONBOARDING_AI_TARGETS_JSON",
+    ]
 
 
 # ----------------------------------------------------------------- wire formats
@@ -263,7 +274,7 @@ def test_generate_json_text_sends_provider_request(env, monkeypatch):
             },
         )
 
-    monkeypatch.setattr(httpx, "post", fake_post)
+    monkeypatch.setattr("rai_gateway.core.ai_provider._post", fake_post)
     result = ai_provider.generate_json_text(
         ai_provider.load_ai_config(), system="s", user="u"
     )
@@ -277,7 +288,8 @@ def test_generate_json_text_maps_failures(env, monkeypatch):
     env(rai_ai_provider="openai", rai_ai_model="m", rai_ai_api_key="k")
     cfg = ai_provider.load_ai_config()
     monkeypatch.setattr(
-        httpx, "post", lambda *a, **k: httpx.Response(401, json={"error": "bad key"})
+        "rai_gateway.core.ai_provider._post",
+        lambda *a, **k: httpx.Response(401, json={"error": "bad key"}),
     )
     with pytest.raises(ai_provider.AIProviderError) as err:
         ai_provider.generate_json_text(cfg, system="s", user="u")
@@ -286,7 +298,7 @@ def test_generate_json_text_maps_failures(env, monkeypatch):
     def boom(*a, **k):
         raise httpx.ReadTimeout("slow")
 
-    monkeypatch.setattr(httpx, "post", boom)
+    monkeypatch.setattr("rai_gateway.core.ai_provider._post", boom)
     with pytest.raises(ai_provider.AIProviderError) as err:
         ai_provider.generate_json_text(cfg, system="s", user="u")
     assert err.value.kind == "timeout"
@@ -310,15 +322,12 @@ def test_vertex_service_account_uses_google_token(env, monkeypatch):
 
 
 # ------------------------------------------------------------------- onboarding
-def test_env_is_the_single_onboarding_target(env, monkeypatch):
-    monkeypatch.setattr(
-        settings, "onboarding_ai_targets_json", json.dumps([{"key": "legacy"}])
-    )
+def test_env_is_the_single_onboarding_target(env):
     env(rai_ai_provider="vertex", rai_ai_model="gemini-x", rai_ai_api_key="AIza")
     targets, problems = load_targets()
     assert list(targets) == [ENV_TARGET_KEY] and problems == []
     target = targets[ENV_TARGET_KEY]
-    assert target.managed and target.provider == "vertex"
+    assert target.provider == "vertex"
     assert target.base_url == "https://aiplatform.googleapis.com"
     assert target.models == ("gemini-x",) and target.structured_modes == (
         "JSON_OBJECT",
@@ -443,69 +452,3 @@ def test_evaluator_defaults_to_unified_config(env):
     env(rai_ai_provider="anthropic", rai_ai_model="claude-x", rai_ai_api_key="k")
     cfg = RiskIntelligenceRepository._env_evaluator_config()
     assert cfg is not None and cfg.provider == "anthropic" and cfg.model == "claude-x"
-
-
-def test_content_evaluator_settings_override_unified(env, monkeypatch):
-    from rai_gateway.risk_intelligence.repository import RiskIntelligenceRepository
-
-    env(rai_ai_provider="anthropic", rai_ai_model="claude-x", rai_ai_api_key="k")
-    monkeypatch.setattr(settings, "content_evaluator_provider", "vertex")
-    monkeypatch.setattr(settings, "content_evaluator_model", "gemini-x")
-    cfg = RiskIntelligenceRepository._env_evaluator_config()
-    assert cfg.provider == "vertex" and cfg.model == "gemini-x"
-
-
-def test_vertex_evaluator_supports_api_key(monkeypatch):
-    import io
-    import urllib.request
-
-    from rai_gateway.risk_intelligence.providers import (
-        EvaluatorRequest,
-        ProviderConfig,
-        VertexContentEvaluator,
-    )
-
-    rule_id = "11111111-1111-1111-1111-111111111111"
-    seen = {}
-
-    class _Resp(io.BytesIO):
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *a):
-            return False
-
-    def fake_urlopen(req, timeout=0):
-        seen["url"] = req.full_url
-        seen["key"] = req.headers.get("X-goog-api-key")
-        seen["auth"] = req.headers.get("Authorization")
-        text = json.dumps(
-            {
-                "evaluations": [
-                    {"rule_id": rule_id, "violated": False, "confidence": 0.1}
-                ]
-            }
-        )
-        return _Resp(
-            json.dumps(
-                {"candidates": [{"content": {"parts": [{"text": text}]}}]}
-            ).encode()
-        )
-
-    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
-    VertexContentEvaluator().evaluate(
-        EvaluatorRequest(
-            content="hi",
-            content_type="INPUT",
-            applicable_rules=[
-                {"id": rule_id, "title": "t", "content": "c", "effect": "DENY"}
-            ],
-        ),
-        ProviderConfig(
-            provider="vertex", model="gemini-x", location="global", api_key="AIza"
-        ),
-    )
-    assert seen["url"] == (
-        "https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-x:generateContent"
-    )
-    assert seen["key"] == "AIza" and seen["auth"] is None

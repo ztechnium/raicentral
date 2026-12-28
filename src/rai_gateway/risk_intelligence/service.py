@@ -9,6 +9,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from rai_gateway.core.row_lookup import RowLookup
 from rai_gateway.models.registry import AISystem
 from rai_gateway.risk_intelligence.anomaly import AnomalyDetector
 from rai_gateway.risk_intelligence.behavior_anomalies import (
@@ -30,6 +31,7 @@ from rai_gateway.risk_intelligence.domain import (
 )
 from rai_gateway.risk_intelligence.evidence_projection import project_operational_event
 from rai_gateway.risk_intelligence.intervention import InterventionService
+from rai_gateway.risk_intelligence.providers import MOCK_PROVIDER
 from rai_gateway.risk_intelligence.recommendations import RecommendationService
 from rai_gateway.risk_intelligence.repository import RiskIntelligenceRepository
 from rai_gateway.risk_intelligence.risk_engine import RiskEngine
@@ -90,7 +92,6 @@ class RiskIntelligenceService:
         provider: str,
         model: str,
         enabled: bool = True,
-        api_key: str | None = None,
         temperature: float = 0.0,
         timeout_seconds: int = 30,
         max_rules_per_call: int = 20,
@@ -100,11 +101,16 @@ class RiskIntelligenceService:
         minimum_confidence_to_intervene: float = 0.9,
         fail_closed: bool = False,
         fallback_provider: str | None = None,
-        base_url: str | None = None,
-        location: str | None = None,
-        gcp_project_id: str | None = None,
-        service_account_json: str | None = None,
     ) -> dict[str, Any]:
+        """Turn the offline mock on for one AI system.
+
+        A real model has one source, RAI_AI_*, which also wins over a saved mock.
+        """
+        if provider != MOCK_PROVIDER:
+            raise ValueError(
+                "Only the offline mock can be saved per AI system. Set the model for "
+                "content rules with RAI_AI_* on the server"
+            )
         if ai_system_id is None:
             raise LookupError("AI system not found")
         self._ensure_ai_system_owned(ai_system_id)
@@ -122,25 +128,8 @@ class RiskIntelligenceService:
             "minimum_confidence_to_intervene": minimum_confidence_to_intervene,
             "fail_closed": fail_closed,
             "fallback_provider": fallback_provider,
-            "base_url": base_url or None,
-            "location": location or None,
-            "gcp_project_id": gcp_project_id or None,
             "health_status": "HEALTHY" if enabled else "UNAVAILABLE",
         }
-        if api_key is not None:
-            fields["api_key_encrypted"] = api_key  # server-side only
-        if service_account_json:
-            import json as _json
-
-            try:
-                parsed = _json.loads(service_account_json)
-            except ValueError as exc:
-                raise ValueError("Service account JSON is not valid JSON") from exc
-            if not parsed.get("client_email") or not parsed.get("private_key"):
-                raise ValueError(
-                    "Service account JSON needs client_email and private_key"
-                )
-            fields["service_account_json_encrypted"] = service_account_json
         row = self._repo.upsert_evaluator_config(**fields)
         self._db.commit()
         return self._serialize_evaluator_config(row)
@@ -341,23 +330,18 @@ class RiskIntelligenceService:
     def list_findings(self, **kwargs: Any) -> list[dict[str, Any]]:
         include_evidence = bool(kwargs.pop("include_evidence", False))
         if not include_evidence:
-            return [
-                self._serialize_finding(f) for f in self._repo.list_findings(**kwargs)
-            ]
+            return self._serialize_findings(self._repo.list_findings(**kwargs))
 
         limit = int(kwargs.pop("limit", 50))
         offset = int(kwargs.pop("offset", 0))
         window = offset + limit
-        runtime = [
-            self._serialize_finding(f)
-            for f in self._repo.list_findings(**kwargs, limit=window, offset=0)
-        ]
-        evidence = [
-            self._serialize_evidence_finding(finding, trajectory)
-            for finding, trajectory in self._repo.list_evidence_findings(
-                **kwargs, limit=window, offset=0
-            )
-        ]
+        rows = RowLookup(self._db)
+        runtime = self._serialize_findings(
+            self._repo.list_findings(**kwargs, limit=window, offset=0), rows
+        )
+        evidence = self._serialize_evidence_findings(
+            self._repo.list_evidence_findings(**kwargs, limit=window, offset=0), rows
+        )
         merged = sorted(
             runtime + evidence,
             key=lambda row: row.get("created_at") or "",
@@ -866,9 +850,7 @@ class RiskIntelligenceService:
         return {"delivered": delivered, "failed": failed, "examined": len(rows)}
 
     def list_anomalies(self, **kwargs: Any) -> list[dict[str, Any]]:
-        return [
-            self._serialize_finding(f) for f in self._anomalies.list_anomalies(**kwargs)
-        ]
+        return self._serialize_findings(self._anomalies.list_anomalies(**kwargs))
 
     # --- Rule-based behavior anomalies (RAI-WP35) -------------------------
 
@@ -1076,13 +1058,9 @@ class RiskIntelligenceService:
             "id": str(row.id) if row.id else None,
             "ai_system_id": str(row.ai_system_id) if row.ai_system_id else None,
             "source": "DATABASE" if row.id else "ENVIRONMENT",
-            "base_url": getattr(row, "base_url", None),
-            "location": getattr(row, "location", None),
-            "gcp_project_id": getattr(row, "gcp_project_id", None),
-            "has_service_account": bool(
-                getattr(row, "service_account_json_encrypted", None)
-            ),
-            "status": "ACTIVE" if row.enabled else "NOT_ACTIVE",
+            "status": "ACTIVE"
+            if self._repo.evaluator_ready(row.ai_system_id)
+            else "NOT_ACTIVE",
             "enabled": row.enabled,
             "provider": row.provider,
             "model": row.model,
@@ -1095,7 +1073,6 @@ class RiskIntelligenceService:
             "minimum_confidence_to_intervene": row.minimum_confidence_to_intervene,
             "fail_closed": row.fail_closed,
             "fallback_provider": row.fallback_provider,
-            "has_api_key": bool(row.api_key_encrypted),
             "health_status": row.health_status,
             "last_success_at": row.last_success_at.isoformat()
             if row.last_success_at
@@ -1105,7 +1082,6 @@ class RiskIntelligenceService:
             else None,
             "latency_ms_avg": row.latency_ms_avg,
             "error_rate": row.error_rate,
-            # Never expose api_key
         }
 
     @staticmethod
@@ -1129,50 +1105,76 @@ class RiskIntelligenceService:
             return "tool"
         return "governance"
 
-    def _serialize_finding(self, f: Any) -> dict[str, Any]:
-        from rai_gateway.models.registry import (
-            Agent,
-            AgentVersion,
-            AgentVersionDependency,
-            AISystem,
-            ModelResource,
-        )
+    def _serialize_findings(
+        self, findings: list[Any], rows: RowLookup | None = None
+    ) -> list[dict[str, Any]]:
+        from rai_gateway.models.registry import Agent, AgentVersion, AISystem
 
-        system = (
-            self._db.query(AISystem).filter(AISystem.id == f.ai_system_id).first()
-            if f.ai_system_id
-            else None
-        )
-        agent = (
-            self._db.query(Agent).filter(Agent.id == f.agent_id).first()
-            if f.agent_id
-            else None
-        )
-        version = (
-            self._db.query(AgentVersion)
-            .filter(AgentVersion.id == f.agent_version_id)
+        rows = rows or RowLookup(self._db)
+        rows.load(AISystem, [f.ai_system_id for f in findings])
+        rows.load(Agent, [f.agent_id for f in findings])
+        rows.load(AgentVersion, [f.agent_version_id for f in findings])
+        return [self._serialize_finding(f, rows) for f in findings]
+
+    def _serialize_evidence_findings(
+        self, findings: list[tuple[Any, Any]], rows: RowLookup
+    ) -> list[dict[str, Any]]:
+        """``findings`` is ``[(finding, trajectory)]``."""
+        from rai_gateway.models.registry import ToolResource
+        from rai_gateway.models.runtime_enforcement import RuntimeEnforcementReceipt
+
+        correlations = {t.correlation_id for _, t in findings if t.correlation_id}
+        latest: dict[str, Any] = {}
+        if correlations:
+            receipt = RuntimeEnforcementReceipt
+            for row in (
+                self._db.query(receipt)
+                .distinct(receipt.correlation_id)
+                .filter(receipt.correlation_id.in_(correlations))
+                .order_by(receipt.correlation_id, receipt.started_at.desc())
+                .all()
+            ):
+                latest[row.correlation_id] = row
+        for correlation_id in correlations:
+            rows.put(("latest_receipt", correlation_id), latest.get(correlation_id))
+        rows.load(ToolResource, [r.tool_id for r in latest.values()])
+        return [self._serialize_evidence_finding(f, t, rows) for f, t in findings]
+
+    def _model_name_of_version(self, version_id: Any) -> str | None:
+        from rai_gateway.models.registry import AgentVersionDependency, ModelResource
+
+        dep = (
+            self._db.query(AgentVersionDependency)
+            .filter(
+                AgentVersionDependency.agent_version_id == version_id,
+                AgentVersionDependency.resource_type == "model",
+            )
             .first()
-            if getattr(f, "agent_version_id", None)
-            else None
         )
+        if not dep or not dep.resource_id:
+            return None
+        model = (
+            self._db.query(ModelResource)
+            .filter(ModelResource.id == dep.resource_id)
+            .first()
+        )
+        return f"{model.provider}/{model.model_name}" if model else None
+
+    def _serialize_finding(
+        self, f: Any, rows: RowLookup | None = None
+    ) -> dict[str, Any]:
+        from rai_gateway.models.registry import Agent, AgentVersion, AISystem
+
+        rows = rows or RowLookup(self._db)
+        system = rows.get(AISystem, f.ai_system_id)
+        agent = rows.get(Agent, f.agent_id)
+        version = rows.get(AgentVersion, getattr(f, "agent_version_id", None))
         model_name = None
         if version is not None:
-            dep = (
-                self._db.query(AgentVersionDependency)
-                .filter(
-                    AgentVersionDependency.agent_version_id == version.id,
-                    AgentVersionDependency.resource_type == "model",
-                )
-                .first()
+            model_name = rows.once(
+                ("model_name", version.id),
+                lambda: self._model_name_of_version(version.id),
             )
-            if dep and dep.resource_id:
-                model = (
-                    self._db.query(ModelResource)
-                    .filter(ModelResource.id == dep.resource_id)
-                    .first()
-                )
-                if model:
-                    model_name = f"{model.provider}/{model.model_name}"
 
         return {
             "id": str(f.id),
@@ -1208,30 +1210,30 @@ class RiskIntelligenceService:
         }
 
     def _serialize_evidence_finding(
-        self, finding: Any, trajectory: Any
+        self, finding: Any, trajectory: Any, rows: RowLookup | None = None
     ) -> dict[str, Any]:
         """Map a trajectory evidence finding into the risk-findings response."""
         from rai_gateway.models.registry import ToolResource
         from rai_gateway.models.runtime_enforcement import RuntimeEnforcementReceipt
 
+        rows = rows or RowLookup(self._db)
         receipt = None
         if trajectory.correlation_id:
-            receipt = (
-                self._db.query(RuntimeEnforcementReceipt)
-                .filter(
-                    RuntimeEnforcementReceipt.correlation_id
-                    == trajectory.correlation_id
-                )
-                .order_by(RuntimeEnforcementReceipt.started_at.desc())
-                .first()
+            receipt = rows.once(
+                ("latest_receipt", trajectory.correlation_id),
+                lambda: (
+                    self._db.query(RuntimeEnforcementReceipt)
+                    .filter(
+                        RuntimeEnforcementReceipt.correlation_id
+                        == trajectory.correlation_id
+                    )
+                    .order_by(RuntimeEnforcementReceipt.started_at.desc())
+                    .first()
+                ),
             )
         tool_name = None
         if receipt is not None and receipt.tool_id:
-            tool = (
-                self._db.query(ToolResource)
-                .filter(ToolResource.id == receipt.tool_id)
-                .first()
-            )
+            tool = rows.get(ToolResource, receipt.tool_id)
             if tool is not None:
                 tool_name = tool.name or tool.tool_key
         rule_title = None
@@ -1274,7 +1276,7 @@ class RiskIntelligenceService:
             "why_intervention": finding.description,
         }
         row.created_at = finding.created_at
-        return self._serialize_finding(row)
+        return self._serialize_finding(row, rows)
 
     @staticmethod
     def _serialize_signal(s: Any) -> dict[str, Any]:

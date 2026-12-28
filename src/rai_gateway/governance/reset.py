@@ -26,7 +26,9 @@ from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from rai_gateway.core.config import settings
+from rai_gateway.core.errors import ErrorCode, RaiException
 from rai_gateway.core.observability import logger
+from rai_gateway.core.tenant_scope import multi_tenant
 from rai_gateway.governance.domain import GovernanceRole
 from rai_gateway.models.database import Base
 
@@ -133,12 +135,21 @@ def reset_organization(
     trace_id: str = "",
 ) -> dict[str, Any]:
     """Erase all organization data and re-seed a blank organization."""
+    if multi_tenant():
+        # Every table is emptied, so this would erase the other tenants too.
+        raise RaiException(
+            error_code=ErrorCode.NOT_ALLOWED,
+            message="Organization reset is not available in multi-tenant mode",
+        )
     from rai_gateway.governance.service import GovernanceService
     from rai_gateway.models.governance import (
         OrganizationGovernanceProfile,
         OrganizationMembership,
     )
-    from rai_gateway.services.admin_console import _ensure_default_rbac_seed
+    from rai_gateway.services.admin_console import (
+        _ensure_default_rbac_seed,
+        forget_bootstrap_check,
+    )
 
     logger.warning(
         "organization_reset_started", actor_user_id=actor_user_id, trace_id=trace_id
@@ -174,6 +185,7 @@ def reset_organization(
         raise
 
     _ensure_default_rbac_seed(db)
+    forget_bootstrap_check()
     files_removed = _wipe_source_files()
     _flush_caches(tenant_id)
 

@@ -6,12 +6,13 @@ import hashlib
 import secrets
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from rai_gateway.core.tenant_scope import scope_to_agent
 from rai_gateway.identity.authority_snapshot import digest_payload
 from rai_gateway.identity.domain import (
     MAX_DELEGATION_DEPTH,
@@ -47,6 +48,18 @@ from rai_gateway.registry.domain import validate_lifecycle_transition
 
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
+
+
+# The "last used" times are informational; they are stored at this resolution.
+LAST_USED_RESOLUTION = timedelta(seconds=30)
+
+
+def _is_stale(value: datetime | None, now: datetime) -> bool:
+    if value is None:
+        return True
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return now - value >= LAST_USED_RESOLUTION
 
 
 def _publish_runtime_cache_revocation(
@@ -413,11 +426,19 @@ class CredentialService:
             credential.status = CredentialStatus.EXPIRED.value
             self._db.commit()
             return None
-        credential.last_used_at = _utcnow()
         identity = credential.runtime_identity
         if identity:
-            identity.last_authenticated_at = _utcnow()
-        self._db.commit()
+            scope_to_agent(self._db, identity.agent_id)
+        # Writing these on every call would commit, reload the rows and make parallel
+        # calls of one agent queue for the same row lock.
+        now = _utcnow()
+        if _is_stale(credential.last_used_at, now) or (
+            identity is not None and _is_stale(identity.last_authenticated_at, now)
+        ):
+            credential.last_used_at = now
+            if identity:
+                identity.last_authenticated_at = now
+            self._db.commit()
         return credential
 
     def revoke_credential(

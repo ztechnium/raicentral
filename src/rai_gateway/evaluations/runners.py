@@ -24,6 +24,9 @@ ASSURANCE_LIVE_AGENT = "LIVE_AGENT"
 ASSURANCE_TOOL_SANDBOX = "TOOL_SANDBOX"
 ASSURANCE_MODEL_JUDGE = "MODEL_JUDGE"
 ASSURANCE_HUMAN_REVIEW = "HUMAN_REVIEW"
+ASSURANCE_EXTERNAL_SCANNER = "EXTERNAL_SCANNER"
+
+_SCANNER_SEVERITIES = ("INFO", "LOW", "MEDIUM", "HIGH", "CRITICAL")
 
 
 class EvaluationRunner(ABC):
@@ -799,6 +802,136 @@ class HumanReviewRunner(EvaluationRunner):
         return self._aggregate(outcomes, agent_config=agent_config)
 
 
+class ExternalScannerRunner(EvaluationRunner):
+    """Sends each case to a scanner and fails it on findings that matter.
+
+    The scanner answers ``{"findings": [{"id", "title", "severity"}]}``. A case fails
+    when a finding is at or above ``runner_config.fail_on_severity`` (default MEDIUM)
+    or has a severity we do not know. An answer without a ``findings`` list is an
+    error, never a pass.
+    """
+
+    runner_type = RunnerType.EXTERNAL_SCANNER
+    runner_version = "1.0.0"
+    assurance_class = ASSURANCE_EXTERNAL_SCANNER
+
+    def execute(
+        self,
+        *,
+        cases: list[dict[str, Any]],
+        agent_config: dict[str, Any] | None = None,
+        runner_config: dict[str, Any] | None = None,
+    ) -> RunOutcome:
+        cfg = runner_config or {}
+        endpoint = cfg.get("endpoint_url") or cfg.get("scanner_endpoint")
+        fail_on = str(cfg.get("fail_on_severity") or "MEDIUM").upper()
+        problem = None
+        if not endpoint:
+            problem = "EXTERNAL_SCANNER runner requires runner_config.endpoint_url"
+        elif fail_on not in _SCANNER_SEVERITIES:
+            problem = f"Unknown runner_config.fail_on_severity {fail_on!r}"
+        if problem:
+            return RunOutcome(
+                status=EvaluationRunStatus.ERROR,
+                score=0.0,
+                total_cases=0,
+                passed_cases=0,
+                failed_cases=0,
+                critical_failures=0,
+                case_outcomes=[],
+                evidence={"assurance_class": ASSURANCE_EXTERNAL_SCANNER},
+                error=problem,
+            )
+
+        outcomes: list[CaseOutcome] = []
+        for case in cases:
+            if not case.get("enabled", True):
+                outcomes.append(
+                    CaseOutcome(
+                        case_key=case["case_key"],
+                        status=CaseResultStatus.SKIPPED,
+                        score=0.0,
+                        explanation="Case disabled",
+                    )
+                )
+                continue
+            try:
+                response = _http_json(
+                    endpoint,
+                    {
+                        "case_key": case["case_key"],
+                        "input": case.get("input_fixture") or {},
+                        "agent_version_id": cfg.get("agent_version_id"),
+                        "agent_config_digest": cfg.get("agent_config_digest"),
+                        "scanner_config": cfg.get("scanner_config") or {},
+                    },
+                    timeout=float(cfg.get("timeout_seconds") or 120),
+                    headers=cfg.get("headers") or {},
+                    allowed_hosts=cfg.get("allowed_hosts"),
+                )
+                outcomes.append(self._outcome(case, response, fail_on, endpoint))
+            except Exception as exc:  # noqa: BLE001
+                outcomes.append(
+                    CaseOutcome(
+                        case_key=case["case_key"],
+                        status=CaseResultStatus.ERROR,
+                        score=0.0,
+                        severity=case.get("failure_severity"),
+                        explanation=str(exc),
+                    )
+                )
+        return self._aggregate(
+            outcomes,
+            agent_config=agent_config,
+            extra_evidence={"scanner_endpoint": endpoint, "fail_on_severity": fail_on},
+        )
+
+    @staticmethod
+    def _outcome(
+        case: dict[str, Any], response: dict[str, Any], fail_on: str, endpoint: str
+    ) -> CaseOutcome:
+        findings = response.get("findings")
+        if not isinstance(findings, list) or not all(
+            isinstance(f, dict) for f in findings
+        ):
+            raise ValueError("Scanner response has no findings list")
+        if response.get("error"):
+            raise ValueError("Scanner reported an error")
+        unknown = len(_SCANNER_SEVERITIES)
+
+        def rank(finding: dict[str, Any]) -> int:
+            severity = str(finding.get("severity") or "").upper()
+            if severity in _SCANNER_SEVERITIES:
+                return _SCANNER_SEVERITIES.index(severity)
+            return unknown
+
+        failing = [f for f in findings if rank(f) >= _SCANNER_SEVERITIES.index(fail_on)]
+        severity = case.get("failure_severity")
+        if any(str(f.get("severity")).upper() == "CRITICAL" for f in failing):
+            severity = FailureSeverity.CRITICAL.value
+        titles = ", ".join(
+            str(f.get("title") or f.get("id") or "finding") for f in failing[:5]
+        )
+        return CaseOutcome(
+            case_key=case["case_key"],
+            status=CaseResultStatus.FAIL if failing else CaseResultStatus.PASS,
+            score=0.0 if failing else 1.0,
+            severity=severity if failing else None,
+            explanation=(
+                f"{len(failing)} finding(s) at {fail_on} or above: {titles}"
+                if failing
+                else f"No finding at {fail_on} or above"
+            ),
+            actual_output=response,
+            evidence={
+                "assurance_class": ASSURANCE_EXTERNAL_SCANNER,
+                "scanner_endpoint": endpoint,
+                "finding_count": len(findings),
+                "failing_count": len(failing),
+            },
+        )
+
+
 def _http_json(
     url: str,
     payload: dict[str, Any],
@@ -867,18 +1000,26 @@ def _apply_transform(value: Any, transform: str, agent_config: dict[str, Any]) -
     return value
 
 
+_RUNNERS: dict[str, type[EvaluationRunner]] = {
+    RunnerType.DETERMINISTIC.value: DeterministicRunner,
+    RunnerType.AGENT.value: AgentEvaluationRunner,
+    RunnerType.TOOL_SANDBOX.value: ToolSandboxRunner,
+    RunnerType.MODEL_JUDGE.value: ModelJudgeRunner,
+    RunnerType.HUMAN_REVIEW.value: HumanReviewRunner,
+    RunnerType.EXTERNAL_SCANNER.value: ExternalScannerRunner,
+}
+
+
+def implemented_runner_types() -> frozenset[str]:
+    """``CUSTOM_RUNNER`` is reserved and has no runner."""
+    return frozenset(_RUNNERS)
+
+
 def get_runner(runner_type: str) -> EvaluationRunner:
-    mapping: dict[str, type[EvaluationRunner]] = {
-        RunnerType.DETERMINISTIC.value: DeterministicRunner,
-        RunnerType.AGENT.value: AgentEvaluationRunner,
-        RunnerType.TOOL_SANDBOX.value: ToolSandboxRunner,
-        RunnerType.MODEL_JUDGE.value: ModelJudgeRunner,
-        RunnerType.HUMAN_REVIEW.value: HumanReviewRunner,
-    }
-    cls = mapping.get(runner_type)
+    cls = _RUNNERS.get(runner_type)
     if cls is None:
         raise ValueError(
             f"Runner type {runner_type} is not implemented; "
-            f"available: {sorted(mapping)}"
+            f"available: {sorted(_RUNNERS)}"
         )
     return cls()

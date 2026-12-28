@@ -20,6 +20,7 @@ from rai_gateway.core.database import get_db
 from rai_gateway.main import app
 from rai_gateway.models.database import (
     ApiKey,
+    Case,
     ExecutionAudit,
     Prompt,
     PromptAllowlist,
@@ -63,6 +64,14 @@ def _run_alembic_migrations(database_url: str) -> None:
             os.environ.pop("TEST_DATABASE_URL", None)
         else:
             os.environ["TEST_DATABASE_URL"] = previous
+
+
+@pytest.fixture(autouse=True)
+def _fresh_bootstrap_check() -> None:
+    """Request authentication remembers its bootstrap check; tests change those rows."""
+    from rai_gateway.services.admin_console import forget_bootstrap_check
+
+    forget_bootstrap_check()
 
 
 @pytest.fixture(scope="session")
@@ -177,6 +186,13 @@ def seed_prompt(db_session) -> dict[str, str]:
 
     prompt_id = "test_prompt"
     # Ensure idempotent seeding across tests in the same session.
+    db_session.query(Case).filter(
+        Case.execution_id.in_(
+            db_session.query(ExecutionAudit.execution_id).filter(
+                ExecutionAudit.prompt_id == prompt_id
+            )
+        )
+    ).delete(synchronize_session=False)
     db_session.query(ExecutionAudit).filter(
         ExecutionAudit.prompt_id == prompt_id
     ).delete()
@@ -210,7 +226,7 @@ def seed_prompt(db_session) -> dict[str, str]:
                 "properties": {"name": {"type": "string"}},
             },
             expected_output_schema=None,
-            model_policy={"provider": "openai"},
+            model_policy={"provider": "openai", "default_model": "gpt-4o-mini"},
             policy_version="v1",
             created_by="tester",
         )
@@ -254,16 +270,11 @@ def mock_llm_provider(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def _isolate_content_evaluator_env(monkeypatch):
-    """A developer's .env must not change which content evaluator tests see.
+def _isolate_ai_env(monkeypatch):
+    """A developer's .env must not give tests a real AI connection.
 
-    Tests that need an env-configured evaluator set these explicitly.
+    Tests that need one set RAI_AI_* explicitly.
     """
-    monkeypatch.setattr(settings, "content_evaluator_provider", None)
-    monkeypatch.setattr(settings, "content_evaluator_api_key", None)
-    monkeypatch.setattr(settings, "content_evaluator_base_url", None)
-    monkeypatch.setattr(settings, "content_evaluator_service_account_json", None)
-    # The unified RAI_AI_* config feeds the evaluator and onboarding too.
     for name in (
         "rai_ai_provider",
         "rai_ai_model",

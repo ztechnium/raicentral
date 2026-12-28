@@ -10,6 +10,7 @@ from uuid import UUID
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from rai_gateway.core.row_lookup import RowLookup
 from rai_gateway.evaluations.domain import AssuranceStatus, WaiverStatus
 from rai_gateway.governance.domain import (
     ControlAssessmentStatus,
@@ -96,13 +97,11 @@ def _production_version_ids(
     if not system_ids:
         return result
     agents = db.query(Agent).filter(Agent.ai_system_id.in_(system_ids)).all()
+    rows = RowLookup(db)
+    rows.load(AgentVersion, [agent.current_version_id for agent in agents])
     for agent in agents:
         if agent.current_version_id and result.get(agent.ai_system_id) is None:
-            version = (
-                db.query(AgentVersion)
-                .filter(AgentVersion.id == agent.current_version_id)
-                .first()
-            )
+            version = rows.get(AgentVersion, agent.current_version_id)
             if (
                 version
                 and version.lifecycle_status == AgentVersionStatus.APPROVED.value
@@ -573,16 +572,21 @@ def get_risk_posture(db: Session) -> dict[str, Any]:
     by_severity: Counter[str] = Counter()
     by_category: Counter[str] = Counter()
     if system_ids:
-        for finding in (
-            db.query(RuntimeRiskFinding)
+        for severity, category, count in (
+            db.query(
+                RuntimeRiskFinding.severity,
+                RuntimeRiskFinding.category,
+                func.count(RuntimeRiskFinding.id),
+            )
             .filter(
                 RuntimeRiskFinding.ai_system_id.in_(system_ids),
                 RuntimeRiskFinding.status == "OPEN",
             )
+            .group_by(RuntimeRiskFinding.severity, RuntimeRiskFinding.category)
             .all()
         ):
-            by_severity[finding.severity] += 1
-            by_category[finding.category or "UNCATEGORIZED"] += 1
+            by_severity[severity] += count
+            by_category[category or "UNCATEGORIZED"] += count
         for finding in (
             db.query(RiskFinding)
             .join(RiskAssessment, RiskAssessment.id == RiskFinding.risk_assessment_id)
@@ -922,30 +926,41 @@ def get_runtime_activity(
             "note": "Activity volume is not itself risk.",
         }
 
-    receipts = (
-        db.query(RuntimeEnforcementReceipt)
+    # Counted in SQL: there is a receipt per governed call, and the dashboard asks this.
+    decisions: Counter[str] = Counter()
+    executions: Counter[str] = Counter()
+    governed_actions = 0
+    for decision, execution_status, count in (
+        db.query(
+            RuntimeEnforcementReceipt.enforcement_decision,
+            RuntimeEnforcementReceipt.execution_status,
+            func.count(RuntimeEnforcementReceipt.id),
+        )
         .filter(
             RuntimeEnforcementReceipt.ai_system_id.in_(system_ids),
             RuntimeEnforcementReceipt.started_at >= since,
         )
+        .group_by(
+            RuntimeEnforcementReceipt.enforcement_decision,
+            RuntimeEnforcementReceipt.execution_status,
+        )
         .all()
-    )
-    decisions: Counter[str] = Counter(
-        r.enforcement_decision for r in receipts if r.enforcement_decision
-    )
-    executions: Counter[str] = Counter(
-        r.execution_status for r in receipts if r.execution_status
-    )
+    ):
+        governed_actions += count
+        decisions[decision] += count
+        executions[execution_status] += count
 
-    approvals = (
-        db.query(ApprovalRequest)
+    approval_status: Counter[str] = Counter()
+    for status, count in (
+        db.query(ApprovalRequest.status, func.count(ApprovalRequest.id))
         .filter(
             ApprovalRequest.ai_system_id.in_(system_ids),
             ApprovalRequest.created_at >= since,
         )
+        .group_by(ApprovalRequest.status)
         .all()
-    )
-    approval_status: Counter[str] = Counter(a.status for a in approvals)
+    ):
+        approval_status[status] = count
 
     anomalies = (
         db.query(RiskSignal)
@@ -979,11 +994,11 @@ def get_runtime_activity(
         **_freshness_meta(),
         "period_days": period_days,
         "metrics": {
-            "governed_actions": len(receipts),
+            "governed_actions": governed_actions,
             "ALLOW": decisions.get("ALLOW", 0),
             "DENY": decisions.get("DENY", 0),
             "REQUIRE_APPROVAL": decisions.get("REQUIRE_APPROVAL", 0),
-            "approvals_requested": len(approvals),
+            "approvals_requested": sum(approval_status.values()),
             "approvals_approved": approval_status.get("APPROVED", 0),
             "approvals_rejected": approval_status.get("REJECTED", 0),
             "executions_succeeded": executions.get("SUCCEEDED", 0)
@@ -1015,7 +1030,12 @@ def get_evidence_completeness(db: Session) -> dict[str, Any]:
         }
 
     trajectories = (
-        db.query(RuntimeTrajectory)
+        db.query(
+            RuntimeTrajectory.completeness_pct,
+            RuntimeTrajectory.coverage_summary,
+            RuntimeTrajectory.assurance_summary,
+            RuntimeTrajectory.enforcement_mode,
+        )
         .filter(RuntimeTrajectory.ai_system_id.in_(system_ids))
         .all()
     )

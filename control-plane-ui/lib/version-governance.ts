@@ -98,12 +98,7 @@ export function checkLabel(c: ReadinessCheck): string {
 }
 
 export type BaselineKind =
-  | "PENDING"
-  | "FIRST_VERSION"
-  | "BASELINE_MISSING"
-  | "CHANGES"
-  | "NO_CHANGES"
-  | "UNKNOWN";
+  "PENDING" | "FIRST_VERSION" | "BASELINE_MISSING" | "CHANGES" | "NO_CHANGES" | "UNKNOWN";
 
 export function baselineSummary(
   version: Pick<AgentVersionSummary, "baseline_state" | "material_change_status">,
@@ -115,7 +110,8 @@ export function baselineSummary(
   if (version.baseline_state === "FIRST_VERSION") {
     return {
       kind: "FIRST_VERSION",
-      label: "First version: no baseline to compare. Initial assessment and evaluation are still required.",
+      label:
+        "First version: no baseline to compare. Initial assessment and evaluation are still required.",
     };
   }
   if (version.baseline_state === "BASELINE_MISSING") {

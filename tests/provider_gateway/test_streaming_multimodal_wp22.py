@@ -9,7 +9,7 @@ from contextlib import nullcontext
 import httpx
 import pytest
 
-from provider_gateway.fakes import StaticResolver, Upstream
+from provider_gateway.fakes import StaticResolver, Upstream, finish_background
 from rai_gateway.identity.service import CredentialService, RuntimeIdentityService
 from rai_gateway.provider_gateway.adapters.openai import OpenAIAdapter
 from rai_gateway.provider_gateway.domain import ProxyRequest
@@ -142,6 +142,7 @@ async def test_wp22_stream_completes_with_lifecycle_and_usage(
     assert resp.status_code == 200
     assert resp.stream is not None
     chunks = b"".join([c async for c in resp.stream])
+    await finish_background(proxy)
     assert b"Hi" in chunks
     assert len(upstream.requests) == 1
 
@@ -308,6 +309,7 @@ async def test_wp22_stream_settles_virtual_key_tpm(wp22_stack, make_wp22_proxy) 
     assert resp.stream is not None
     async for _ in resp.stream:
         pass
+    await finish_background(proxy)
     assert len(upstream.requests) == 1
 
     windows = (
