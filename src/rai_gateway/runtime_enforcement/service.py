@@ -23,7 +23,9 @@ from rai_gateway.approval.domain import (
 from rai_gateway.approval.errors import ApprovalDeniedError
 from rai_gateway.approval.requirement import ApprovalRequirementService
 from rai_gateway.approval.service import ApprovalService
+from rai_gateway.core.deferred import DeferredWriter
 from rai_gateway.core.observability import generate_trace_id, log_admin_audit
+from rai_gateway.core.tenant_scope import current_scope, set_scope
 from rai_gateway.identity.domain import RuntimeIdentityStatus
 from rai_gateway.identity.errors import AuthorityDeniedError
 from rai_gateway.identity.resolver import (
@@ -87,8 +89,11 @@ class RuntimeEnforcementService:
         db: Session,
         *,
         adapter_registry: RuntimeAdapterRegistry | None = None,
+        deferred: DeferredWriter | None = None,
     ) -> None:
+        """``deferred`` writes the evidence of an executed action after the response."""
         self._db = db
+        self._deferred = deferred
         self._resolver = RuntimeAuthorityResolver(db)
         self._authority_validator = ActionAuthorityValidator(db)
         self._policy = PolicyEvaluationService(db)
@@ -109,6 +114,27 @@ class RuntimeEnforcementService:
         trajectory_id = trajectory.id if trajectory is not None else None
         self._project_risk(receipt_id, trajectory_id=trajectory_id)
         return trajectory_id
+
+    def _project_executed(self, receipt_id: UUID, correlation_id: str) -> None:
+        """Project an executed action: inline, or in order off the response.
+
+        Denials and approval requests stay inline, so the risk signals they raise
+        already count for the agent's next request.
+        """
+        if self._deferred is None:
+            self._project_evidence(receipt_id)
+            return
+        bind = self._db.get_bind()
+        scope = current_scope(self._db)
+
+        def project() -> None:
+            with Session(bind=bind, autoflush=False) as session:
+                set_scope(session, scope)
+                RuntimeEnforcementService(session)._project_evidence(receipt_id)
+                session.commit()
+
+        # Receipts with one correlation id share a trajectory: keep them in order.
+        self._deferred.submit(correlation_id, project)
 
     def _project_risk(
         self, receipt_id: UUID, *, trajectory_id: UUID | None = None
@@ -1140,7 +1166,7 @@ class RuntimeEnforcementService:
             if record:
                 record.execution_status = execution_status
         self._db.commit()
-        self._project_evidence(receipt.id)
+        self._project_executed(receipt.id, correlation_id)
 
         audit_action = (
             "runtime.execution.reported_succeeded"
