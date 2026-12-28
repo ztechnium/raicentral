@@ -18,10 +18,12 @@ from rai_gateway.assistant.api import register as register_assistant
 from rai_gateway.audit_integrity.api import router as audit_integrity_router
 from rai_gateway.auth.api import router as auth_router
 from rai_gateway.client_hooks.api import router as client_hooks_router
+from rai_gateway.core import ai_provider
 from rai_gateway.core.auth import ApiKeyContext, get_api_key_context
 from rai_gateway.core.config import settings
 from rai_gateway.core.database import SessionLocal, get_db, init_db
 from rai_gateway.core.errors import (
+    AINotConfiguredError,
     ErrorResponse,
     GuardUnavailableError,
     InputBlockedError,
@@ -74,7 +76,10 @@ from rai_gateway.sdk.api import admin_router as productization_admin_router
 from rai_gateway.sdk.api import router as sdk_router
 from rai_gateway.services import execute_cache, execute_judge, rag_retrieval
 from rai_gateway.services.admin_console import router as admin_router
-from rai_gateway.services.llm_providers import get_llm_provider
+from rai_gateway.services.llm_providers import (
+    DEFAULT_OPENAI_MODEL,
+    get_llm_provider,
+)
 from rai_gateway.services.prompt_catalog import PromptCatalogService
 from rai_gateway.services.provider_settings_store import (
     load_provider_settings_into_runtime,
@@ -211,65 +216,65 @@ async def bind_request_context(request: Request, call_next):
 
 
 def _provider_candidates(prompt_config: Dict[str, Any]) -> List[Dict[str, str]]:
-    """Resolve provider/model candidate chain from prompt model policy.
+    """The provider and model to try, in order.
 
-    Priority:
-    1. prompt_version.model_policy.provider + default_model
-    2. runtime defaults from settings
-    3. hard fallback to openai + configured default model
+    The prompt version's ``model_policy`` may name a provider, a model and fallbacks.
+    What it leaves out comes from RAI_AI_*. Nothing else is ever added: text must not
+    reach a provider that nobody chose.
     """
-    model_policy = prompt_config.get("model_policy") or {}
-    configured_provider = model_policy.get("provider") or getattr(
-        settings, "llm_provider", "openai"
-    )
-    configured_model = model_policy.get("default_model") or settings.llm_provider_model
+    policy = prompt_config.get("model_policy") or {}
+    shared, _problem = ai_provider.try_load_ai_config()
 
-    candidates: List[Dict[str, str]] = []
+    def resolve(provider: Any, model: Any) -> Dict[str, str] | None:
+        if not provider:
+            if shared is None:
+                return None
+            provider = shared.provider
+        if not model:
+            if (
+                shared is not None
+                and ai_provider.normalize_provider(provider) == shared.provider
+            ):
+                model = shared.model
+            elif provider == "azure_openai":
+                model = settings.azure_openai_deployment
+        return {"provider": provider, "model": model} if model else None
 
-    if configured_provider == "auto":
-        auto_chain: List[Dict[str, str]] = []
-        if settings.llm_provider_api_key:
-            auto_chain.append(
-                {"provider": "openai", "model": settings.llm_provider_model}
-            )
-        if settings.anthropic_api_key:
-            auto_chain.append(
-                {"provider": "anthropic", "model": "claude-3-5-sonnet-20241022"}
-            )
-        if (
-            settings.azure_openai_api_key
-            and settings.azure_openai_endpoint
-            and settings.azure_openai_deployment
-        ):
-            auto_chain.append(
-                {"provider": "azure_openai", "model": settings.azure_openai_deployment}
-            )
-        if settings.gcp_project_id:
-            auto_chain.append({"provider": "vertex", "model": "gemini-1.5-pro-001"})
-        if settings.aws_region:
-            auto_chain.append(
-                {
-                    "provider": "bedrock",
-                    "model": "anthropic.claude-3-sonnet-20240229-v1:0",
-                }
-            )
-        if settings.ollama_endpoint:
-            auto_chain.append({"provider": "ollama", "model": "llama3"})
-        candidates.extend(auto_chain)
+    if policy.get("provider") == "auto":
+        chain = _configured_providers(shared)
     else:
-        candidates.append({"provider": configured_provider, "model": configured_model})
+        chain = [resolve(policy.get("provider"), policy.get("default_model"))]
+    for item in policy.get("fallback_providers", []):
+        if item.get("provider"):
+            chain.append(resolve(item["provider"], item.get("model")))
+    return [candidate for candidate in chain if candidate]
 
-    for item in model_policy.get("fallback_providers", []):
-        provider_name = item.get("provider")
-        model_name = item.get("model") or settings.llm_provider_model
-        if provider_name:
-            candidates.append({"provider": provider_name, "model": model_name})
 
-    # Guarantee at least one terminal fallback.
-    if not any(c["provider"] == "openai" for c in candidates):
-        candidates.append({"provider": "openai", "model": settings.llm_provider_model})
-
-    return candidates
+def _configured_providers(
+    shared: ai_provider.AIConfig | None,
+) -> List[Dict[str, str] | None]:
+    """``provider: auto``: RAI_AI_*, then every provider that has a key."""
+    keyed = [
+        ("openai", DEFAULT_OPENAI_MODEL, settings.llm_provider_api_key),
+        ("anthropic", "claude-3-5-sonnet-20241022", settings.anthropic_api_key),
+        (
+            "azure_openai",
+            settings.azure_openai_deployment,
+            settings.azure_openai_api_key and settings.azure_openai_endpoint,
+        ),
+        ("vertex", "gemini-1.5-pro-001", settings.gcp_project_id),
+        ("bedrock", "anthropic.claude-3-sonnet-20240229-v1:0", settings.aws_region),
+        ("ollama", "llama3", settings.ollama_endpoint),
+    ]
+    chain: List[Dict[str, str] | None] = []
+    if shared is not None:
+        chain.append({"provider": shared.provider, "model": shared.model})
+    chain.extend(
+        {"provider": name, "model": model}
+        for name, model, configured in keyed
+        if configured and model and (shared is None or name != shared.provider)
+    )
+    return chain
 
 
 class ExecuteRequest(BaseModel):
@@ -360,6 +365,13 @@ async def startup_event():
             logger.info("provider_settings_loaded", keys=sorted(list(loaded.keys())))
     finally:
         db.close()
+    for name in ai_provider.retired_settings_in_use():
+        logger.warning(
+            "retired_setting_ignored",
+            setting=name,
+            was_for=ai_provider.RETIRED_SETTINGS[name],
+            use="RAI_AI_*",
+        )
     logger.info("LLM Controller started", version=__version__)
 
 
@@ -433,6 +445,9 @@ async def execute_prompt(
         # Step 3: Input classification and hashing
         input_hash = hashlib.sha256(str(request.variables).encode("utf-8")).hexdigest()
 
+        candidates = _provider_candidates(prompt_config)
+        planned_model = candidates[0]["model"] if candidates else None
+
         # Step 4: RAI Guard Precheck
         rai_guard = RaiGuardService()
         try:
@@ -459,7 +474,7 @@ async def execute_prompt(
                 rule_ids=["guard_unavailable"],
                 policy_version="v1.0",
                 guard_version="v1.0",
-                llm_model=settings.llm_provider_model,
+                llm_model=planned_model,
                 cache_hit=False,
             )
             db.add(audit_record)
@@ -483,7 +498,7 @@ async def execute_prompt(
                 rule_ids=precheck_result.rule_ids or ["guard_unavailable"],
                 policy_version="v1.0",
                 guard_version="v1.0",
-                llm_model=settings.llm_provider_model,
+                llm_model=planned_model,
                 cache_hit=False,
             )
             db.add(audit_record)
@@ -515,7 +530,7 @@ async def execute_prompt(
                 rule_ids=precheck_result.rule_ids,
                 policy_version="v1.0",
                 guard_version="v1.0",
-                llm_model=settings.llm_provider_model,
+                llm_model=planned_model,
                 cache_hit=False,
                 classification_level=classification_level,
                 classification_tags=classification_tags,
@@ -547,7 +562,7 @@ async def execute_prompt(
                 system_id=request.system_id,
                 module=request.module,
                 variables=request.variables,
-                candidates=_provider_candidates(prompt_config),
+                candidates=candidates,
             )
             entry = await run_in_threadpool(execute_cache.lookup, cache_key)
             if entry is not None:
@@ -577,7 +592,7 @@ async def execute_prompt(
                     rule_ids=["rag_required_disabled"],
                     policy_version="v1.0",
                     guard_version="v1.0",
-                    llm_model=settings.llm_provider_model,
+                    llm_model=planned_model,
                     cache_hit=False,
                     classification_level=classification_level,
                     classification_tags=classification_tags,
@@ -603,10 +618,12 @@ async def execute_prompt(
                     template, request.variables, passages
                 )
 
-            resolved_provider = "openai"
-            llm_model = settings.llm_provider_model
+            resolved_provider = ""
+            llm_model = planned_model
             last_provider_error: Optional[Exception] = None
-            for candidate in _provider_candidates(prompt_config):
+            if not candidates:
+                raise AINotConfiguredError(trace_id=trace_id)
+            for candidate in candidates:
                 resolved_provider = candidate["provider"]
                 llm_model = candidate["model"]
                 try:
@@ -708,9 +725,7 @@ async def execute_prompt(
                 rule_ids=["guard_unavailable"],
                 policy_version="v1.0",
                 guard_version="v1.0",
-                llm_model=llm_result.get("model")
-                if llm_result
-                else settings.llm_provider_model,
+                llm_model=llm_result.get("model") if llm_result else planned_model,
                 cache_hit=cache_hit,
                 citations_refs=citations_refs,
                 classification_level=classification_level,
@@ -737,9 +752,7 @@ async def execute_prompt(
                 rule_ids=postcheck_result.rule_ids or ["guard_unavailable"],
                 policy_version="v1.0",
                 guard_version="v1.0",
-                llm_model=llm_result.get("model")
-                if llm_result
-                else settings.llm_provider_model,
+                llm_model=llm_result.get("model") if llm_result else planned_model,
                 cache_hit=cache_hit,
                 citations_refs=citations_refs,
                 classification_level=classification_level,
@@ -770,9 +783,7 @@ async def execute_prompt(
                 rule_ids=postcheck_result.rule_ids,
                 policy_version="v1.0",
                 guard_version="v1.0",
-                llm_model=llm_result.get("model")
-                if llm_result
-                else settings.llm_provider_model,
+                llm_model=llm_result.get("model") if llm_result else planned_model,
                 cache_hit=cache_hit,
                 citations_refs=citations_refs,
                 classification_level=classification_level,
@@ -795,9 +806,7 @@ async def execute_prompt(
                     trace_id=trace_id,
                     citations_refs=citations_refs,
                     metadata={
-                        "llm_model": llm_result.get(
-                            "model", settings.llm_provider_model
-                        ),
+                        "llm_model": llm_result.get("model", planned_model),
                         "cache_hit": cache_hit,
                         "provider": llm_result.get("provider", provider_name),
                         "usage": llm_result.get("usage", {}),
@@ -844,7 +853,7 @@ async def execute_prompt(
                     rule_ids=[judge_reason],
                     policy_version="v1.0",
                     guard_version="v1.0",
-                    llm_model=llm_result.get("model", settings.llm_provider_model),
+                    llm_model=llm_result.get("model", planned_model),
                     cache_hit=cache_hit,
                     citations_refs=citations_refs,
                     classification_level=classification_level,
@@ -880,9 +889,7 @@ async def execute_prompt(
             rule_ids=precheck_result.rule_ids + postcheck_result.rule_ids,
             policy_version="v1.0",
             guard_version="v1.0",
-            llm_model=llm_result.get("model")
-            if llm_result
-            else settings.llm_provider_model,
+            llm_model=llm_result.get("model") if llm_result else planned_model,
             cache_hit=cache_hit,
             citations_refs=citations_refs,
             classification_level=classification_level,
@@ -921,7 +928,7 @@ async def execute_prompt(
             trace_id=trace_id,
             citations_refs=citations_refs,
             metadata={
-                "llm_model": llm_result.get("model", settings.llm_provider_model),
+                "llm_model": llm_result.get("model", planned_model),
                 "cache_hit": cache_hit,
                 "provider": llm_result.get("provider", provider_name),
                 "usage": llm_result.get("usage", {}),

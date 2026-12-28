@@ -658,56 +658,40 @@ async def test_off_mode_ignores_content_rules(
     assert _content_events(db_session, response.receipt_id) == []
 
 
-def test_env_configured_evaluator_is_default(db_session, monkeypatch) -> None:
-    from uuid import uuid4
-
+def _rai_ai(monkeypatch, **values) -> None:
     from rai_gateway.core.config import settings
-    from rai_gateway.risk_intelligence.repository import RiskIntelligenceRepository
 
-    repo = RiskIntelligenceRepository(db_session)
-    monkeypatch.setattr(settings, "content_evaluator_provider", None)
-    assert repo.get_evaluator_config(uuid4()) is None
-    monkeypatch.setattr(settings, "content_evaluator_provider", "vertex")
-    monkeypatch.setattr(settings, "content_evaluator_model", "gemini-3.1-flash-lite")
-    monkeypatch.setattr(settings, "content_evaluator_fail_closed", True)
-    cfg = repo.get_evaluator_config(uuid4())
-    assert cfg.enabled and cfg.provider == "vertex" and cfg.fail_closed
-    assert cfg.model == "gemini-3.1-flash-lite"
+    values = {"provider": "openai", "model": "m", "api_key": "k", **values}
+    for name, value in values.items():
+        monkeypatch.setattr(settings, f"rai_ai_{name}", value)
 
 
-def test_env_evaluator_wins_over_saved_config(
-    db_session, model_stack, monkeypatch
-) -> None:
+def test_rai_ai_wins_over_a_saved_config(db_session, model_stack, monkeypatch) -> None:
     from rai_gateway.core.config import settings
     from rai_gateway.risk_intelligence.repository import RiskIntelligenceRepository
 
     _content_rule_setup(db_session, model_stack)  # saves a mock row
     repo = RiskIntelligenceRepository(db_session)
     system_id = model_stack["system"].id
-    monkeypatch.setattr(settings, "content_evaluator_provider", None)
     assert repo.get_evaluator_config(system_id).provider == "mock"  # saved row
-    monkeypatch.setattr(settings, "content_evaluator_provider", "vertex")
-    assert repo.get_evaluator_config(system_id).provider == "vertex"  # env first
+    _rai_ai(monkeypatch, provider="vertex", model="gemini-x")
+    monkeypatch.setattr(settings, "content_evaluator_fail_closed", True)
+    cfg = repo.get_evaluator_config(system_id)
+    assert (cfg.provider, cfg.model, cfg.fail_closed) == ("vertex", "gemini-x", True)
+    assert repo.evaluator_ready(system_id)
     assert repo.get_saved_evaluator_config(system_id).provider == "mock"
 
 
 async def test_failed_evaluator_is_recorded_not_silent(
     db_session, model_stack, make_proxy, monkeypatch
 ) -> None:
-    from rai_gateway.core.config import settings
-    from rai_gateway.risk_intelligence.providers import (
-        ContentEvaluatorError,
-        register_provider,
-    )
+    from rai_gateway.core import ai_provider
 
-    class _Down:
-        name = "down"
+    def down(*_args, **_kwargs):
+        raise ai_provider.AIProviderError("unavailable", "upstream said 404")
 
-        def evaluate(self, request, config):
-            raise ContentEvaluatorError("EVALUATOR_UNAVAILABLE", "upstream said 404")
-
-    register_provider("down", _Down())
-    monkeypatch.setattr(settings, "content_evaluator_provider", "down")
+    monkeypatch.setattr(ai_provider, "generate_json_text", down)
+    _rai_ai(monkeypatch)
     response, upstream = await _call(db_session, model_stack, make_proxy, "ENFORCE")
     assert response.status_code == 200  # not fail-closed: call proceeds
     events = _content_events(db_session, response.receipt_id)
@@ -716,6 +700,42 @@ async def test_failed_evaluator_is_recorded_not_silent(
     assert ev["status"] == "FAILED"
     assert ev["failure_type"] == "EVALUATOR_UNAVAILABLE"
     assert "404" in ev["error"]
+
+
+async def test_broken_rai_ai_is_refused_when_fail_closed(
+    db_session, model_stack, make_proxy, monkeypatch
+) -> None:
+    from rai_gateway.core.config import settings
+
+    _rai_ai(monkeypatch, api_key=None)
+    monkeypatch.setattr(settings, "content_evaluator_fail_closed", True)
+    response, upstream = await _call(db_session, model_stack, make_proxy, "ENFORCE")
+    assert response.status_code == 503
+    assert upstream.requests == []
+
+
+async def test_a_row_with_its_own_old_connection_does_not_go_quiet(
+    db_session, model_stack, make_proxy
+) -> None:
+    from rai_gateway.models.risk_intelligence import ContentEvaluatorConfig
+    from rai_gateway.provider_gateway.proxy import AdapterRegistry
+    from rai_gateway.risk_intelligence.repository import RiskIntelligenceRepository
+
+    _content_rule_setup(db_session, model_stack)
+    system_id = model_stack["system"].id
+    db_session.query(ContentEvaluatorConfig).filter_by(ai_system_id=system_id).update(
+        {"provider": "openai", "api_key_encrypted": "old", "fail_closed": True}
+    )
+    db_session.commit()
+    assert not RiskIntelligenceRepository(db_session).evaluator_ready(system_id)
+    proxy, upstream = make_proxy(_ok)
+    proxy._adapters = AdapterRegistry([_PromptAdapter()])
+    body = {
+        "model": model_stack["model_name"],
+        "messages": [{"role": "user", "content": "hello"}],
+    }
+    response = await proxy.handle(_req(model_stack, body=body), db=db_session)
+    assert response.status_code == 503 and upstream.requests == []
 
 
 async def test_token_budget_blocks_once_provider_usage_exceeds_limit(

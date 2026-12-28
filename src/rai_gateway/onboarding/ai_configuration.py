@@ -1,15 +1,12 @@
 """Explicit onboarding AI configuration (Step 03).
 
-Deployment-approved targets only. There is no default provider or model, no ambient
-key lookup, no fallback provider and no mock. The configuration row stores choices,
-never secrets. Saving never makes an external request.
+The connection is RAI_AI_*, shared with every other AI feature. There is no default
+provider or model, no fallback provider and no mock. The row records what the environment
+set, never secrets, so that a test certifies one exact configuration.
 """
 
 from __future__ import annotations
 
-import json
-import os
-import re
 import secrets
 import uuid
 from dataclasses import dataclass
@@ -37,18 +34,13 @@ from rai_gateway.onboarding.service import (
     utcnow,
 )
 from rai_gateway.provider_gateway.credentials.secret_resolver import (
-    EnvironmentSecretResolver,
     SecretResolutionError,
 )
 from rai_gateway.sdk.domain import BackgroundJobStatus
 from rai_gateway.sdk.jobs import JobQueue
 
 PROTOCOL = "OPENAI_COMPATIBLE_CHAT"
-STRUCTURED_MODES = ai_provider.STRUCTURED_MODES
 ENV_TARGET_KEY = "rai-ai"  # the target built from RAI_AI_* (environment-managed)
-TOKEN_PARAMS = ("max_tokens", "max_completion_tokens")
-_ALIAS_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,39}$")
-_KEY_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 _METADATA_HOSTS = frozenset(
     {
         "metadata.google.internal",
@@ -57,7 +49,6 @@ _METADATA_HOSTS = frozenset(
         "169.254.169.254",
     }
 )
-CREDENTIAL_ENV_PREFIX = "ONBOARDING_AI_KEY_"
 
 
 @dataclass(frozen=True)
@@ -73,12 +64,10 @@ class Target:
     credential_version: int
     timeout_seconds: float
     allow_private_network: bool
-    # Set only for the target built from RAI_AI_* (see core/ai_provider.py).
     provider: str = "openai_compatible"
     auth: str = "api_key"
     gcp_project_id: str | None = None
     location: str | None = None
-    managed: bool = False
 
     @property
     def host(self) -> str:
@@ -92,9 +81,7 @@ class Target:
 
     @property
     def credential_env(self) -> str:
-        if self.managed:
-            return "RAI_AI_API_KEY"
-        return f"{CREDENTIAL_ENV_PREFIX}{self.credential_alias.upper()}"
+        return "RAI_AI_API_KEY"
 
 
 class TargetRegistryError(ValueError):
@@ -128,7 +115,7 @@ def _env_target(cfg: ai_provider.AIConfig) -> Target:
         key=ENV_TARGET_KEY,
         label=f"{cfg.provider} (set by the environment)",
         base_url=base,
-        models=cfg.models,
+        models=(cfg.model,),
         structured_modes=(cfg.structured_mode,),
         token_param=cfg.token_param,
         max_output_tokens=min(cfg.max_output_tokens, 8192),
@@ -140,104 +127,34 @@ def _env_target(cfg: ai_provider.AIConfig) -> Target:
         auth=cfg.auth,
         gcp_project_id=cfg.gcp_project_id,
         location=cfg.location,
-        managed=True,
-    )
-
-
-def _parse_target(raw: dict[str, Any]) -> Target:
-    key = str(raw.get("key", ""))
-    if not _KEY_RE.match(key):
-        raise TargetRegistryError("invalid target key")
-    if raw.get("protocol") != PROTOCOL:
-        raise TargetRegistryError(f"{key}: unsupported protocol")
-    url = _validated_https(key, str(raw.get("base_url", "")))
-    models = tuple(str(m) for m in raw.get("models", []) if str(m))
-    modes = tuple(raw.get("structured_modes", []))
-    if not models or not modes or any(m not in STRUCTURED_MODES for m in modes):
-        raise TargetRegistryError(f"{key}: models and structured_modes are required")
-    token_param = raw.get("token_param", "max_tokens")
-    alias = str(raw.get("credential_alias", ""))
-    if token_param not in TOKEN_PARAMS or not _ALIAS_RE.match(alias):
-        raise TargetRegistryError(f"{key}: invalid token_param or credential_alias")
-    timeout = min(
-        float(raw.get("timeout_seconds", settings.onboarding_ai_probe_timeout_seconds)),
-        30.0,
-    )
-    return Target(
-        key=key,
-        label=str(raw.get("label", key))[:80],
-        base_url=url,
-        models=models,
-        structured_modes=modes,
-        token_param=token_param,
-        max_output_tokens=int(raw.get("max_output_tokens", 1024)),
-        credential_alias=alias,
-        credential_version=int(raw.get("credential_version", 1)),
-        timeout_seconds=timeout,
-        allow_private_network=bool(raw.get("allow_private_network", False)),
     )
 
 
 def load_targets() -> tuple[dict[str, Target], list[str]]:
-    """The approved targets.
-
-    ``RAI_AI_*`` is the single source when set: it yields exactly one environment-managed
-    target and the legacy ``ONBOARDING_AI_TARGETS_JSON`` registry is not consulted.
-    Otherwise the legacy registry applies. Invalid entries are reported, never trusted.
-    """
-    unified, problem = ai_provider.try_load_ai_config()
-    if unified is not None:
-        try:
-            return {ENV_TARGET_KEY: _env_target(unified)}, []
-        except TargetRegistryError as exc:
-            return {}, [str(exc)[:120]]
-    registry, problems = _load_registry()
-    if problem:
-        problems = [f"RAI_AI: {problem}"[:120], *problems]
-    return registry, problems
-
-
-def _load_registry() -> tuple[dict[str, Target], list[str]]:
-    raw = (settings.onboarding_ai_targets_json or "").strip()
-    if not raw:
-        return {}, []
+    """The RAI_AI_* target, or what is wrong with it. Never more than one."""
+    cfg, problem = ai_provider.try_load_ai_config()
+    if cfg is None:
+        return {}, [f"RAI_AI: {problem}"[:120]] if problem else []
     try:
-        items = json.loads(raw)
-    except ValueError:
-        return {}, ["registry: invalid JSON"]
-    if not isinstance(items, list):
-        return {}, ["registry: expected a list"]
-    targets: dict[str, Target] = {}
-    problems: list[str] = []
-    for item in items:
-        try:
-            target = _parse_target(item)
-        except (TargetRegistryError, TypeError, ValueError, AttributeError) as exc:
-            problems.append(str(exc)[:120])
-            continue
-        targets[target.key] = target
-    return targets, problems
+        return {ENV_TARGET_KEY: _env_target(cfg)}, []
+    except TargetRegistryError as exc:
+        return {}, [str(exc)[:120]]
 
 
 def credential_configured(target: Target) -> bool:
-    if target.managed:
-        # Vertex with a service account is resolved by the worker; the test reports it.
-        return target.auth != "none" or target.provider == "openai_compatible"
-    return bool(os.environ.get(target.credential_env))
+    # Vertex with a service account is resolved by the worker; the test reports it.
+    return target.auth != "none" or target.provider == "openai_compatible"
 
 
 def resolve_secret(target: Target) -> str:
-    """Resolve the credential: RAI_AI_* (API key or Google token) or the legacy alias."""
-    if target.managed:
-        cfg, _problem = ai_provider.try_load_ai_config()
-        if cfg is None:
-            raise SecretResolutionError("RAI_AI configuration is unavailable")
-        try:
-            return ai_provider.resolve_credential(cfg) or ""
-        except ai_provider.AIProviderError as exc:
-            raise SecretResolutionError(exc.kind) from exc
-    resolved = EnvironmentSecretResolver().resolve("ENVIRONMENT", target.credential_env)
-    return str(resolved.payload["value"])
+    """The RAI_AI_* API key, or a Google token."""
+    cfg, _problem = ai_provider.try_load_ai_config()
+    if cfg is None:
+        raise SecretResolutionError("RAI_AI configuration is unavailable")
+    try:
+        return ai_provider.resolve_credential(cfg) or ""
+    except ai_provider.AIProviderError as exc:
+        raise SecretResolutionError(exc.kind) from exc
 
 
 def effective_snapshot(
@@ -345,10 +262,10 @@ class AIConfigService:
         """Pin the stored configuration to the RAI_AI_* target.
 
         The environment is the only source, so there is nothing to choose or save in
-        the UI. The row is kept (versioned, audited) so probes and fingerprints work
-        exactly as they do for an operator-chosen target.
+        the UI. The row is versioned and audited so that a test stops counting once the
+        configuration changes.
         """
-        env = next((t for t in load_targets()[0].values() if t.managed), None)
+        env = load_targets()[0].get(ENV_TARGET_KEY)
         if env is None:
             return
         desired = {
@@ -407,10 +324,10 @@ class AIConfigService:
         self._sync_env()
         cfg = self._row()
         targets, problems = load_targets()
-        managed = next((t for t in targets.values() if t.managed), None)
         out: dict[str, Any] = {"state": "UNCONFIGURED", "enabled": False}
         if detailed:  # readers get the minimal, allow-listed view
-            out["managed_by_environment"] = managed is not None
+            out["managed_by_environment"] = bool(targets)
+            out["problem"] = problems[0] if problems else None  # names settings only
         if cfg is None or not cfg.target_key:
             out["available_targets"] = len(targets)
             if detailed:
@@ -467,7 +384,7 @@ class AIConfigService:
                     "label": t.label,
                     "protocol": t.protocol,
                     "provider": t.provider,
-                    "managed_by_environment": t.managed,
+                    "managed_by_environment": True,
                     "destination_label": t.host,
                     "models": list(t.models),
                     "structured_modes": list(t.structured_modes),
@@ -501,78 +418,6 @@ class AIConfigService:
             "created_at": _iso(probe.created_at),
             "ended_at": _iso(probe.ended_at),
         }
-
-    # ----------------------------------------------------------------- save
-    def save(
-        self,
-        *,
-        expected_configuration_version: int,
-        enabled: bool,
-        target_key: str | None,
-        model: str | None,
-        structured_mode: str | None,
-        max_output_tokens: int | None,
-    ) -> dict[str, Any]:
-        if any(t.managed for t in load_targets()[0].values()):
-            raise IntakeError(
-                409,
-                "AI_MANAGED_BY_ENVIRONMENT",
-                "The AI connection is set by the RAI_AI_* environment variables "
-                "and cannot be changed here.",
-            )
-        cfg = self._ensure_row(lock=True)
-        try:
-            if cfg.config_version != expected_configuration_version:
-                raise IntakeError(
-                    409,
-                    "CONFIGURATION_CONFLICT",
-                    "The AI configuration changed. Reload and review it.",
-                    details={"current_configuration_version": cfg.config_version},
-                )
-            targets, _ = load_targets()
-            if enabled or target_key:
-                target = targets.get(target_key or "")
-                if target is None:
-                    raise IntakeError(
-                        422, "UNKNOWN_TARGET", "Choose an approved target"
-                    )
-                if model not in target.models:
-                    raise IntakeError(
-                        422, "MODEL_NOT_ALLOWED", "Model is not allowed for this target"
-                    )
-                if structured_mode not in target.structured_modes:
-                    raise IntakeError(
-                        422,
-                        "MODE_NOT_SUPPORTED",
-                        "Structured-output mode is not supported",
-                    )
-                if max_output_tokens is not None and not (
-                    1 <= max_output_tokens <= target.max_output_tokens
-                ):
-                    raise IntakeError(
-                        422, "INVALID_TOKEN_LIMIT", "Output token limit is out of range"
-                    )
-            cfg.enabled = enabled
-            cfg.target_key = target_key
-            cfg.model = model
-            cfg.structured_mode = structured_mode
-            cfg.max_output_tokens = max_output_tokens
-            cfg.config_version += 1
-            cfg.updated_by = self.actor
-            self._audit(
-                "onboarding.ai.configure",
-                {
-                    "configuration_version": cfg.config_version,
-                    "enabled": enabled,
-                    "target_key": target_key,
-                },
-                "CONFIGURATION_SAVED",
-            )
-            self.db.commit()
-        except Exception:
-            self.db.rollback()
-            raise
-        return self.summary(detailed=True)
 
     # ----------------------------------------------------------------- tests
     def request_test(
@@ -618,7 +463,7 @@ class AIConfigService:
                 raise IntakeError(
                     409,
                     "AI_NOT_CONFIGURED",
-                    "Save an enabled configuration for an approved target first",
+                    "Set RAI_AI_* on the server first",
                 )
             if current_fp != expected_target_fingerprint:
                 raise IntakeError(

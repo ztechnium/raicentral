@@ -1,9 +1,8 @@
-"""One environment-only AI configuration for every internal AI feature.
+"""One environment-only AI configuration for everything RaiCentral does with AI.
 
-``RAI_AI_*`` selects a provider, a model and a credential once. Content evaluation,
-AI onboarding and any later internal AI feature read it through this module instead
-of growing a per-feature provider setup. Nothing here is stored in the database and
-nothing is editable from the UI.
+``RAI_AI_*`` selects a provider, a model and a credential once. The assistant, AI
+onboarding, content rules, the judge and ``/v1/execute`` all read it through this module.
+Nothing here is stored in the database and nothing is editable from the UI.
 
 Providers: openai, anthropic, gemini (Google AI Studio, API key), vertex (Vertex AI,
 API key *or* service account) and openai_compatible (any OpenAI-style endpoint).
@@ -20,11 +19,14 @@ The module has three layers, all pure except :func:`generate_json_text`:
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Any, Mapping
 from urllib.parse import quote
 
 import httpx
+from dotenv import dotenv_values
 
 from rai_gateway.core.config import settings
 
@@ -82,7 +84,6 @@ class AIProviderError(Exception):
 class AIConfig:
     provider: str
     model: str
-    models: tuple[str, ...]
     api_key: str | None
     base_url: str | None
     gcp_project_id: str | None
@@ -134,13 +135,12 @@ def load_ai_config() -> AIConfig | None:
     model = _clean(settings.rai_ai_model)
     if not model:
         raise AIConfigError("RAI_AI_MODEL is required")
-    extra = tuple(
-        m for m in (s.strip() for s in (settings.rai_ai_models or "").split(",")) if m
-    )
     api_key = _clean(settings.rai_ai_api_key)
     base_url = _clean(settings.rai_ai_base_url)
     if provider == "openai_compatible" and not base_url:
         raise AIConfigError("RAI_AI_BASE_URL is required for openai_compatible")
+    if base_url and not base_url.lower().startswith(("https://", "http://")):
+        raise AIConfigError("RAI_AI_BASE_URL must use http or https")
     if provider in ("openai", "anthropic", "gemini") and not api_key:
         raise AIConfigError(f"RAI_AI_API_KEY is required for {provider}")
     service_account = _clean(settings.rai_ai_gcp_service_account_json)
@@ -174,7 +174,6 @@ def load_ai_config() -> AIConfig | None:
     return AIConfig(
         provider=provider,
         model=model,
-        models=tuple(dict.fromkeys((model, *extra))),
         api_key=api_key,
         base_url=base_url,
         gcp_project_id=project,
@@ -194,6 +193,27 @@ def try_load_ai_config() -> tuple[AIConfig | None, str | None]:
         return load_ai_config(), None
     except AIConfigError as exc:
         return None, str(exc)
+
+
+# Settings that used to configure one feature's AI on its own -> what they did.
+RETIRED_SETTINGS = {
+    "CONTENT_EVALUATOR_PROVIDER": "content rules",
+    "CONTENT_EVALUATOR_MODEL": "content rules",
+    "CONTENT_EVALUATOR_API_KEY": "content rules",
+    "CONTENT_EVALUATOR_BASE_URL": "content rules",
+    "CONTENT_EVALUATOR_LOCATION": "content rules",
+    "CONTENT_EVALUATOR_GCP_PROJECT_ID": "content rules",
+    "CONTENT_EVALUATOR_SERVICE_ACCOUNT_JSON": "content rules",
+    "ONBOARDING_AI_TARGETS_JSON": "AI onboarding",
+    "LLM_PROVIDER": "/v1/execute",
+    "LLM_PROVIDER_MODEL": "/v1/execute",
+}
+
+
+def retired_settings_in_use() -> list[str]:
+    """Retired names that still have a value, in the environment or ``.env``."""
+    values = {**dotenv_values(".env"), **os.environ}
+    return [name for name in RETIRED_SETTINGS if (values.get(name) or "").strip()]
 
 
 # ----------------------------------------------------------------- wire formats
@@ -273,7 +293,7 @@ def build_body(
         body: dict[str, Any] = {
             "model": model,
             "messages": [
-                {"role": "system", "content": system},
+                *([{"role": "system", "content": system}] if system else []),
                 {"role": "user", "content": user},
             ],
             token_param: int(max_output_tokens),
@@ -301,7 +321,7 @@ def build_body(
         return {
             "model": model,
             "max_tokens": int(max_output_tokens),
-            "system": system,
+            **({"system": system} if system else {}),
             "messages": [{"role": "user", "content": user}],
         }
     generation: dict[str, Any] = {"maxOutputTokens": int(max_output_tokens)}
@@ -310,7 +330,7 @@ def build_body(
     if structured_mode in ("JSON_OBJECT", "JSON_SCHEMA"):
         generation["responseMimeType"] = "application/json"
     return {
-        "systemInstruction": {"parts": [{"text": system}]},
+        **({"systemInstruction": {"parts": [{"text": system}]}} if system else {}),
         "contents": [{"role": "user", "parts": [{"text": user}]}],
         "generationConfig": generation,
     }
@@ -443,6 +463,48 @@ class GenerationResult:
     usage: dict[str, int] | None
 
 
+def generate_text(
+    cfg: AIConfig,
+    *,
+    user: str,
+    model: str | None = None,
+    max_output_tokens: int | None = None,
+    temperature: float | None = None,
+) -> GenerationResult:
+    """One plain-text answer, for ``/v1/execute``."""
+    return generate_json_text(
+        cfg,
+        system="",
+        user=user,
+        structured_mode="JSON_PROMPT",  # asks the provider for no particular format
+        model=model,
+        max_output_tokens=max_output_tokens,
+        temperature=temperature,
+    )
+
+
+@lru_cache(maxsize=1)
+def _http_client() -> httpx.Client:
+    """One client for all calls, so a call reuses an open connection.
+
+    With Content Rules on the prompt and the response every governed call asks the
+    model twice; a new TCP and TLS handshake each time is pure added latency.
+    """
+    return httpx.Client(
+        limits=httpx.Limits(
+            max_connections=100, max_keepalive_connections=20, keepalive_expiry=60
+        )
+    )
+
+
+def _post(url: str, **kwargs: Any) -> httpx.Response:
+    try:
+        return _http_client().post(url, **kwargs)
+    except (httpx.RemoteProtocolError, httpx.ReadError, httpx.WriteError):
+        # The server closed the idle connection just as it was reused.
+        return _http_client().post(url, **kwargs)
+
+
 def generate_json_text(
     cfg: AIConfig,
     *,
@@ -486,7 +548,7 @@ def generate_json_text(
     )
     timeout = timeout_seconds or cfg.timeout_seconds
     try:
-        response = httpx.post(
+        response = _post(
             url,
             headers=headers,
             content=json.dumps(body).encode("utf-8"),

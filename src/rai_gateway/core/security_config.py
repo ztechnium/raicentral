@@ -14,6 +14,7 @@ from typing import Any
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError
 
+from rai_gateway.core import ai_provider
 from rai_gateway.core.config import settings
 
 
@@ -264,6 +265,20 @@ def validate_production_security() -> tuple[list[str], list[str]]:
         warnings.append(
             "RAI fail-closed mode is disabled (FAIL_CLOSED_ON_RAI_UNAVAILABLE=false). "
             "If RAI gateway is unavailable, requests will be allowed through without policy checks."
+        )
+
+    # 15. Content rules that would quietly stop being checked after an upgrade
+    ai_config, ai_problem = ai_provider.try_load_ai_config()
+    if ai_problem:
+        warnings.append(f"RaiCentral's own AI is off: {ai_problem}.")
+    elif (
+        ai_config is None
+        and "CONTENT_EVALUATOR_PROVIDER" in ai_provider.retired_settings_in_use()
+    ):
+        errors.append(
+            "CONTENT_EVALUATOR_PROVIDER is no longer read, so content rules would not be "
+            "checked. Move its provider, model and key to RAI_AI_PROVIDER, RAI_AI_MODEL "
+            "and RAI_AI_API_KEY, then remove the CONTENT_EVALUATOR_* connection settings."
         )
 
     return errors, warnings

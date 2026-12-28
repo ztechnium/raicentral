@@ -105,8 +105,6 @@ export interface SystemSummary {
 }
 
 export interface ProviderSettings {
-  default_provider: string;
-  default_model: string;
   llm_provider_url?: string;
   llm_provider_api_key?: string | null;
   azure_openai_api_key?: string | null;
@@ -1849,13 +1847,8 @@ export interface ContentEvaluatorConfig {
   model?: string;
   reason?: string;
   health_status?: string;
-  has_api_key?: boolean;
-  /** DATABASE = saved in the UI; ENVIRONMENT = CONTENT_EVALUATOR_* variables win. */
+  /** ENVIRONMENT = the RAI_AI_* model; DATABASE = the offline mock saved for one system. */
   source?: string;
-  base_url?: string | null;
-  location?: string | null;
-  gcp_project_id?: string | null;
-  has_service_account?: boolean;
   temperature?: number;
   timeout_seconds?: number;
   max_rules_per_call?: number;

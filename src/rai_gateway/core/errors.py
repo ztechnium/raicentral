@@ -18,6 +18,7 @@ class ErrorCode(str, Enum):
     OUTPUT_BLOCKED = "OUTPUT_BLOCKED"
     CATALOG_UNAVAILABLE = "CATALOG_UNAVAILABLE"
     GUARD_UNAVAILABLE = "GUARD_UNAVAILABLE"
+    AI_NOT_CONFIGURED = "AI_NOT_CONFIGURED"
     LLM_TIMEOUT = "LLM_TIMEOUT"
     EXECUTION_FAILED = "EXECUTION_FAILED"
 
@@ -33,6 +34,7 @@ ERROR_HTTP_STATUS = {
     ErrorCode.OUTPUT_BLOCKED: 422,
     ErrorCode.CATALOG_UNAVAILABLE: 503,
     ErrorCode.GUARD_UNAVAILABLE: 503,
+    ErrorCode.AI_NOT_CONFIGURED: 503,
     ErrorCode.LLM_TIMEOUT: 504,
     ErrorCode.EXECUTION_FAILED: 500,
 }
@@ -85,6 +87,20 @@ class CatalogUnavailableError(RaiException):
 
     def __init__(self, message: str = "Prompt Catalog service unavailable", **kwargs):
         super().__init__(ErrorCode.CATALOG_UNAVAILABLE, message, **kwargs)
+
+
+class AINotConfiguredError(RaiException):
+    """The prompt version does not say which model to use and RAI_AI_* is not set."""
+
+    def __init__(
+        self,
+        message: str = (
+            "No AI model for this prompt. Set RAI_AI_* on the server, or name a "
+            "provider and a default_model in the prompt version's model_policy"
+        ),
+        **kwargs,
+    ):
+        super().__init__(ErrorCode.AI_NOT_CONFIGURED, message, **kwargs)
 
 
 class InputBlockedError(RaiException):

@@ -248,8 +248,7 @@ def get_status(db: Session, tenant: TenantContext) -> dict[str, Any]:
 
 
 def _content_evaluator_ready(db: Session) -> bool:
-    config = RiskIntelligenceRepository(db).get_evaluator_config(None)
-    return bool(config and config.enabled)
+    return RiskIntelligenceRepository(db).evaluator_ready(None)
 
 
 def skip_setup(db: Session) -> None:

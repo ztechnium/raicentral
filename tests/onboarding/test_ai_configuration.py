@@ -16,6 +16,7 @@ import httpx
 import pytest
 from onboarding_support import Intake
 
+from rai_gateway.core import ai_provider
 from rai_gateway.core.config import settings
 from rai_gateway.governance.domain import GovernanceRole
 from rai_gateway.models.database import AdminAudit
@@ -26,25 +27,21 @@ from rai_gateway.models.onboarding import (
 from rai_gateway.models.productization import BackgroundJob
 from rai_gateway.onboarding import ai_adapter, preparation, provider_probe
 from rai_gateway.onboarding.ai_configuration import AIConfigService
-from rai_gateway.onboarding.service import PROBE_JOB_TYPE, IntakeError
+from rai_gateway.onboarding.service import PROBE_JOB_TYPE
 from rai_gateway.onboarding.storage import FilesystemSourceStore
 from rai_gateway.sdk.jobs import JobQueue
 
 BASE = "/v1/productization/onboarding"
 SECRET = "sk-test-secret-value-123456"
 PUBLIC_IP = "93.184.216.34"
-TARGET = {
-    "key": "acme-chat",
-    "label": "Acme Chat",
-    "protocol": "OPENAI_COMPATIBLE_CHAT",
-    "base_url": "https://llm.acme.example/v1",
-    "models": ["acme-1", "acme-2"],
-    "structured_modes": ["JSON_SCHEMA", "JSON_OBJECT"],
-    "token_param": "max_tokens",
-    "max_output_tokens": 512,
-    "credential_alias": "ACME",
-    "credential_version": 1,
-    "timeout_seconds": 5,
+RAI_AI = {
+    "rai_ai_provider": "openai_compatible",
+    "rai_ai_model": "acme-1",
+    "rai_ai_api_key": SECRET,
+    "rai_ai_base_url": "https://llm.acme.example/v1",
+    "rai_ai_structured_mode": "JSON_SCHEMA",
+    "rai_ai_max_output_tokens": 256,
+    "rai_ai_temperature": 0.0,
 }
 
 
@@ -82,8 +79,11 @@ class Wire:
 @pytest.fixture()
 def wire(monkeypatch):
     w = Wire()
-    monkeypatch.setattr(settings, "onboarding_ai_targets_json", json.dumps([TARGET]))
-    monkeypatch.setenv("ONBOARDING_AI_KEY_ACME", SECRET)
+    w.configure = lambda **values: [
+        monkeypatch.setattr(settings, f"rai_ai_{k}", v) for k, v in values.items()
+    ]
+    for name, value in RAI_AI.items():
+        monkeypatch.setattr(settings, name, value)
     monkeypatch.setattr(ai_adapter, "resolve_host", lambda host: [PUBLIC_IP])
     monkeypatch.setattr(
         ai_adapter, "build_transport", lambda: httpx.MockTransport(w.handler)
@@ -94,20 +94,6 @@ def wire(monkeypatch):
 @pytest.fixture()
 def store(storage_root):
     return FilesystemSourceStore(storage_root)
-
-
-def put(api, version=None, **over):
-    current = api.client.get(f"{BASE}/ai-configuration", headers=api.headers).json()
-    body = {
-        "expected_configuration_version": version or current["configuration_version"],
-        "enabled": True,
-        "target_key": "acme-chat",
-        "model": "acme-1",
-        "structured_mode": "JSON_SCHEMA",
-        "max_output_tokens": 256,
-    }
-    body.update(over)
-    return api.client.put(f"{BASE}/ai-configuration", json=body, headers=api.headers)
 
 
 def status(api):
@@ -140,86 +126,54 @@ def probe(db_session, number=None) -> OnboardingProviderProbe:
 
 
 # ------------------------------------------------------------ configuration
-def test_initial_state_is_unconfigured_and_targets_are_sanitized(api, wire):
+def test_the_environment_is_the_only_target_and_it_is_sanitized(api, wire):
     state = status(api)
-    assert state["state"] == "UNCONFIGURED" and state["enabled"] is False
+    assert state["state"] == "CONFIGURED_UNTESTED" and state["enabled"] is True
+    assert state["credential_configured"] is True and state["problem"] is None
     targets = api.client.get(f"{BASE}/provider-targets", headers=api.headers).json()
-    assert targets["items"][0]["key"] == "acme-chat"
-    assert targets["items"][0]["credential_configured"] is True
+    assert [t["key"] for t in targets["items"]] == ["rai-ai"]
+    assert targets["items"][0]["models"] == ["acme-1"]
     assert targets["items"][0]["destination_label"] == "llm.acme.example"
-    text = json.dumps(targets)
-    for leak in (SECRET, "ACME", "ONBOARDING_AI_KEY", "credential_alias"):
+    assert wire.requests == []  # reading never contacts the provider
+    text = json.dumps([state, targets])
+    for leak in (SECRET, "credential_alias"):
         assert leak not in text
 
 
-def test_no_targets_means_actionable_empty_state_not_a_default(api, monkeypatch):
-    monkeypatch.setattr(settings, "onboarding_ai_targets_json", "")
-    assert (
-        api.client.get(f"{BASE}/provider-targets", headers=api.headers).json()["items"]
-        == []
-    )
-    refused = put(api)
-    assert (
-        refused.status_code == 422
-        and refused.json()["error"]["code"] == "UNKNOWN_TARGET"
-    )
-
-
-def test_save_makes_no_provider_call_and_validates_the_approved_choice(api, wire):
-    saved = put(api)
-    assert saved.status_code == 200, saved.text
-    body = saved.json()
-    assert wire.requests == []  # saving never contacts the provider
-    assert body["state"] == "CONFIGURED_UNTESTED" and body["configuration_version"] == 2
-    assert (
-        body["credential_configured"] is True
-        and body["destination_label"] == "llm.acme.example"
-    )
-    assert SECRET not in json.dumps(body)
-
-    for bad, code in (
-        ({"model": "rogue-model"}, "MODEL_NOT_ALLOWED"),
-        ({"target_key": "evil"}, "UNKNOWN_TARGET"),
-        ({"max_output_tokens": 100_000}, "INVALID_TOKEN_LIMIT"),
-    ):
-        res = put(api, **bad)
-        assert res.status_code in (422,), (bad, res.text)
-    stale = put(api, version=1)
-    assert (
-        stale.status_code == 409
-        and stale.json()["error"]["code"] == "CONFIGURATION_CONFLICT"
-    )
-    assert (
-        api.client.put(
-            f"{BASE}/ai-configuration",
-            json={
-                "expected_configuration_version": 2,
-                "enabled": True,
-                "target_key": "acme-chat",
-                "model": "acme-1",
-                "structured_mode": "STREAMING",
-            },
-            headers=api.headers,
-        ).status_code
-        == 422
-    )
-
-
-def test_invalid_registry_entries_are_dropped_not_trusted(api, monkeypatch):
-    bad = [
-        {**TARGET, "key": "http-one", "base_url": "http://insecure.example/v1"},
-        {**TARGET, "key": "creds", "base_url": "https://user:pw@llm.example/v1"},
-        {**TARGET, "key": "meta", "base_url": "https://169.254.169.254/v1"},
-        {**TARGET, "key": "native", "protocol": "ANTHROPIC_NATIVE"},
-        {**TARGET, "key": "query", "base_url": "https://llm.example/v1?api_key=x"},
-        {**TARGET, "key": "alias", "credential_alias": "bad alias; rm -rf"},
-        TARGET,
-    ]
-    monkeypatch.setattr(settings, "onboarding_ai_targets_json", json.dumps(bad))
+def test_without_rai_ai_there_is_no_target_and_no_default(api, monkeypatch):
+    # The settings that used to give onboarding its own AI are not read any more.
+    monkeypatch.setenv("ONBOARDING_AI_TARGETS_JSON", '[{"key": "old"}]')
+    monkeypatch.setenv("LLM_PROVIDER_API_KEY", "sk-agents")
     view = api.client.get(f"{BASE}/provider-targets", headers=api.headers).json()
-    assert [t["key"] for t in view["items"]] == ["acme-chat"] and view[
-        "invalid_entries"
-    ] == 6
+    assert view["items"] == []
+    assert status(api)["state"] == "UNCONFIGURED"
+
+
+def test_the_connection_cannot_be_saved_from_the_ui(api, wire):
+    refused = api.client.put(
+        f"{BASE}/ai-configuration",
+        json={"expected_configuration_version": 1, "enabled": True, "model": "evil"},
+        headers=api.headers,
+    )
+    assert refused.status_code == 405
+    assert status(api)["model"] == "acme-1"
+
+
+@pytest.mark.parametrize(
+    "base_url",
+    [
+        "http://insecure.example/v1",
+        "https://user:pw@llm.example/v1",
+        "https://169.254.169.254/v1",
+        "https://llm.example/v1?api_key=x",
+    ],
+)
+def test_an_unsafe_address_is_refused_with_a_reason(api, wire, base_url):
+    wire.configure(base_url=base_url)
+    state = status(api)
+    assert state["state"] == "UNCONFIGURED" and state["target_problems"] == 1
+    assert "https" in state["problem"]
+    assert "pw" not in state["problem"] and "api_key" not in state["problem"]
 
 
 def test_provider_permission_is_separate_from_source_and_manage(
@@ -228,7 +182,6 @@ def test_provider_permission_is_separate_from_source_and_manage(
     officer = Intake(
         client, make_user(GovernanceRole.RAI_OFFICER.value)
     )  # sdk:manage + sources
-    assert put(officer, version=1).status_code == 403
     assert (
         officer.client.get(
             f"{BASE}/provider-targets", headers=officer.headers
@@ -251,7 +204,7 @@ def test_provider_permission_is_separate_from_source_and_manage(
     }
     assert "acme" not in summary.text
     admin = Intake(client, make_user(GovernanceRole.ORGANIZATION_ADMIN.value))
-    assert put(admin).status_code == 200
+    assert status(admin)["model"] == "acme-1"
     ctx = admin.client.get("/v1/auth/context", headers=admin.headers)
     assert "onboarding:providers:manage" in json.dumps(ctx.json())
 
@@ -260,7 +213,6 @@ def test_provider_permission_is_separate_from_source_and_manage(
 def test_synthetic_probe_runs_in_the_worker_and_sends_only_the_synthetic_request(
     api, wire, session_factory, store, db_session
 ):
-    put(api)
     before = status(api)
     accepted = ask_test(api, key="test-key-0001")
     assert accepted.status_code == 202, accepted.text
@@ -300,7 +252,14 @@ def test_synthetic_probe_runs_in_the_worker_and_sends_only_the_synthetic_request
         body["response_format"]["json_schema"]["schema"]["additionalProperties"]
         is False
     )
-    assert set(body) == {"model", "messages", "max_tokens", "stream", "response_format"}
+    assert set(body) <= {
+        "model",
+        "messages",
+        "max_tokens",
+        "stream",
+        "response_format",
+        "temperature",
+    }
     sent = json.dumps(body)
     for forbidden in ("policy", "inventory", "Onboard", "extract"):
         assert forbidden not in sent
@@ -324,7 +283,7 @@ def test_synthetic_probe_runs_in_the_worker_and_sends_only_the_synthetic_request
 def test_json_object_mode_is_explicit_and_locally_validated(
     api, wire, session_factory, store
 ):
-    put(api, structured_mode="JSON_OBJECT")
+    wire.configure(structured_mode="JSON_OBJECT")
     ask_test(api)
     worker(session_factory, store)
     body = json.loads(wire.requests[0].content)
@@ -402,7 +361,6 @@ def test_json_object_mode_is_explicit_and_locally_validated(
 def test_failures_are_explicit_never_repaired_never_retried(
     api, wire, session_factory, store, db_session, responder, code
 ):
-    put(api)
     wire.responder = lambda r: responder(wire, r)
     ask_test(api)
     worker(session_factory, store)
@@ -417,7 +375,6 @@ def test_failures_are_explicit_never_repaired_never_retried(
 def test_missing_usage_is_unknown_not_zero(
     api, wire, session_factory, store, db_session
 ):
-    put(api)
     wire.responder = lambda r: httpx.Response(
         200,
         json={
@@ -439,7 +396,6 @@ def test_missing_usage_is_unknown_not_zero(
 def test_timeout_after_dispatch_is_unknown_and_never_resent(
     api, wire, session_factory, store, db_session
 ):
-    put(api)
 
     def lost(request):
         raise httpx.ReadTimeout("slow", request=request)
@@ -463,7 +419,6 @@ def test_timeout_after_dispatch_is_unknown_and_never_resent(
 def test_connect_failure_is_a_known_failure_not_unknown(
     api, wire, session_factory, store, db_session
 ):
-    put(api)
 
     def refused(request):
         raise httpx.ConnectError("refused", request=request)
@@ -480,9 +435,14 @@ def test_connect_failure_is_a_known_failure_not_unknown(
 def test_missing_credential_fails_before_any_network_and_has_no_fallback(
     api, wire, session_factory, store, db_session, monkeypatch
 ):
-    put(api)
     ask_test(api)
-    monkeypatch.delenv("ONBOARDING_AI_KEY_ACME")
+    monkeypatch.setattr(
+        ai_provider,
+        "resolve_credential",
+        lambda cfg: (_ for _ in ()).throw(
+            ai_provider.AIProviderError("credential_unavailable", "no token")
+        ),
+    )
     monkeypatch.setenv("LLM_PROVIDER_API_KEY", "sk-runtime-key-must-not-be-used")
     monkeypatch.setenv("OPENAI_API_KEY", "sk-ambient-key-must-not-be-used")
     worker(session_factory, store)
@@ -524,13 +484,8 @@ def test_destination_policy_blocks_unsafe_and_metadata_addresses(
     allow_private,
     rejected,
 ):
-    monkeypatch.setattr(
-        settings,
-        "onboarding_ai_targets_json",
-        json.dumps([{**TARGET, "allow_private_network": allow_private}]),
-    )
+    wire.configure(allow_private_network=allow_private)
     monkeypatch.setattr(ai_adapter, "resolve_host", lambda host: addresses)
-    put(api)
     ask_test(api)
     worker(session_factory, store)
     p = probe(db_session)
@@ -544,7 +499,6 @@ def test_destination_policy_blocks_unsafe_and_metadata_addresses(
 def test_dns_change_between_probes_is_validated_each_time_and_pinned(
     api, wire, session_factory, store, db_session, monkeypatch
 ):
-    put(api)
     ask_test(api)
     worker(session_factory, store)
     assert wire.requests[0].url.host == PUBLIC_IP
@@ -562,13 +516,8 @@ def test_dns_change_between_probes_is_validated_each_time_and_pinned(
 def test_api_worker_target_policy_mismatch_fails_before_secret_or_network(
     api, wire, session_factory, store, db_session, monkeypatch
 ):
-    put(api)
-    ask_test(api)  # probe frozen with credential_version 1
-    monkeypatch.setattr(
-        settings,
-        "onboarding_ai_targets_json",
-        json.dumps([{**TARGET, "credential_version": 2}]),
-    )
+    ask_test(api)  # probe frozen with the API's address
+    wire.configure(base_url="https://other.example/v1")  # the worker's .env differs
     resolved = []
     monkeypatch.setattr(
         provider_probe, "resolve_secret", lambda target: resolved.append(1) or SECRET
@@ -587,11 +536,10 @@ def test_api_worker_target_policy_mismatch_fails_before_secret_or_network(
 def test_config_and_policy_changes_invalidate_matching_but_not_history(
     api, wire, session_factory, store, monkeypatch
 ):
-    put(api)
     ask_test(api)
     worker(session_factory, store)
     assert status(api)["state"] == "TEST_PASSED"
-    put(api, model="acme-2")  # new configuration version
+    wire.configure(model="acme-2")  # new configuration version
     stale = status(api)
     assert stale["state"] == "TEST_STALE" and stale["last_test"] is None
     history = api.client.get(
@@ -600,20 +548,15 @@ def test_config_and_policy_changes_invalidate_matching_but_not_history(
     assert (
         history["total"] == 1 and history["items"][0]["outcome"] == "PASSED"
     )  # kept as history
-    monkeypatch.setattr(
-        settings,
-        "onboarding_ai_targets_json",
-        json.dumps([{**TARGET, "credential_version": 9}]),
-    )
+    wire.configure(base_url="https://other.example/v1")
     assert status(api)["target_fingerprint"] != stale["target_fingerprint"]
 
 
 def test_disabled_or_changed_before_dispatch_never_sends(
     api, wire, session_factory, store, db_session
 ):
-    put(api)
     ask_test(api)
-    put(api, enabled=False)  # disabled after the click, before the worker runs
+    wire.configure(provider=None)  # removed after the click, before the worker runs
     worker(session_factory, store)
     p = probe(db_session)
     assert (
@@ -624,7 +567,6 @@ def test_disabled_or_changed_before_dispatch_never_sends(
 def test_change_between_validation_and_marker_blocks_the_send(
     api, wire, session_factory, store, db_session, monkeypatch
 ):
-    put(api)
     ask_test(api)
     real = ai_adapter.prepare_request
 
@@ -648,7 +590,6 @@ def test_change_between_validation_and_marker_blocks_the_send(
 def test_reaper_terminalizes_probes_and_unknown_follows_the_marker(
     api, wire, session_factory, store, db_session
 ):
-    put(api)
     ask_test(api)
     p0 = probe(db_session)
     db = session_factory()
@@ -695,7 +636,6 @@ def test_reaper_terminalizes_probes_and_unknown_follows_the_marker(
 def test_probe_lost_before_dispatch_is_a_known_failure(
     api, wire, session_factory, store, db_session
 ):
-    put(api)
     ask_test(api)
     db = session_factory()
     claimed = JobQueue(db).claim_leased(
@@ -719,7 +659,6 @@ def test_probe_lost_before_dispatch_is_a_known_failure(
 def test_cancelled_probe_fences_late_results(
     api, wire, session_factory, store, db_session
 ):
-    put(api)
     pid = ask_test(api).json()["probe"]["id"]
     cancelled = api.client.post(
         f"{BASE}/ai-configuration/tests/{pid}/cancel", headers=api.headers
@@ -758,7 +697,6 @@ def test_probe_job_requires_its_persisted_binding_and_is_reserved(
 def test_concurrent_test_clicks_create_one_probe_and_retests_are_ordered(
     api, wire, session_factory, store, db_session
 ):
-    put(api)
     current = status(api)
     results: list[uuid.UUID] = []
     errors: list[Exception] = []
@@ -798,7 +736,6 @@ def test_test_request_validates_version_fingerprint_and_idempotency(api, wire):
         ).status_code
         == 409
     )
-    put(api)
     current = status(api)
     stale = ask_test(api, current=current, version=current["configuration_version"] - 1)
     assert (
@@ -822,31 +759,23 @@ def test_test_request_validates_version_fingerprint_and_idempotency(api, wire):
         headers={**api.headers, "Idempotency-Key": "idem-key-0001"},
     )
     assert conflict.status_code in (409,)
-    disabled = put(api, enabled=False)
+    wire.configure(provider=None)
     res = ask_test(
         api,
-        current=status(api),
         fp="a" * 16,
-        version=disabled.json()["configuration_version"],
+        version=current["configuration_version"],
     )
     assert res.status_code == 409 and res.json()["error"]["code"] == "AI_NOT_CONFIGURED"
 
 
 def test_unsupported_modes_are_rejected_without_downgrade(api, wire):
-    res = put(api, structured_mode="JSON_OBJECT")
-    assert res.status_code == 200
-    only_object = {**TARGET, "structured_modes": ["JSON_OBJECT"]}
-    settings.onboarding_ai_targets_json = json.dumps([only_object])
-    refused = put(api, structured_mode="JSON_SCHEMA")
-    assert (
-        refused.status_code == 422
-        and refused.json()["error"]["code"] == "MODE_NOT_SUPPORTED"
-    )
-    assert isinstance(IntakeError, type)
+    wire.configure(provider="anthropic", structured_mode="JSON_SCHEMA")
+    state = status(api)
+    assert state["state"] == "UNCONFIGURED" and "JSON_SCHEMA" in state["problem"]
 
 
 # ------------------------------------------------------- unified RAI_AI_* config
-def test_env_configuration_applies_itself_and_blocks_ui_changes(
+def test_vertex_configuration_applies_itself_and_is_testable(
     api, session_factory, store, db_session, monkeypatch
 ):
     monkeypatch.setattr(settings, "rai_ai_provider", "vertex")
@@ -888,13 +817,6 @@ def test_env_configuration_applies_itself_and_blocks_ui_changes(
     assert state["provider"] == "vertex" and state["credential_configured"] is True
     assert state["state"] == "CONFIGURED_UNTESTED"
     assert "AIza-test-key" not in json.dumps(state)
-
-    # The UI cannot override it.
-    refused = put(
-        api, target_key="rai-ai", model="gemini-x", structured_mode="JSON_OBJECT"
-    )
-    assert refused.status_code == 409
-    assert refused.json()["error"]["code"] == "AI_MANAGED_BY_ENVIRONMENT"
 
     # The connection test reaches the Vertex express endpoint with the key header only.
     assert ask_test(api).status_code in (200, 202)

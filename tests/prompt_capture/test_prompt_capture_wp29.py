@@ -88,7 +88,7 @@ def _seed_catalog(db_session, *, prompt_id: str, template: str, version: int = 1
             template=template,
             required_vars_schema={"type": "object"},
             expected_output_schema=None,
-            model_policy={"provider": "openai"},
+            model_policy={"provider": "openai", "default_model": "gpt-4o-mini"},
             policy_version="v1",
             created_by="tester",
         )

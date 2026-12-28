@@ -28,6 +28,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from rai_gateway.core import ai_provider
 from rai_gateway.core.auth import (
     AdminIdentity,
     create_admin_access_token,
@@ -61,6 +62,7 @@ from rai_gateway.models.database import (
 )
 from rai_gateway.models.registry import AISystem
 from rai_gateway.services import execute_cache, execute_judge, rag_retrieval
+from rai_gateway.services.llm_providers import DEFAULT_OPENAI_MODEL
 from rai_gateway.services.provider_settings_store import (
     load_provider_settings_into_runtime,
     persist_provider_settings,
@@ -1212,8 +1214,10 @@ class ExecutionQueryRequest(BaseModel):
 
 
 class ProviderSettingsUpdateRequest(BaseModel):
-    default_provider: Optional[str] = None
-    default_model: Optional[str] = None
+    """Keys for agent traffic. RaiCentral's own AI is set only by RAI_AI_*."""
+
+    model_config = ConfigDict(extra="forbid")
+
     llm_provider_url: Optional[str] = None
     llm_provider_api_key: Optional[str] = None
     azure_openai_api_key: Optional[str] = None
@@ -1478,8 +1482,6 @@ def _mask_secret(value: Optional[str]) -> Optional[str]:
 
 def _provider_settings_payload() -> Dict[str, Any]:
     return {
-        "default_provider": getattr(settings, "llm_provider", "openai"),
-        "default_model": settings.llm_provider_model,
         "llm_provider_url": settings.llm_provider_url,
         "llm_provider_api_key": _mask_secret(settings.llm_provider_api_key),
         "azure_openai_api_key": _mask_secret(settings.azure_openai_api_key),
@@ -2870,12 +2872,13 @@ def get_provider_status(
     x_admin_role: Optional[str] = Header(default=None, alias="X-Admin-Role"),
 ):
     require_admin_permission(db, "settings:read", x_admin_role)
-    primary_provider = getattr(settings, "llm_provider", "openai")
+    shared, _problem = ai_provider.try_load_ai_config()
+    primary_provider = shared.provider if shared else None
     providers = [
         {
             "provider": "openai",
             "configured": bool(settings.llm_provider_api_key),
-            "default_model": settings.llm_provider_model,
+            "default_model": DEFAULT_OPENAI_MODEL,
             "notes": "Requires LLM_PROVIDER_API_KEY",
             "is_primary": primary_provider == "openai",
         },
@@ -2922,8 +2925,18 @@ def get_provider_status(
             "is_primary": primary_provider == "ollama",
         },
     ]
-    if primary_provider == "auto":
-        providers = [{**provider, "is_primary": False} for provider in providers]
+    if shared is not None:
+        note = {
+            "configured": True,
+            "default_model": shared.model,
+            "notes": "Set by RAI_AI_*",
+            "is_primary": True,
+        }
+        match = next((p for p in providers if p["provider"] == shared.provider), None)
+        if match is not None:
+            match.update(note)
+        else:
+            providers.insert(0, {"provider": shared.provider, **note})
     if active_only:
         providers = [provider for provider in providers if provider.get("configured")]
     return providers
@@ -2957,14 +2970,22 @@ async def test_provider(
     require_admin_permission(db, "settings:write", x_admin_role)
     from rai_gateway.services.llm_providers import get_llm_provider
 
-    model = payload.model or settings.llm_provider_model
+    shared, _problem = ai_provider.try_load_ai_config()
+    model = payload.model
+    if (
+        not model
+        and shared is not None
+        and ai_provider.normalize_provider(payload.provider) == shared.provider
+    ):
+        model = shared.model
+    if not model:
+        raise HTTPException(status_code=422, detail="Name the model to test")
     provider = get_llm_provider(payload.provider)
     try:
         result = await provider.generate(
             prompt="Say hello to {name} in one short sentence.",
             variables={"name": "RAI Gateway"},
             model=model,
-            max_tokens=60,
             temperature=0.2,
         )
     except httpx.HTTPStatusError as exc:

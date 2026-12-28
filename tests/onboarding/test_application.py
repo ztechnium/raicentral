@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import uuid
 
 import pytest
@@ -16,18 +15,14 @@ from rai_gateway.onboarding.extraction import current_profile
 from rai_gateway.onboarding.preparation import run_pass
 from rai_gateway.onboarding.storage import get_source_store
 
-TARGET = {
-    "key": "acme-chat",
-    "label": "Acme Chat",
-    "protocol": "OPENAI_COMPATIBLE_CHAT",
-    "base_url": "https://llm.acme.example/v1",
-    "models": ["acme-1"],
-    "structured_modes": ["JSON_OBJECT"],
-    "token_param": "max_tokens",
-    "max_output_tokens": 512,
-    "credential_alias": "ACME",
-    "credential_version": 1,
-    "timeout_seconds": 5,
+TARGET = {"key": "rai-ai", "models": ["acme-1"]}
+RAI_AI = {
+    "rai_ai_provider": "openai_compatible",
+    "rai_ai_model": "acme-1",
+    "rai_ai_api_key": "sk-test",
+    "rai_ai_base_url": "https://llm.acme.example/v1",
+    "rai_ai_structured_mode": "JSON_OBJECT",
+    "rai_ai_max_output_tokens": 512,
 }
 
 
@@ -35,8 +30,8 @@ TARGET = {
 def apply_env(monkeypatch):
     monkeypatch.setattr(settings, "onboarding_discovery_fixture", True)
     monkeypatch.setattr(settings, "onboarding_governance_fixture", True)
-    monkeypatch.setattr(settings, "onboarding_ai_targets_json", json.dumps([TARGET]))
-    monkeypatch.setenv("ACME_API_KEY", "sk-test")
+    for name, value in RAI_AI.items():
+        monkeypatch.setattr(settings, name, value)
 
 
 @pytest.fixture()

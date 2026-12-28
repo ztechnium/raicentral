@@ -505,6 +505,8 @@ export interface AIConfigDetail extends AIStatusSummary {
   target_key?: string | null;
   /** True when RAI_AI_* in the server environment is the only source (nothing to edit). */
   managed_by_environment?: boolean;
+  /** Why RAI_AI_* cannot be used. Names settings, never values. */
+  problem?: string | null;
   provider?: string | null;
   model?: string | null;
   structured_mode?: string | null;
@@ -514,20 +516,6 @@ export interface AIConfigDetail extends AIStatusSummary {
   destination_label?: string | null;
   last_test?: ProbeView | null;
   available_targets?: number;
-}
-
-export interface ProviderTarget {
-  key: string;
-  label: string;
-  protocol: string;
-  provider?: string;
-  managed_by_environment?: boolean;
-  destination_label: string;
-  models: string[];
-  structured_modes: string[];
-  max_output_tokens: number;
-  credential_configured: boolean;
-  credential_version: number;
 }
 
 export interface ExtractionItem {
@@ -677,21 +665,6 @@ export function getCitation(id: string, blockId: string, range?: { start: number
 
 export function getAIConfiguration() {
   return rootRequest<AIConfigDetail>("/ai-configuration");
-}
-
-export function saveAIConfiguration(body: {
-  expected_configuration_version: number;
-  enabled: boolean;
-  target_key: string | null;
-  model: string | null;
-  structured_mode: string | null;
-  max_output_tokens: number | null;
-}) {
-  return rootRequest<AIConfigDetail>("/ai-configuration", { method: "PUT", body });
-}
-
-export function listProviderTargets() {
-  return rootRequest<{ items: ProviderTarget[]; invalid_entries: number }>("/provider-targets");
 }
 
 export function testAIConnection(args: {

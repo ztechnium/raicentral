@@ -25,18 +25,14 @@ from rai_gateway.onboarding.preparation import run_pass
 from rai_gateway.onboarding.storage import get_source_store
 
 SECRET = "sk-discovery-secret-123456"
-TARGET = {
-    "key": "acme-chat",
-    "label": "Acme Chat",
-    "protocol": "OPENAI_COMPATIBLE_CHAT",
-    "base_url": "https://llm.acme.example/v1",
-    "models": ["acme-1"],
-    "structured_modes": ["JSON_OBJECT"],
-    "token_param": "max_tokens",
-    "max_output_tokens": 4096,
-    "credential_alias": "ACME",
-    "credential_version": 1,
-    "timeout_seconds": 5,
+TARGET = {"key": "rai-ai", "models": ["acme-1"]}
+RAI_AI = {
+    "rai_ai_provider": "openai_compatible",
+    "rai_ai_model": "acme-1",
+    "rai_ai_api_key": SECRET,
+    "rai_ai_base_url": "https://llm.acme.example/v1",
+    "rai_ai_structured_mode": "JSON_OBJECT",
+    "rai_ai_max_output_tokens": 4096,
 }
 SOURCE = (
     "AI-001 | Support Copilot | answers customer questions | owner: Sara Nabil\n"
@@ -183,8 +179,8 @@ class Model:
 def model(monkeypatch, db_session):
     m = Model()
     monkeypatch.setattr(settings, "onboarding_discovery_fixture", False)
-    monkeypatch.setattr(settings, "onboarding_ai_targets_json", json.dumps([TARGET]))
-    monkeypatch.setenv("ONBOARDING_AI_KEY_ACME", SECRET)
+    for name, value in RAI_AI.items():
+        monkeypatch.setattr(settings, name, value)
     monkeypatch.setattr(ai_adapter, "resolve_host", lambda host: ["93.184.216.34"])
     monkeypatch.setattr(
         ai_adapter, "build_transport", lambda: httpx.MockTransport(m.handler)

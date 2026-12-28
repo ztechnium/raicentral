@@ -309,6 +309,7 @@ async def test_wp22_stream_settles_virtual_key_tpm(wp22_stack, make_wp22_proxy) 
     assert resp.stream is not None
     async for _ in resp.stream:
         pass
+    await finish_background(proxy)
     assert len(upstream.requests) == 1
 
     windows = (

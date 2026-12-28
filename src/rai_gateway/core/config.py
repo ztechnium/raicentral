@@ -41,9 +41,7 @@ class Settings(BaseSettings):
 
     # External Services - LLM Providers (Multi-Provider Support)
     # OpenAI
-    llm_provider: str = "openai"
     llm_provider_url: str = "https://api.openai.com/v1"
-    llm_provider_model: str = "gpt-3.5-turbo"
     llm_provider_api_key: Optional[str] = None
 
     # Azure OpenAI
@@ -86,33 +84,19 @@ class Settings(BaseSettings):
     # Cache Configuration
     redis_url: str = "redis://localhost:6379"
 
-    # Content Rule evaluator (LLM-as-judge). When CONTENT_EVALUATOR_PROVIDER is set it is
-    # the default for every AI system that has no evaluator row of its own, and
-    # CONTENT_EVALUATOR_API_KEY / _BASE_URL fill in what a row leaves blank.
-    # provider: mock | openai | openai_compatible | deepseek | gemini | vertex
-    content_evaluator_provider: Optional[str] = None
-    content_evaluator_model: Optional[str] = None
-    content_evaluator_api_key: Optional[str] = None
-    content_evaluator_base_url: Optional[str] = None
-    # Vertex region for the evaluator model (Gemini 3.x models are global-only).
-    content_evaluator_location: str = "global"
-    # Optional dedicated Google project / service-account key for the evaluator
-    # (defaults to GCP_PROJECT_ID and the gateway's own service account).
-    content_evaluator_gcp_project_id: Optional[str] = None
-    content_evaluator_service_account_json: Optional[str] = None
+    # Content rules (LLM-as-judge). The model comes from RAI_AI_*; these only tune it.
     content_evaluator_timeout_seconds: int = 30
     content_evaluator_temperature: float = 0.0
     content_evaluator_fail_closed: bool = False
     content_evaluator_min_confidence_to_intervene: float = 0.9
 
-    # Unified internal AI. ONE environment-only configuration shared by every internal AI
-    # feature (content evaluation, AI onboarding, future features). See core/ai_provider.py.
+    # RaiCentral's own AI. The ONE connection for the assistant, onboarding, content
+    # rules, the judge and /v1/execute (with or without retrieval). See core/ai_provider.py.
     # provider: openai | anthropic | gemini | vertex | openai_compatible
     # vertex authenticates with RAI_AI_API_KEY *or* a Google service account
     # (RAI_AI_GCP_SERVICE_ACCOUNT_JSON, else GCP_SERVICE_ACCOUNT_JSON / key file / metadata).
     rai_ai_provider: Optional[str] = None
     rai_ai_model: Optional[str] = None
-    rai_ai_models: str = ""  # extra allowed models, comma separated
     rai_ai_api_key: Optional[str] = None
     rai_ai_base_url: Optional[str] = None
     rai_ai_gcp_project_id: Optional[str] = None  # defaults to GCP_PROJECT_ID
@@ -402,10 +386,7 @@ class Settings(BaseSettings):
     onboarding_extract_output_bytes_per_source: int = 16 * 1024 * 1024
     onboarding_extract_output_bytes_per_run: int = 64 * 1024 * 1024
 
-    # Explicit onboarding AI configuration (Step 03). A deployment-managed registry of
-    # approved targets (JSON list). No default provider, model or ambient credential.
-    onboarding_ai_targets_json: str = ""
-    onboarding_ai_probe_timeout_seconds: float = 30.0
+    # Onboarding uses the RAI_AI_* model. These limit its connection test.
     onboarding_ai_probe_max_response_bytes: int = 64 * 1024
     onboarding_ai_probe_default_max_tokens: int = 256
     # Step 04: deterministic partition parser for CI (no live provider calls).
