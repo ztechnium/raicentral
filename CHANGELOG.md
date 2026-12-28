@@ -38,8 +38,15 @@ and a vulnerability report as release assets. See the
 - Console UI: pages send about 40% fewer requests. The same data asked for twice at once is loaded once, and finished onboarding is not checked again on every page.
 - Logs are plain JSON lines and follow `LOG_LEVEL`. A console formatter wrapped them and cost over 1 ms per line.
 
+### Changed
+
+- **Content Rules now run on the OpenAI and Anthropic routes.** Rules on these routes had no effect before, and nothing said so. Agent versions in `ENFORCE` (the default) can start to refuse calls that passed until now, and each call waits for the evaluator. Set an agent version to `OBSERVE` first to see what its rules would block. Embeddings, moderations and Claude token counting are not checked. See `docs/developer/UNIFIED_AI_GATEWAY.md`.
+
 ### Fixed
 
+- Streamed Claude calls broke at the end of the stream: the receipt stayed open and tokens and cost were never recorded.
+- Streamed calls to the OpenAI Responses API now record tokens and cost.
+- An answer from the response cache is checked against the current Content Rules.
 - A response that passed its Content Rules now shows that result on the trajectory. Only blocked responses were recorded, and the others stayed in memory.
 
 ### Added

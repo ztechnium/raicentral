@@ -697,6 +697,10 @@ class ProviderProxy:
         )
         if refused is not None:
             raise refused
+        # The same holds for Content Rules; an unchanged verdict comes from their cache.
+        blocked = await self._enforce_output_content(adapter, body, decision)
+        if blocked is not None:
+            return blocked
         headers = adapter.sanitize_response_metadata(hit.response_headers())
         return ProxyResponse(
             status_code=hit.status_code,

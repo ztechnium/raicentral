@@ -9,7 +9,12 @@ from contextlib import nullcontext
 import httpx
 import pytest
 
-from provider_gateway.fakes import UPSTREAM_KEY, StaticResolver, Upstream
+from provider_gateway.fakes import (
+    UPSTREAM_KEY,
+    StaticResolver,
+    Upstream,
+    finish_background,
+)
 from rai_gateway.identity.service import CredentialService, RuntimeIdentityService
 from rai_gateway.provider_gateway.adapters.openai import OpenAIAdapter
 from rai_gateway.provider_gateway.domain import ProxyRequest
@@ -183,6 +188,7 @@ async def test_openai_streaming_sse(
     )
     response = await proxy.handle(req, db=db_session)
     chunks = [c async for c in response.stream]
+    await finish_background(proxy)
     assert b"[DONE]" in b"".join(chunks)
     receipt = RuntimeEnforcementRepository(db_session).get_receipt(
         __import__("uuid").UUID(response.receipt_id)
