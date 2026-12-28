@@ -50,6 +50,8 @@ Do not replace these foundations. Extend them.
 7. `07-bypass-detection-and-runtime-attestation.md`
 8. `08-production-hardening-and-rollout.md`
 
+Proposed next: [`09-endpoint-agent-design.md`](09-endpoint-agent-design.md), OS-level interception on user devices.
+
 Each step must be independently mergeable and must leave the system in a deployable state.
 
 ---

@@ -88,6 +88,7 @@ Start with the [README](../README.md). [Current status](releases/SYSTEM_STATUS.m
 - [Terraform Helm module (RAI-WP27)](deployment/terraform.md)
 - [Kubernetes reference chart](../deploy/helm/rai-control-plane/Chart.yaml)
 - [Network enforcement reference deployments (Step 6)](../deploy/network-enforcement/README.md)
+- [Endpoint Agent design (proposed)](network-rai/09-endpoint-agent-design.md)
 
 - [Open-core extensions](extensions/OPEN_CORE_EXTENSIONS.md)
 - [Commercial licensing and distribution](extensions/COMMERCIAL_LICENSING.md)
