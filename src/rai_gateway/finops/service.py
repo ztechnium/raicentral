@@ -223,6 +223,19 @@ class FinOpsService:
         self._db.add(entry)
         self._db.commit()
         self._db.refresh(entry)
+        try:
+            from rai_gateway.provider_gateway.production.domain import (
+                PolicyCacheNamespace,
+            )
+            from rai_gateway.provider_gateway.production.policy_cache import (
+                shared_policy_cache,
+            )
+
+            shared_policy_cache.invalidate(
+                PolicyCacheNamespace.PRICING_CATALOG, f"pricing_upsert:{provider}:{model}"
+            )
+        except Exception:
+            pass
         return entry
 
     def get_pricing(self, pricing_id: UUID) -> PricingCatalogEntry | None:
@@ -248,6 +261,48 @@ class FinOpsService:
             resolved = resolve_cursor_model_id(model, fast=fast)
             if resolved:
                 model_key = resolved
+        if at is None:
+            from rai_gateway.provider_gateway.production.domain import (
+                PolicyCacheNamespace,
+            )
+            from rai_gateway.provider_gateway.production.policy_cache import (
+                shared_policy_cache,
+            )
+
+            cache_key = f"{provider_key}:{model_key}:{currency.upper()}:{int(fast)}"
+            cached = shared_policy_cache.get(
+                PolicyCacheNamespace.PRICING_CATALOG, cache_key
+            )
+            if cached is not None:
+                p = cached.payload
+                if p.get("use_published"):
+                    if provider_key != "cursor" and currency.upper() == "USD":
+                        from rai_gateway.finops.published_pricing import published_entry
+
+                        return published_entry(provider_key, model)
+                    if provider_key != "cursor" or currency.upper() != "USD":
+                        return None
+                    return published_cursor_entry(model, fast=fast)
+                return PricingCatalogEntry(
+                    id=UUID(p["id"]),
+                    provider=p["provider"],
+                    model=p["model"],
+                    input_token_price=p["input_token_price"],
+                    output_token_price=p["output_token_price"],
+                    cached_input_token_price=p.get("cached_input_token_price"),
+                    reasoning_token_price=p.get("reasoning_token_price"),
+                    minimum_request_cost=p.get("minimum_request_cost"),
+                    cache_write_token_price=p.get("cache_write_token_price"),
+                    image_input_price=p.get("image_input_price"),
+                    image_output_price=p.get("image_output_price"),
+                    audio_input_price=p.get("audio_input_price"),
+                    audio_output_price=p.get("audio_output_price"),
+                    request_price=p.get("request_price"),
+                    provider_tool_price=p.get("provider_tool_price"),
+                    pricing_unit=p.get("pricing_unit") or 1000,
+                    currency=p["currency"],
+                    enabled=True,
+                )
         row = self._find_db_pricing(
             provider=provider_key,
             model=model_key,
@@ -259,7 +314,60 @@ class FinOpsService:
                 provider=provider, model=model, currency=currency, at=when
             )
         if row is not None:
+            if at is None:
+                shared_policy_cache.put(
+                    PolicyCacheNamespace.PRICING_CATALOG,
+                    cache_key,
+                    {
+                        "use_published": False,
+                        "id": str(row.id),
+                        "provider": row.provider,
+                        "model": row.model,
+                        "input_token_price": float(row.input_token_price or 0),
+                        "output_token_price": float(row.output_token_price or 0),
+                        "cached_input_token_price": float(row.cached_input_token_price)
+                        if row.cached_input_token_price is not None
+                        else None,
+                        "reasoning_token_price": float(row.reasoning_token_price)
+                        if row.reasoning_token_price is not None
+                        else None,
+                        "minimum_request_cost": float(row.minimum_request_cost)
+                        if row.minimum_request_cost is not None
+                        else None,
+                        "cache_write_token_price": float(row.cache_write_token_price)
+                        if row.cache_write_token_price is not None
+                        else None,
+                        "image_input_price": float(row.image_input_price)
+                        if row.image_input_price is not None
+                        else None,
+                        "image_output_price": float(row.image_output_price)
+                        if row.image_output_price is not None
+                        else None,
+                        "audio_input_price": float(row.audio_input_price)
+                        if row.audio_input_price is not None
+                        else None,
+                        "audio_output_price": float(row.audio_output_price)
+                        if row.audio_output_price is not None
+                        else None,
+                        "request_price": float(row.request_price)
+                        if row.request_price is not None
+                        else None,
+                        "provider_tool_price": float(row.provider_tool_price)
+                        if row.provider_tool_price is not None
+                        else None,
+                        "pricing_unit": int(row.pricing_unit or 1000),
+                        "currency": row.currency,
+                    },
+                    ttl_seconds=60.0,
+                )
             return row
+        if at is None:
+            shared_policy_cache.put(
+                PolicyCacheNamespace.PRICING_CATALOG,
+                cache_key,
+                {"use_published": True},
+                ttl_seconds=60.0,
+            )
         if provider_key != "cursor" and currency.upper() == "USD":
             from rai_gateway.finops.published_pricing import published_entry
 

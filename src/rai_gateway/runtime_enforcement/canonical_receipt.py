@@ -281,9 +281,6 @@ def persist_canonical_receipt(
         payload["resume_of_receipt_id"] = resume_of_receipt_id
     if decision_chain_id is not None:
         payload["decision_chain_id"] = decision_chain_id
-    receipt = repo.create_decision_receipt(**payload)
-    for sequence, control in enumerate(controls, start=1):
-        repo.append_control_decision(receipt, control, sequence=sequence)
     summary = {
         "control_count": len(controls),
         "control_types": [c.control_type for c in controls],
@@ -295,8 +292,11 @@ def persist_canonical_receipt(
         **finalize,
         "control_summary": finalize.get("control_summary") or summary,
     }
-    repo.finalize_decision(receipt, **finalize)
-    return receipt
+    return repo.create_finalized_receipt(
+        fields=payload,
+        controls=controls,
+        finalize=finalize,
+    )
 
 
 def find_prior_approval_receipt(

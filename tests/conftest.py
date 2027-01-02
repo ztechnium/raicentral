@@ -69,9 +69,13 @@ def _run_alembic_migrations(database_url: str) -> None:
 @pytest.fixture(autouse=True)
 def _fresh_bootstrap_check() -> None:
     """Request authentication remembers its bootstrap check; tests change those rows."""
+    from rai_gateway.provider_gateway.production.policy_cache import (
+        shared_policy_cache,
+    )
     from rai_gateway.services.admin_console import forget_bootstrap_check
 
     forget_bootstrap_check()
+    shared_policy_cache.clear_local()
 
 
 @pytest.fixture(scope="session")

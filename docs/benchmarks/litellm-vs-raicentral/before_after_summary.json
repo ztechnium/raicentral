@@ -2,685 +2,1374 @@
   "s2": [
     {
       "file": "s2_basic_mock-fast__raicentral__c1.json",
-      "scenario": "s2_basic_mock-fast",
-      "concurrency": 1,
-      "before_rps": 6.96,
-      "after_rps": 7.27,
-      "rps_delta_pct": 4.5,
-      "before_p50_ms": 140.195,
-      "after_p50_ms": 125.724,
-      "p50_delta_pct": -10.3,
-      "before_p95_ms": 193.172,
-      "after_p95_ms": 196.922,
-      "p95_delta_pct": 1.9,
-      "before_p99_ms": 215.96,
-      "after_p99_ms": 300.156,
-      "before_errors": 0,
-      "after_errors": 0,
-      "before_intended_deny": 0,
-      "after_intended_deny": 0,
-      "before_gw_rss_mb_peak": 217.86,
-      "after_gw_rss_mb_peak": 213.68,
-      "before_gw_cpu_pct": 87.37,
-      "after_gw_cpu_pct": 90.39
+      "baseline": {
+        "rps": 6.96,
+        "p50_ms": 140.195,
+        "p95_ms": 193.172,
+        "p99_ms": 215.96,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 217.86,
+        "gw_cpu_pct": 87.37
+      },
+      "wave1": {
+        "rps": 7.27,
+        "p50_ms": 125.724,
+        "p95_ms": 196.922,
+        "p99_ms": 300.156,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 213.68,
+        "gw_cpu_pct": 90.39
+      },
+      "wave2_deferred_thread": {
+        "rps": 11.2,
+        "p50_ms": 80.309,
+        "p95_ms": 123.622,
+        "p99_ms": 250.501,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 214.06,
+        "gw_cpu_pct": 98.55
+      },
+      "wave2_outbox_worker": {
+        "rps": 24.0,
+        "p50_ms": 40.632,
+        "p95_ms": 50.354,
+        "p99_ms": 64.842,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 204.16,
+        "gw_cpu_pct": 70.53
+      },
+      "litellm": {
+        "rps": 38.34,
+        "p50_ms": 24.484,
+        "p95_ms": 37.884,
+        "p99_ms": 42.8,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 491.8,
+        "gw_cpu_pct": 95.23
+      },
+      "delta_w2_vs_baseline_rps_pct": 60.9,
+      "delta_w2_vs_baseline_p50_pct": -42.7,
+      "delta_w2o_vs_baseline_rps_pct": 244.8,
+      "delta_w2o_vs_baseline_p50_pct": -71.0
     },
     {
       "file": "s2_basic_mock-fast__raicentral__c4.json",
-      "scenario": "s2_basic_mock-fast",
-      "concurrency": 4,
-      "before_rps": 8.42,
-      "after_rps": 7.99,
-      "rps_delta_pct": -5.1,
-      "before_p50_ms": 459.599,
-      "after_p50_ms": 474.565,
-      "p50_delta_pct": 3.3,
-      "before_p95_ms": 601.159,
-      "after_p95_ms": 678.898,
-      "p95_delta_pct": 12.9,
-      "before_p99_ms": 632.708,
-      "after_p99_ms": 760.712,
-      "before_errors": 0,
-      "after_errors": 0,
-      "before_intended_deny": 0,
-      "after_intended_deny": 0,
-      "before_gw_rss_mb_peak": 219.9,
-      "after_gw_rss_mb_peak": 215.7,
-      "before_gw_cpu_pct": 113.96,
-      "after_gw_cpu_pct": 113.07
+      "baseline": {
+        "rps": 8.42,
+        "p50_ms": 459.599,
+        "p95_ms": 601.159,
+        "p99_ms": 632.708,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 219.9,
+        "gw_cpu_pct": 113.96
+      },
+      "wave1": {
+        "rps": 7.99,
+        "p50_ms": 474.565,
+        "p95_ms": 678.898,
+        "p99_ms": 760.712,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 215.7,
+        "gw_cpu_pct": 113.07
+      },
+      "wave2_deferred_thread": {
+        "rps": 11.47,
+        "p50_ms": 329.956,
+        "p95_ms": 521.392,
+        "p99_ms": 577.993,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 215.38,
+        "gw_cpu_pct": 112.85
+      },
+      "wave2_outbox_worker": {
+        "rps": 31.33,
+        "p50_ms": 124.499,
+        "p95_ms": 164.74,
+        "p99_ms": 198.243,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 205.51,
+        "gw_cpu_pct": 116.1
+      },
+      "litellm": {
+        "rps": 44.2,
+        "p50_ms": 85.057,
+        "p95_ms": 118.711,
+        "p99_ms": 155.958,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 493.16,
+        "gw_cpu_pct": 100.38
+      },
+      "delta_w2_vs_baseline_rps_pct": 36.2,
+      "delta_w2_vs_baseline_p50_pct": -28.2,
+      "delta_w2o_vs_baseline_rps_pct": 272.1,
+      "delta_w2o_vs_baseline_p50_pct": -72.9
     },
     {
       "file": "s2_basic_mock-fast__raicentral__c16.json",
-      "scenario": "s2_basic_mock-fast",
-      "concurrency": 16,
-      "before_rps": 7.85,
-      "after_rps": 7.44,
-      "rps_delta_pct": -5.2,
-      "before_p50_ms": 2004.998,
-      "after_p50_ms": 2047.245,
-      "p50_delta_pct": 2.1,
-      "before_p95_ms": 2512.825,
-      "after_p95_ms": 2964.419,
-      "p95_delta_pct": 18.0,
-      "before_p99_ms": 3220.057,
-      "after_p99_ms": 3457.726,
-      "before_errors": 0,
-      "after_errors": 0,
-      "before_intended_deny": 0,
-      "after_intended_deny": 0,
-      "before_gw_rss_mb_peak": 224.46,
-      "after_gw_rss_mb_peak": 219.44,
-      "before_gw_cpu_pct": 110.75,
-      "after_gw_cpu_pct": 111.61
+      "baseline": {
+        "rps": 7.85,
+        "p50_ms": 2004.998,
+        "p95_ms": 2512.825,
+        "p99_ms": 3220.057,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 224.46,
+        "gw_cpu_pct": 110.75
+      },
+      "wave1": {
+        "rps": 7.44,
+        "p50_ms": 2047.245,
+        "p95_ms": 2964.419,
+        "p99_ms": 3457.726,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 219.44,
+        "gw_cpu_pct": 111.61
+      },
+      "wave2_deferred_thread": {
+        "rps": 10.62,
+        "p50_ms": 1387.538,
+        "p95_ms": 1895.483,
+        "p99_ms": 2070.361,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 219.7,
+        "gw_cpu_pct": 112.89
+      },
+      "wave2_outbox_worker": {
+        "rps": 29.53,
+        "p50_ms": 511.267,
+        "p95_ms": 721.631,
+        "p99_ms": 800.364,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 209.08,
+        "gw_cpu_pct": 110.02
+      },
+      "litellm": {
+        "rps": 43.69,
+        "p50_ms": 348.504,
+        "p95_ms": 430.197,
+        "p99_ms": 503.148,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 496.48,
+        "gw_cpu_pct": 99.17
+      },
+      "delta_w2_vs_baseline_rps_pct": 35.3,
+      "delta_w2_vs_baseline_p50_pct": -30.8,
+      "delta_w2o_vs_baseline_rps_pct": 276.2,
+      "delta_w2o_vs_baseline_p50_pct": -74.5
     },
     {
       "file": "s2_basic_mock-fast__raicentral__c32.json",
-      "scenario": "s2_basic_mock-fast",
-      "concurrency": 32,
-      "before_rps": 7.44,
-      "after_rps": 7.4,
-      "rps_delta_pct": -0.5,
-      "before_p50_ms": 3904.727,
-      "after_p50_ms": 3866.717,
-      "p50_delta_pct": -1.0,
-      "before_p95_ms": 5917.216,
-      "after_p95_ms": 5635.42,
-      "p95_delta_pct": -4.8,
-      "before_p99_ms": 6385.354,
-      "after_p99_ms": 6159.407,
-      "before_errors": 0,
-      "after_errors": 0,
-      "before_intended_deny": 0,
-      "after_intended_deny": 0,
-      "before_gw_rss_mb_peak": 229.32,
-      "after_gw_rss_mb_peak": 223.88,
-      "before_gw_cpu_pct": 111.94,
-      "after_gw_cpu_pct": 111.84
+      "baseline": {
+        "rps": 7.44,
+        "p50_ms": 3904.727,
+        "p95_ms": 5917.216,
+        "p99_ms": 6385.354,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 229.32,
+        "gw_cpu_pct": 111.94
+      },
+      "wave1": {
+        "rps": 7.4,
+        "p50_ms": 3866.717,
+        "p95_ms": 5635.42,
+        "p99_ms": 6159.407,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 223.88,
+        "gw_cpu_pct": 111.84
+      },
+      "wave2_deferred_thread": {
+        "rps": 10.96,
+        "p50_ms": 2574.76,
+        "p95_ms": 3704.995,
+        "p99_ms": 4101.329,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 223.13,
+        "gw_cpu_pct": 112.98
+      },
+      "wave2_outbox_worker": {
+        "rps": 26.46,
+        "p50_ms": 997.13,
+        "p95_ms": 1598.399,
+        "p99_ms": 1749.383,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 213.49,
+        "gw_cpu_pct": 106.17
+      },
+      "litellm": {
+        "rps": 33.78,
+        "p50_ms": 826.498,
+        "p95_ms": 1308.696,
+        "p99_ms": 1428.254,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 501.57,
+        "gw_cpu_pct": 96.07
+      },
+      "delta_w2_vs_baseline_rps_pct": 47.3,
+      "delta_w2_vs_baseline_p50_pct": -34.1,
+      "delta_w2o_vs_baseline_rps_pct": 255.6,
+      "delta_w2o_vs_baseline_p50_pct": -74.5
     },
     {
       "file": "s2_basic_mock-fast__raicentral__c64.json",
-      "scenario": "s2_basic_mock-fast",
-      "concurrency": 64,
-      "before_rps": 3.72,
-      "after_rps": 7.93,
-      "rps_delta_pct": 113.2,
-      "before_p50_ms": 7997.364,
-      "after_p50_ms": 7060.356,
-      "p50_delta_pct": -11.7,
-      "before_p95_ms": 8116.313,
-      "after_p95_ms": 7685.481,
-      "p95_delta_pct": -5.3,
-      "before_p99_ms": 8154.034,
-      "after_p99_ms": 7762.363,
-      "before_errors": 120,
-      "after_errors": 0,
-      "before_intended_deny": 0,
-      "after_intended_deny": 0,
-      "before_gw_rss_mb_peak": 242.66,
-      "after_gw_rss_mb_peak": 228.29,
-      "before_gw_cpu_pct": 42.02,
-      "after_gw_cpu_pct": 112.28
+      "baseline": {
+        "rps": 3.72,
+        "p50_ms": 7997.364,
+        "p95_ms": 8116.313,
+        "p99_ms": 8154.034,
+        "errors": 120,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 242.66,
+        "gw_cpu_pct": 42.02
+      },
+      "wave1": {
+        "rps": 7.93,
+        "p50_ms": 7060.356,
+        "p95_ms": 7685.481,
+        "p99_ms": 7762.363,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 228.29,
+        "gw_cpu_pct": 112.28
+      },
+      "wave2_deferred_thread": {
+        "rps": 10.67,
+        "p50_ms": 4817.797,
+        "p95_ms": 5846.887,
+        "p99_ms": 5965.606,
+        "errors": 1,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 227.96,
+        "gw_cpu_pct": 111.57
+      },
+      "wave2_outbox_worker": {
+        "rps": 24.25,
+        "p50_ms": 2070.114,
+        "p95_ms": 2711.122,
+        "p99_ms": 2737.84,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 217.56,
+        "gw_cpu_pct": 106.79
+      },
+      "litellm": {
+        "rps": 37.35,
+        "p50_ms": 1196.718,
+        "p95_ms": 1581.7,
+        "p99_ms": 1611.445,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 505.17,
+        "gw_cpu_pct": 92.56
+      },
+      "delta_w2_vs_baseline_rps_pct": 186.8,
+      "delta_w2_vs_baseline_p50_pct": -39.8,
+      "delta_w2o_vs_baseline_rps_pct": 551.9,
+      "delta_w2o_vs_baseline_p50_pct": -74.1
     },
     {
       "file": "s2_basic_mock-20ms__raicentral__c1.json",
-      "scenario": "s2_basic_mock-20ms",
-      "concurrency": 1,
-      "before_rps": 5.57,
-      "after_rps": 6.38,
-      "rps_delta_pct": 14.5,
-      "before_p50_ms": 170.045,
-      "after_p50_ms": 145.043,
-      "p50_delta_pct": -14.7,
-      "before_p95_ms": 256.305,
-      "after_p95_ms": 221.403,
-      "p95_delta_pct": -13.6,
-      "before_p99_ms": 302.579,
-      "after_p99_ms": 324.078,
-      "before_errors": 0,
-      "after_errors": 0,
-      "before_intended_deny": 0,
-      "after_intended_deny": 0,
-      "before_gw_rss_mb_peak": 246.2,
-      "after_gw_rss_mb_peak": 227.21,
-      "before_gw_cpu_pct": 68.9,
-      "after_gw_cpu_pct": 74.31
+      "baseline": {
+        "rps": 5.57,
+        "p50_ms": 170.045,
+        "p95_ms": 256.305,
+        "p99_ms": 302.579,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 246.2,
+        "gw_cpu_pct": 68.9
+      },
+      "wave1": {
+        "rps": 6.38,
+        "p50_ms": 145.043,
+        "p95_ms": 221.403,
+        "p99_ms": 324.078,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 227.21,
+        "gw_cpu_pct": 74.31
+      },
+      "wave2_deferred_thread": {
+        "rps": 9.71,
+        "p50_ms": 93.447,
+        "p95_ms": 157.144,
+        "p99_ms": 282.6,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 227.96,
+        "gw_cpu_pct": 82.98
+      },
+      "wave2_outbox_worker": {
+        "rps": 12.65,
+        "p50_ms": 77.44,
+        "p95_ms": 95.03,
+        "p99_ms": 118.321,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 217.51,
+        "gw_cpu_pct": 37.92
+      },
+      "litellm": {
+        "rps": 17.41,
+        "p50_ms": 57.36,
+        "p95_ms": 71.795,
+        "p99_ms": 79.001,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 505.17,
+        "gw_cpu_pct": 43.97
+      },
+      "delta_w2_vs_baseline_rps_pct": 74.3,
+      "delta_w2_vs_baseline_p50_pct": -45.0,
+      "delta_w2o_vs_baseline_rps_pct": 127.1,
+      "delta_w2o_vs_baseline_p50_pct": -54.5
     },
     {
       "file": "s2_basic_mock-20ms__raicentral__c4.json",
-      "scenario": "s2_basic_mock-20ms",
-      "concurrency": 4,
-      "before_rps": 8.98,
-      "after_rps": 8.76,
-      "rps_delta_pct": -2.4,
-      "before_p50_ms": 434.435,
-      "after_p50_ms": 432.111,
-      "p50_delta_pct": -0.5,
-      "before_p95_ms": 548.388,
-      "after_p95_ms": 651.977,
-      "p95_delta_pct": 18.9,
-      "before_p99_ms": 612.872,
-      "after_p99_ms": 704.717,
-      "before_errors": 0,
-      "after_errors": 0,
-      "before_intended_deny": 0,
-      "after_intended_deny": 0,
-      "before_gw_rss_mb_peak": 235.73,
-      "after_gw_rss_mb_peak": 222.99,
-      "before_gw_cpu_pct": 113.38,
-      "after_gw_cpu_pct": 116.08
+      "baseline": {
+        "rps": 8.98,
+        "p50_ms": 434.435,
+        "p95_ms": 548.388,
+        "p99_ms": 612.872,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 235.73,
+        "gw_cpu_pct": 113.38
+      },
+      "wave1": {
+        "rps": 8.76,
+        "p50_ms": 432.111,
+        "p95_ms": 651.977,
+        "p99_ms": 704.717,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 222.99,
+        "gw_cpu_pct": 116.08
+      },
+      "wave2_deferred_thread": {
+        "rps": 12.12,
+        "p50_ms": 306.829,
+        "p95_ms": 480.678,
+        "p99_ms": 518.129,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 223.05,
+        "gw_cpu_pct": 111.62
+      },
+      "wave2_outbox_worker": {
+        "rps": 31.28,
+        "p50_ms": 123.017,
+        "p95_ms": 155.909,
+        "p99_ms": 165.763,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 216.91,
+        "gw_cpu_pct": 106.26
+      },
+      "litellm": {
+        "rps": 42.74,
+        "p50_ms": 84.901,
+        "p95_ms": 136.78,
+        "p99_ms": 151.095,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 505.17,
+        "gw_cpu_pct": 99.81
+      },
+      "delta_w2_vs_baseline_rps_pct": 35.0,
+      "delta_w2_vs_baseline_p50_pct": -29.4,
+      "delta_w2o_vs_baseline_rps_pct": 248.3,
+      "delta_w2o_vs_baseline_p50_pct": -71.7
     },
     {
       "file": "s2_basic_mock-20ms__raicentral__c16.json",
-      "scenario": "s2_basic_mock-20ms",
-      "concurrency": 16,
-      "before_rps": 7.69,
-      "after_rps": 8.14,
-      "rps_delta_pct": 5.9,
-      "before_p50_ms": 1924.934,
-      "after_p50_ms": 1903.621,
-      "p50_delta_pct": -1.1,
-      "before_p95_ms": 2992.331,
-      "after_p95_ms": 2390.856,
-      "p95_delta_pct": -20.1,
-      "before_p99_ms": 3239.12,
-      "after_p99_ms": 2531.951,
-      "before_errors": 0,
-      "after_errors": 0,
-      "before_intended_deny": 0,
-      "after_intended_deny": 0,
-      "before_gw_rss_mb_peak": 237.27,
-      "after_gw_rss_mb_peak": 223.68,
-      "before_gw_cpu_pct": 115.03,
-      "after_gw_cpu_pct": 114.22
+      "baseline": {
+        "rps": 7.69,
+        "p50_ms": 1924.934,
+        "p95_ms": 2992.331,
+        "p99_ms": 3239.12,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 237.27,
+        "gw_cpu_pct": 115.03
+      },
+      "wave1": {
+        "rps": 8.14,
+        "p50_ms": 1903.621,
+        "p95_ms": 2390.856,
+        "p99_ms": 2531.951,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 223.68,
+        "gw_cpu_pct": 114.22
+      },
+      "wave2_deferred_thread": {
+        "rps": 11.29,
+        "p50_ms": 1337.041,
+        "p95_ms": 1701.227,
+        "p99_ms": 1803.423,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 224.07,
+        "gw_cpu_pct": 111.69
+      },
+      "wave2_outbox_worker": {
+        "rps": 29.02,
+        "p50_ms": 535.083,
+        "p95_ms": 692.592,
+        "p99_ms": 725.453,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 217.54,
+        "gw_cpu_pct": 111.93
+      },
+      "litellm": {
+        "rps": 43.43,
+        "p50_ms": 347.405,
+        "p95_ms": 450.658,
+        "p99_ms": 542.118,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 505.18,
+        "gw_cpu_pct": 98.83
+      },
+      "delta_w2_vs_baseline_rps_pct": 46.8,
+      "delta_w2_vs_baseline_p50_pct": -30.5,
+      "delta_w2o_vs_baseline_rps_pct": 277.4,
+      "delta_w2o_vs_baseline_p50_pct": -72.2
     },
     {
       "file": "s2_basic_mock-20ms__raicentral__c32.json",
-      "scenario": "s2_basic_mock-20ms",
-      "concurrency": 32,
-      "before_rps": 7.35,
-      "after_rps": 7.78,
-      "rps_delta_pct": 5.9,
-      "before_p50_ms": 4155.331,
-      "after_p50_ms": 3655.103,
-      "p50_delta_pct": -12.0,
-      "before_p95_ms": 5433.344,
-      "after_p95_ms": 4926.854,
-      "p95_delta_pct": -9.3,
-      "before_p99_ms": 5573.589,
-      "after_p99_ms": 5466.173,
-      "before_errors": 0,
-      "after_errors": 0,
-      "before_intended_deny": 0,
-      "after_intended_deny": 0,
-      "before_gw_rss_mb_peak": 239.45,
-      "after_gw_rss_mb_peak": 225.13,
-      "before_gw_cpu_pct": 111.92,
-      "after_gw_cpu_pct": 113.24
+      "baseline": {
+        "rps": 7.35,
+        "p50_ms": 4155.331,
+        "p95_ms": 5433.344,
+        "p99_ms": 5573.589,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 239.45,
+        "gw_cpu_pct": 111.92
+      },
+      "wave1": {
+        "rps": 7.78,
+        "p50_ms": 3655.103,
+        "p95_ms": 4926.854,
+        "p99_ms": 5466.173,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 225.13,
+        "gw_cpu_pct": 113.24
+      },
+      "wave2_deferred_thread": {
+        "rps": 10.86,
+        "p50_ms": 2571.247,
+        "p95_ms": 3467.262,
+        "p99_ms": 3605.318,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 225.18,
+        "gw_cpu_pct": 109.8
+      },
+      "wave2_outbox_worker": {
+        "rps": 26.73,
+        "p50_ms": 1070.894,
+        "p95_ms": 1630.896,
+        "p99_ms": 1668.544,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 215.43,
+        "gw_cpu_pct": 105.83
+      },
+      "litellm": {
+        "rps": 42.63,
+        "p50_ms": 655.065,
+        "p95_ms": 1007.728,
+        "p99_ms": 1056.228,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 505.18,
+        "gw_cpu_pct": 95.4
+      },
+      "delta_w2_vs_baseline_rps_pct": 47.8,
+      "delta_w2_vs_baseline_p50_pct": -38.1,
+      "delta_w2o_vs_baseline_rps_pct": 263.7,
+      "delta_w2o_vs_baseline_p50_pct": -74.2
     },
     {
       "file": "s2_basic_mock-20ms__raicentral__c64.json",
-      "scenario": "s2_basic_mock-20ms",
-      "concurrency": 64,
-      "before_rps": 6.99,
-      "after_rps": 7.83,
-      "rps_delta_pct": 12.0,
-      "before_p50_ms": 6398.089,
-      "after_p50_ms": 5744.349,
-      "p50_delta_pct": -10.2,
-      "before_p95_ms": 7302.443,
-      "after_p95_ms": 6285.017,
-      "p95_delta_pct": -13.9,
-      "before_p99_ms": 7345.254,
-      "after_p99_ms": 6368.263,
-      "before_errors": 0,
-      "after_errors": 0,
-      "before_intended_deny": 0,
-      "after_intended_deny": 0,
-      "before_gw_rss_mb_peak": 242.02,
-      "after_gw_rss_mb_peak": 228.22,
-      "before_gw_cpu_pct": 111.64,
-      "after_gw_cpu_pct": 110.48
+      "baseline": {
+        "rps": 6.99,
+        "p50_ms": 6398.089,
+        "p95_ms": 7302.443,
+        "p99_ms": 7345.254,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 242.02,
+        "gw_cpu_pct": 111.64
+      },
+      "wave1": {
+        "rps": 7.83,
+        "p50_ms": 5744.349,
+        "p95_ms": 6285.017,
+        "p99_ms": 6368.263,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 228.22,
+        "gw_cpu_pct": 110.48
+      },
+      "wave2_deferred_thread": {
+        "rps": 10.62,
+        "p50_ms": 3918.745,
+        "p95_ms": 4620.431,
+        "p99_ms": 4661.599,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 226.64,
+        "gw_cpu_pct": 111.42
+      },
+      "wave2_outbox_worker": {
+        "rps": 25.17,
+        "p50_ms": 1580.18,
+        "p95_ms": 1962.657,
+        "p99_ms": 1992.22,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 218.49,
+        "gw_cpu_pct": 104.51
+      },
+      "litellm": {
+        "rps": 31.19,
+        "p50_ms": 1163.553,
+        "p95_ms": 1570.343,
+        "p99_ms": 1614.261,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 505.41,
+        "gw_cpu_pct": 92.64
+      },
+      "delta_w2_vs_baseline_rps_pct": 51.9,
+      "delta_w2_vs_baseline_p50_pct": -38.8,
+      "delta_w2o_vs_baseline_rps_pct": 260.1,
+      "delta_w2o_vs_baseline_p50_pct": -75.3
     }
   ],
   "s3": [
     {
       "file": "s3_stream__raicentral__c1.json",
-      "scenario": "s3_stream",
-      "concurrency": 1,
-      "before_rps": 2.15,
-      "after_rps": 2.16,
-      "rps_delta_pct": 0.5,
-      "before_p50_ms": 457.746,
-      "after_p50_ms": 453.452,
-      "p50_delta_pct": -0.9,
-      "before_p95_ms": 506.023,
-      "after_p95_ms": 552.144,
-      "p95_delta_pct": 9.1,
-      "before_p99_ms": 545.541,
-      "after_p99_ms": 617.646,
-      "before_errors": 0,
-      "after_errors": 0,
-      "before_intended_deny": 0,
-      "after_intended_deny": 0,
-      "before_gw_rss_mb_peak": 241.35,
-      "after_gw_rss_mb_peak": 227.89,
-      "before_gw_cpu_pct": 30.59,
-      "after_gw_cpu_pct": 28.4,
-      "before_ttft_p50_ms": 135.017,
-      "after_ttft_p50_ms": 118.249,
-      "ttft_p50_delta_pct": -12.4,
-      "before_ttft_p95_ms": 159.599,
-      "after_ttft_p95_ms": 196.334
+      "baseline": {
+        "rps": 2.15,
+        "p50_ms": 457.746,
+        "p95_ms": 506.023,
+        "p99_ms": 545.541,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 241.35,
+        "gw_cpu_pct": 30.59,
+        "ttft_p50_ms": 135.017,
+        "ttft_p95_ms": 159.599
+      },
+      "wave1": {
+        "rps": 2.16,
+        "p50_ms": 453.452,
+        "p95_ms": 552.144,
+        "p99_ms": 617.646,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 227.89,
+        "gw_cpu_pct": 28.4,
+        "ttft_p50_ms": 118.249,
+        "ttft_p95_ms": 196.334
+      },
+      "wave2_deferred_thread": {
+        "rps": 2.64,
+        "p50_ms": 377.162,
+        "p95_ms": 407.225,
+        "p99_ms": 440.856,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 225.95,
+        "gw_cpu_pct": 27.86,
+        "ttft_p50_ms": 67.276,
+        "ttft_p95_ms": 108.585
+      },
+      "wave2_outbox_worker": {
+        "rps": 2.62,
+        "p50_ms": 375.716,
+        "p95_ms": 426.428,
+        "p99_ms": 439.44,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 218.45,
+        "gw_cpu_pct": 12.78,
+        "ttft_p50_ms": 54.73,
+        "ttft_p95_ms": 91.466
+      },
+      "litellm": {
+        "rps": 2.79,
+        "p50_ms": 353.978,
+        "p95_ms": 384.942,
+        "p99_ms": 391.646,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 537.99,
+        "gw_cpu_pct": 15.64,
+        "ttft_p50_ms": 52.895,
+        "ttft_p95_ms": 61.092
+      },
+      "delta_w2_vs_baseline_rps_pct": 22.8,
+      "delta_w2_vs_baseline_p50_pct": -17.6,
+      "delta_w2o_vs_baseline_rps_pct": 21.9,
+      "delta_w2o_vs_baseline_p50_pct": -17.9
     },
     {
       "file": "s3_stream__raicentral__c4.json",
-      "scenario": "s3_stream",
-      "concurrency": 4,
-      "before_rps": 5.48,
-      "after_rps": 6.02,
-      "rps_delta_pct": 9.9,
-      "before_p50_ms": 721.594,
-      "after_p50_ms": 622.77,
-      "p50_delta_pct": -13.7,
-      "before_p95_ms": 873.625,
-      "after_p95_ms": 816.536,
-      "p95_delta_pct": -6.5,
-      "before_p99_ms": 882.02,
-      "after_p99_ms": 839.315,
-      "before_errors": 0,
-      "after_errors": 0,
-      "before_intended_deny": 0,
-      "after_intended_deny": 0,
-      "before_gw_rss_mb_peak": 241.5,
-      "after_gw_rss_mb_peak": 223.66,
-      "before_gw_cpu_pct": 76.47,
-      "after_gw_cpu_pct": 81.69,
-      "before_ttft_p50_ms": 318.623,
-      "after_ttft_p50_ms": 278.199,
-      "ttft_p50_delta_pct": -12.7,
-      "before_ttft_p95_ms": 409.159,
-      "after_ttft_p95_ms": 431.98
+      "baseline": {
+        "rps": 5.48,
+        "p50_ms": 721.594,
+        "p95_ms": 873.625,
+        "p99_ms": 882.02,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 241.5,
+        "gw_cpu_pct": 76.47,
+        "ttft_p50_ms": 318.623,
+        "ttft_p95_ms": 409.159
+      },
+      "wave1": {
+        "rps": 6.02,
+        "p50_ms": 622.77,
+        "p95_ms": 816.536,
+        "p99_ms": 839.315,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 223.66,
+        "gw_cpu_pct": 81.69,
+        "ttft_p50_ms": 278.199,
+        "ttft_p95_ms": 431.98
+      },
+      "wave2_deferred_thread": {
+        "rps": 7.88,
+        "p50_ms": 469.164,
+        "p95_ms": 579.469,
+        "p99_ms": 709.18,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 222.84,
+        "gw_cpu_pct": 76.59,
+        "ttft_p50_ms": 143.788,
+        "ttft_p95_ms": 236.14
+      },
+      "wave2_outbox_worker": {
+        "rps": 9.91,
+        "p50_ms": 393.697,
+        "p95_ms": 440.366,
+        "p99_ms": 454.148,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 218.16,
+        "gw_cpu_pct": 43.26,
+        "ttft_p50_ms": 76.195,
+        "ttft_p95_ms": 108.357
+      },
+      "litellm": {
+        "rps": 10.15,
+        "p50_ms": 372.87,
+        "p95_ms": 426.947,
+        "p99_ms": 462.926,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 538.05,
+        "gw_cpu_pct": 45.03,
+        "ttft_p50_ms": 78.352,
+        "ttft_p95_ms": 107.687
+      },
+      "delta_w2_vs_baseline_rps_pct": 43.8,
+      "delta_w2_vs_baseline_p50_pct": -35.0,
+      "delta_w2o_vs_baseline_rps_pct": 80.8,
+      "delta_w2o_vs_baseline_p50_pct": -45.4
     },
     {
       "file": "s3_stream__raicentral__c16.json",
-      "scenario": "s3_stream",
-      "concurrency": 16,
-      "before_rps": 7.71,
-      "after_rps": 8.05,
-      "rps_delta_pct": 4.4,
-      "before_p50_ms": 1950.131,
-      "after_p50_ms": 1813.905,
-      "p50_delta_pct": -7.0,
-      "before_p95_ms": 2507.848,
-      "after_p95_ms": 2453.883,
-      "p95_delta_pct": -2.2,
-      "before_p99_ms": 3034.992,
-      "after_p99_ms": 2549.163,
-      "before_errors": 0,
-      "after_errors": 0,
-      "before_intended_deny": 0,
-      "after_intended_deny": 0,
-      "before_gw_rss_mb_peak": 241.87,
-      "after_gw_rss_mb_peak": 225.25,
-      "before_gw_cpu_pct": 112.8,
-      "after_gw_cpu_pct": 113.26,
-      "before_ttft_p50_ms": 1378.794,
-      "after_ttft_p50_ms": 1097.979,
-      "ttft_p50_delta_pct": -20.4,
-      "before_ttft_p95_ms": 1692.638,
-      "after_ttft_p95_ms": 1631.906
+      "baseline": {
+        "rps": 7.71,
+        "p50_ms": 1950.131,
+        "p95_ms": 2507.848,
+        "p99_ms": 3034.992,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 241.87,
+        "gw_cpu_pct": 112.8,
+        "ttft_p50_ms": 1378.794,
+        "ttft_p95_ms": 1692.638
+      },
+      "wave1": {
+        "rps": 8.05,
+        "p50_ms": 1813.905,
+        "p95_ms": 2453.883,
+        "p99_ms": 2549.163,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 225.25,
+        "gw_cpu_pct": 113.26,
+        "ttft_p50_ms": 1097.979,
+        "ttft_p95_ms": 1631.906
+      },
+      "wave2_deferred_thread": {
+        "rps": 10.84,
+        "p50_ms": 1392.266,
+        "p95_ms": 1712.577,
+        "p99_ms": 1757.799,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 224.32,
+        "gw_cpu_pct": 113.27,
+        "ttft_p50_ms": 699.97,
+        "ttft_p95_ms": 1196.659
+      },
+      "wave2_outbox_worker": {
+        "rps": 25.05,
+        "p50_ms": 538.789,
+        "p95_ms": 686.54,
+        "p99_ms": 730.391,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 218.44,
+        "gw_cpu_pct": 102.17,
+        "ttft_p50_ms": 276.524,
+        "ttft_p95_ms": 337.919
+      },
+      "litellm": {
+        "rps": 24.24,
+        "p50_ms": 549.737,
+        "p95_ms": 784.707,
+        "p99_ms": 794.659,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 538.06,
+        "gw_cpu_pct": 90.75,
+        "ttft_p50_ms": 319.296,
+        "ttft_p95_ms": 423.339
+      },
+      "delta_w2_vs_baseline_rps_pct": 40.6,
+      "delta_w2_vs_baseline_p50_pct": -28.6,
+      "delta_w2o_vs_baseline_rps_pct": 224.9,
+      "delta_w2o_vs_baseline_p50_pct": -72.4
     },
     {
       "file": "s3_stream__raicentral__c32.json",
-      "scenario": "s3_stream",
-      "concurrency": 32,
-      "before_rps": 7.3,
-      "after_rps": 9.69,
-      "rps_delta_pct": 32.7,
-      "before_p50_ms": 3963.463,
-      "after_p50_ms": 3401.822,
-      "p50_delta_pct": -14.2,
-      "before_p95_ms": 5391.295,
-      "after_p95_ms": 4436.501,
-      "p95_delta_pct": -17.7,
-      "before_p99_ms": 6206.963,
-      "after_p99_ms": 4940.345,
-      "before_errors": 0,
-      "after_errors": 63,
-      "before_intended_deny": 0,
-      "after_intended_deny": 0,
-      "before_gw_rss_mb_peak": 240.29,
-      "after_gw_rss_mb_peak": 227.05,
-      "before_gw_cpu_pct": 112.57,
-      "after_gw_cpu_pct": 113.04,
-      "before_ttft_p50_ms": 2897.967,
-      "after_ttft_p50_ms": 2185.01,
-      "ttft_p50_delta_pct": -24.6,
-      "before_ttft_p95_ms": 3579.05,
-      "after_ttft_p95_ms": 3041.894
+      "baseline": {
+        "rps": 7.3,
+        "p50_ms": 3963.463,
+        "p95_ms": 5391.295,
+        "p99_ms": 6206.963,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 240.29,
+        "gw_cpu_pct": 112.57,
+        "ttft_p50_ms": 2897.967,
+        "ttft_p95_ms": 3579.05
+      },
+      "wave1": {
+        "rps": 9.69,
+        "p50_ms": 3401.822,
+        "p95_ms": 4436.501,
+        "p99_ms": 4940.345,
+        "errors": 63,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 227.05,
+        "gw_cpu_pct": 113.04,
+        "ttft_p50_ms": 2185.01,
+        "ttft_p95_ms": 3041.894
+      },
+      "wave2_deferred_thread": {
+        "rps": 15.09,
+        "p50_ms": 2199.146,
+        "p95_ms": 2830.366,
+        "p99_ms": 3071.631,
+        "errors": 69,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 225.83,
+        "gw_cpu_pct": 108.6,
+        "ttft_p50_ms": 1395.739,
+        "ttft_p95_ms": 1895.409
+      },
+      "wave2_outbox_worker": {
+        "rps": 29.35,
+        "p50_ms": 1051.303,
+        "p95_ms": 1551.327,
+        "p99_ms": 1608.329,
+        "errors": 61,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 219.96,
+        "gw_cpu_pct": 105.26,
+        "ttft_p50_ms": 667.302,
+        "ttft_p95_ms": 1061.473
+      },
+      "litellm": {
+        "rps": 25.8,
+        "p50_ms": 1081.395,
+        "p95_ms": 1645.905,
+        "p99_ms": 1771.003,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 538.21,
+        "gw_cpu_pct": 97.13,
+        "ttft_p50_ms": 737.399,
+        "ttft_p95_ms": 1252.352
+      },
+      "delta_w2_vs_baseline_rps_pct": 106.7,
+      "delta_w2_vs_baseline_p50_pct": -44.5,
+      "delta_w2o_vs_baseline_rps_pct": 302.1,
+      "delta_w2o_vs_baseline_p50_pct": -73.5
     }
   ],
   "s4": [
     {
       "file": "s4_governed_mock-fast__raicentral__c1.json",
-      "scenario": "s4_governed_mock-fast",
-      "concurrency": 1,
-      "before_rps": 6.55,
-      "after_rps": 6.83,
-      "rps_delta_pct": 4.3,
-      "before_p50_ms": 145.904,
-      "after_p50_ms": 134.013,
-      "p50_delta_pct": -8.1,
-      "before_p95_ms": 184.822,
-      "after_p95_ms": 244.134,
-      "p95_delta_pct": 32.1,
-      "before_p99_ms": 261.121,
-      "after_p99_ms": 302.879,
-      "before_errors": 0,
-      "after_errors": 0,
-      "before_intended_deny": 0,
-      "after_intended_deny": 0,
-      "before_gw_rss_mb_peak": 239.34,
-      "after_gw_rss_mb_peak": 226.67,
-      "before_gw_cpu_pct": 81.44,
-      "after_gw_cpu_pct": 83.23
-    },
-    {
-      "file": "s4_governed_mock-fast__raicentral__c16.json",
-      "scenario": "s4_governed_mock-fast",
-      "concurrency": 16,
-      "before_rps": 8.14,
-      "after_rps": 7.77,
-      "rps_delta_pct": -4.5,
-      "before_p50_ms": 1861.973,
-      "after_p50_ms": 1924.212,
-      "p50_delta_pct": 3.3,
-      "before_p95_ms": 2608.147,
-      "after_p95_ms": 2719.436,
-      "p95_delta_pct": 4.3,
-      "before_p99_ms": 2741.429,
-      "after_p99_ms": 2855.636,
-      "before_errors": 0,
-      "after_errors": 0,
-      "before_intended_deny": 0,
-      "after_intended_deny": 0,
-      "before_gw_rss_mb_peak": 236.53,
-      "after_gw_rss_mb_peak": 224.07,
-      "before_gw_cpu_pct": 116.14,
-      "after_gw_cpu_pct": 116.35
-    },
-    {
-      "file": "s4_governed_mock-fast__raicentral__c32.json",
-      "scenario": "s4_governed_mock-fast",
-      "concurrency": 32,
-      "before_rps": 7.58,
-      "after_rps": 7.13,
-      "rps_delta_pct": -5.9,
-      "before_p50_ms": 3932.135,
-      "after_p50_ms": 3666.951,
-      "p50_delta_pct": -6.7,
-      "before_p95_ms": 5310.941,
-      "after_p95_ms": 5284.546,
-      "p95_delta_pct": -0.5,
-      "before_p99_ms": 5410.659,
-      "after_p99_ms": 5333.53,
-      "before_errors": 0,
-      "after_errors": 0,
-      "before_intended_deny": 0,
-      "after_intended_deny": 0,
-      "before_gw_rss_mb_peak": 238.92,
-      "after_gw_rss_mb_peak": 225.94,
-      "before_gw_cpu_pct": 113.35,
-      "after_gw_cpu_pct": 113.07
+      "baseline": {
+        "rps": 6.55,
+        "p50_ms": 145.904,
+        "p95_ms": 184.822,
+        "p99_ms": 261.121,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 239.34,
+        "gw_cpu_pct": 81.44
+      },
+      "wave1": {
+        "rps": 6.83,
+        "p50_ms": 134.013,
+        "p95_ms": 244.134,
+        "p99_ms": 302.879,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 226.67,
+        "gw_cpu_pct": 83.23
+      },
+      "wave2_deferred_thread": {
+        "rps": 9.67,
+        "p50_ms": 97.745,
+        "p95_ms": 133.432,
+        "p99_ms": 225.828,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 225.84,
+        "gw_cpu_pct": 93.81
+      },
+      "wave2_outbox_worker": {
+        "rps": 18.68,
+        "p50_ms": 51.707,
+        "p95_ms": 60.902,
+        "p99_ms": 88.429,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 215.47,
+        "gw_cpu_pct": 70.75
+      },
+      "litellm": null,
+      "delta_w2_vs_baseline_rps_pct": 47.6,
+      "delta_w2_vs_baseline_p50_pct": -33.0,
+      "delta_w2o_vs_baseline_rps_pct": 185.2,
+      "delta_w2o_vs_baseline_p50_pct": -64.6
     },
     {
       "file": "s4_governed_mock-fast__raicentral__c4.json",
-      "scenario": "s4_governed_mock-fast",
-      "concurrency": 4,
-      "before_rps": 8.23,
-      "after_rps": 8.08,
-      "rps_delta_pct": -1.8,
-      "before_p50_ms": 475.363,
-      "after_p50_ms": 468.6,
-      "p50_delta_pct": -1.4,
-      "before_p95_ms": 587.262,
-      "after_p95_ms": 664.732,
-      "p95_delta_pct": 13.2,
-      "before_p99_ms": 691.183,
-      "after_p99_ms": 715.597,
-      "before_errors": 0,
-      "after_errors": 0,
-      "before_intended_deny": 0,
-      "after_intended_deny": 0,
-      "before_gw_rss_mb_peak": 239.46,
-      "after_gw_rss_mb_peak": 222.42,
-      "before_gw_cpu_pct": 114.88,
-      "after_gw_cpu_pct": 114.5
+      "baseline": {
+        "rps": 8.23,
+        "p50_ms": 475.363,
+        "p95_ms": 587.262,
+        "p99_ms": 691.183,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 239.46,
+        "gw_cpu_pct": 114.88
+      },
+      "wave1": {
+        "rps": 8.08,
+        "p50_ms": 468.6,
+        "p95_ms": 664.732,
+        "p99_ms": 715.597,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 222.42,
+        "gw_cpu_pct": 114.5
+      },
+      "wave2_deferred_thread": {
+        "rps": 10.75,
+        "p50_ms": 353.601,
+        "p95_ms": 507.35,
+        "p99_ms": 541.431,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 225.41,
+        "gw_cpu_pct": 112.59
+      },
+      "wave2_outbox_worker": {
+        "rps": 24.66,
+        "p50_ms": 156.043,
+        "p95_ms": 188.519,
+        "p99_ms": 200.839,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 215.51,
+        "gw_cpu_pct": 115.57
+      },
+      "litellm": null,
+      "delta_w2_vs_baseline_rps_pct": 30.6,
+      "delta_w2_vs_baseline_p50_pct": -25.6,
+      "delta_w2o_vs_baseline_rps_pct": 199.6,
+      "delta_w2o_vs_baseline_p50_pct": -67.2
+    },
+    {
+      "file": "s4_governed_mock-fast__raicentral__c16.json",
+      "baseline": {
+        "rps": 8.14,
+        "p50_ms": 1861.973,
+        "p95_ms": 2608.147,
+        "p99_ms": 2741.429,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 236.53,
+        "gw_cpu_pct": 116.14
+      },
+      "wave1": {
+        "rps": 7.77,
+        "p50_ms": 1924.212,
+        "p95_ms": 2719.436,
+        "p99_ms": 2855.636,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 224.07,
+        "gw_cpu_pct": 116.35
+      },
+      "wave2_deferred_thread": {
+        "rps": 10.37,
+        "p50_ms": 1445.944,
+        "p95_ms": 1856.604,
+        "p99_ms": 1974.219,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 225.86,
+        "gw_cpu_pct": 112.7
+      },
+      "wave2_outbox_worker": {
+        "rps": 23.74,
+        "p50_ms": 633.091,
+        "p95_ms": 841.253,
+        "p99_ms": 891.96,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 216.71,
+        "gw_cpu_pct": 120.25
+      },
+      "litellm": null,
+      "delta_w2_vs_baseline_rps_pct": 27.4,
+      "delta_w2_vs_baseline_p50_pct": -22.3,
+      "delta_w2o_vs_baseline_rps_pct": 191.6,
+      "delta_w2o_vs_baseline_p50_pct": -66.0
+    },
+    {
+      "file": "s4_governed_mock-fast__raicentral__c32.json",
+      "baseline": {
+        "rps": 7.58,
+        "p50_ms": 3932.135,
+        "p95_ms": 5310.941,
+        "p99_ms": 5410.659,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 238.92,
+        "gw_cpu_pct": 113.35
+      },
+      "wave1": {
+        "rps": 7.13,
+        "p50_ms": 3666.951,
+        "p95_ms": 5284.546,
+        "p99_ms": 5333.53,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 225.94,
+        "gw_cpu_pct": 113.07
+      },
+      "wave2_deferred_thread": {
+        "rps": 9.95,
+        "p50_ms": 2771.112,
+        "p95_ms": 3692.299,
+        "p99_ms": 3778.974,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 225.93,
+        "gw_cpu_pct": 112.88
+      },
+      "wave2_outbox_worker": {
+        "rps": 20.28,
+        "p50_ms": 1407.282,
+        "p95_ms": 2069.518,
+        "p99_ms": 2126.713,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": 218.77,
+        "gw_cpu_pct": 105.91
+      },
+      "litellm": null,
+      "delta_w2_vs_baseline_rps_pct": 31.3,
+      "delta_w2_vs_baseline_p50_pct": -29.5,
+      "delta_w2o_vs_baseline_rps_pct": 167.5,
+      "delta_w2o_vs_baseline_p50_pct": -64.2
     }
   ],
   "s5": {
-    "s5_routing__raicentral.json": {
-      "before": {
-        "primary_429": {
-          "calls": [
-            {
-              "call": 1,
-              "status": 429,
-              "latency_ms": 710.14
-            },
-            {
-              "call": 2,
-              "status": 429,
-              "latency_ms": 818.08
-            },
-            {
-              "call": 3,
-              "status": 429,
-              "latency_ms": 819.58
-            },
-            {
-              "call": 4,
-              "status": 429,
-              "latency_ms": 763.54
-            },
-            {
-              "call": 5,
-              "status": 429,
-              "latency_ms": 732.44
-            }
-          ],
-          "mock_counters": {
-            "route:default": 15,
-            "model:mock-429": 15,
-            "total": 15,
-            "fault:429": 15
+    "baseline": {
+      "primary_429": {
+        "calls": [
+          {
+            "call": 1,
+            "status": 429,
+            "latency_ms": 710.14
+          },
+          {
+            "call": 2,
+            "status": 429,
+            "latency_ms": 818.08
+          },
+          {
+            "call": 3,
+            "status": 429,
+            "latency_ms": 819.58
+          },
+          {
+            "call": 4,
+            "status": 429,
+            "latency_ms": 763.54
+          },
+          {
+            "call": 5,
+            "status": 429,
+            "latency_ms": 732.44
           }
-        },
-        "primary_503": {
-          "calls": [
-            {
-              "call": 1,
-              "status": 200,
-              "latency_ms": 920.71
-            },
-            {
-              "call": 2,
-              "status": 200,
-              "latency_ms": 870.19
-            },
-            {
-              "call": 3,
-              "status": 200,
-              "latency_ms": 167.96
-            },
-            {
-              "call": 4,
-              "status": 200,
-              "latency_ms": 133.93
-            },
-            {
-              "call": 5,
-              "status": 200,
-              "latency_ms": 186.94
-            }
-          ],
-          "mock_counters": {
-            "route:default": 11,
-            "model:mock-503": 6,
-            "total": 11,
-            "fault:503": 6,
-            "model:mock-fallback": 5,
-            "fallback:ok": 5
-          }
-        },
-        "primary_timeout": {
-          "calls": [
-            {
-              "call": 1,
-              "status": 200,
-              "latency_ms": 1233.83
-            },
-            {
-              "call": 2,
-              "status": 200,
-              "latency_ms": 1392.96
-            },
-            {
-              "call": 3,
-              "status": 200,
-              "latency_ms": 157.75
-            },
-            {
-              "call": 4,
-              "status": 200,
-              "latency_ms": 185.3
-            },
-            {
-              "call": 5,
-              "status": 200,
-              "latency_ms": 166.4
-            }
-          ],
-          "mock_counters": {
-            "route:default": 7,
-            "model:mock-timeout": 2,
-            "total": 7,
-            "fault:timeout": 2,
-            "model:mock-fallback": 5,
-            "fallback:ok": 5
-          }
+        ],
+        "mock_counters": {
+          "route:default": 15,
+          "model:mock-429": 15,
+          "total": 15,
+          "fault:429": 15
         }
       },
-      "after": {
-        "primary_429": {
-          "calls": [
-            {
-              "call": 1,
-              "status": 200,
-              "latency_ms": 1175.51
-            },
-            {
-              "call": 2,
-              "status": 200,
-              "latency_ms": 388.32
-            },
-            {
-              "call": 3,
-              "status": 200,
-              "latency_ms": 274.44
-            },
-            {
-              "call": 4,
-              "status": 200,
-              "latency_ms": 197.67
-            },
-            {
-              "call": 5,
-              "status": 200,
-              "latency_ms": 151.52
-            }
-          ],
-          "mock_counters": {
-            "route:default": 8,
-            "model:mock-429": 3,
-            "total": 8,
-            "fault:429": 3,
-            "model:mock-fallback": 5,
-            "fallback:ok": 5
+      "primary_503": {
+        "calls": [
+          {
+            "call": 1,
+            "status": 200,
+            "latency_ms": 920.71
+          },
+          {
+            "call": 2,
+            "status": 200,
+            "latency_ms": 870.19
+          },
+          {
+            "call": 3,
+            "status": 200,
+            "latency_ms": 167.96
+          },
+          {
+            "call": 4,
+            "status": 200,
+            "latency_ms": 133.93
+          },
+          {
+            "call": 5,
+            "status": 200,
+            "latency_ms": 186.94
           }
-        },
-        "primary_503": {
-          "calls": [
-            {
-              "call": 1,
-              "status": 200,
-              "latency_ms": 241.04
-            },
-            {
-              "call": 2,
-              "status": 200,
-              "latency_ms": 251.6
-            },
-            {
-              "call": 3,
-              "status": 200,
-              "latency_ms": 409.98
-            },
-            {
-              "call": 4,
-              "status": 200,
-              "latency_ms": 140.02
-            },
-            {
-              "call": 5,
-              "status": 200,
-              "latency_ms": 137.08
-            }
-          ],
-          "mock_counters": {
-            "route:default": 8,
-            "model:mock-503": 3,
-            "total": 8,
-            "fault:503": 3,
-            "model:mock-fallback": 5,
-            "fallback:ok": 5
+        ],
+        "mock_counters": {
+          "route:default": 11,
+          "model:mock-503": 6,
+          "total": 11,
+          "fault:503": 6,
+          "model:mock-fallback": 5,
+          "fallback:ok": 5
+        }
+      },
+      "primary_timeout": {
+        "calls": [
+          {
+            "call": 1,
+            "status": 200,
+            "latency_ms": 1233.83
+          },
+          {
+            "call": 2,
+            "status": 200,
+            "latency_ms": 1392.96
+          },
+          {
+            "call": 3,
+            "status": 200,
+            "latency_ms": 157.75
+          },
+          {
+            "call": 4,
+            "status": 200,
+            "latency_ms": 185.3
+          },
+          {
+            "call": 5,
+            "status": 200,
+            "latency_ms": 166.4
           }
-        },
-        "primary_timeout": {
-          "calls": [
-            {
-              "call": 1,
-              "status": 200,
-              "latency_ms": 1252.3
-            },
-            {
-              "call": 2,
-              "status": 200,
-              "latency_ms": 1351.6
-            },
-            {
-              "call": 3,
-              "status": 200,
-              "latency_ms": 1228.82
-            },
-            {
-              "call": 4,
-              "status": 200,
-              "latency_ms": 139.27
-            },
-            {
-              "call": 5,
-              "status": 200,
-              "latency_ms": 140.84
-            }
-          ],
-          "mock_counters": {
-            "route:default": 8,
-            "model:mock-timeout": 3,
-            "total": 8,
-            "fault:timeout": 3,
-            "model:mock-fallback": 5,
-            "fallback:ok": 5
+        ],
+        "mock_counters": {
+          "route:default": 7,
+          "model:mock-timeout": 2,
+          "total": 7,
+          "fault:timeout": 2,
+          "model:mock-fallback": 5,
+          "fallback:ok": 5
+        }
+      }
+    },
+    "wave1": {
+      "primary_429": {
+        "calls": [
+          {
+            "call": 1,
+            "status": 200,
+            "latency_ms": 1175.51
+          },
+          {
+            "call": 2,
+            "status": 200,
+            "latency_ms": 388.32
+          },
+          {
+            "call": 3,
+            "status": 200,
+            "latency_ms": 274.44
+          },
+          {
+            "call": 4,
+            "status": 200,
+            "latency_ms": 197.67
+          },
+          {
+            "call": 5,
+            "status": 200,
+            "latency_ms": 151.52
           }
+        ],
+        "mock_counters": {
+          "route:default": 8,
+          "model:mock-429": 3,
+          "total": 8,
+          "fault:429": 3,
+          "model:mock-fallback": 5,
+          "fallback:ok": 5
+        }
+      },
+      "primary_503": {
+        "calls": [
+          {
+            "call": 1,
+            "status": 200,
+            "latency_ms": 241.04
+          },
+          {
+            "call": 2,
+            "status": 200,
+            "latency_ms": 251.6
+          },
+          {
+            "call": 3,
+            "status": 200,
+            "latency_ms": 409.98
+          },
+          {
+            "call": 4,
+            "status": 200,
+            "latency_ms": 140.02
+          },
+          {
+            "call": 5,
+            "status": 200,
+            "latency_ms": 137.08
+          }
+        ],
+        "mock_counters": {
+          "route:default": 8,
+          "model:mock-503": 3,
+          "total": 8,
+          "fault:503": 3,
+          "model:mock-fallback": 5,
+          "fallback:ok": 5
+        }
+      },
+      "primary_timeout": {
+        "calls": [
+          {
+            "call": 1,
+            "status": 200,
+            "latency_ms": 1252.3
+          },
+          {
+            "call": 2,
+            "status": 200,
+            "latency_ms": 1351.6
+          },
+          {
+            "call": 3,
+            "status": 200,
+            "latency_ms": 1228.82
+          },
+          {
+            "call": 4,
+            "status": 200,
+            "latency_ms": 139.27
+          },
+          {
+            "call": 5,
+            "status": 200,
+            "latency_ms": 140.84
+          }
+        ],
+        "mock_counters": {
+          "route:default": 8,
+          "model:mock-timeout": 3,
+          "total": 8,
+          "fault:timeout": 3,
+          "model:mock-fallback": 5,
+          "fallback:ok": 5
+        }
+      }
+    },
+    "wave2": {
+      "primary_429": {
+        "calls": [
+          {
+            "call": 1,
+            "status": 200,
+            "latency_ms": 932.37
+          },
+          {
+            "call": 2,
+            "status": 200,
+            "latency_ms": 300.55
+          },
+          {
+            "call": 3,
+            "status": 200,
+            "latency_ms": 208.43
+          },
+          {
+            "call": 4,
+            "status": 200,
+            "latency_ms": 117.06
+          },
+          {
+            "call": 5,
+            "status": 200,
+            "latency_ms": 89.68
+          }
+        ],
+        "mock_counters": {
+          "route:default": 8,
+          "model:mock-429": 3,
+          "total": 8,
+          "fault:429": 3,
+          "model:mock-fallback": 5,
+          "fallback:ok": 5
+        }
+      },
+      "primary_503": {
+        "calls": [
+          {
+            "call": 1,
+            "status": 200,
+            "latency_ms": 248.86
+          },
+          {
+            "call": 2,
+            "status": 200,
+            "latency_ms": 188.83
+          },
+          {
+            "call": 3,
+            "status": 200,
+            "latency_ms": 197.35
+          },
+          {
+            "call": 4,
+            "status": 200,
+            "latency_ms": 260.01
+          },
+          {
+            "call": 5,
+            "status": 200,
+            "latency_ms": 100.77
+          }
+        ],
+        "mock_counters": {
+          "route:default": 8,
+          "model:mock-503": 3,
+          "total": 8,
+          "fault:503": 3,
+          "model:mock-fallback": 5,
+          "fallback:ok": 5
+        }
+      },
+      "primary_timeout": {
+        "calls": [
+          {
+            "call": 1,
+            "status": 200,
+            "latency_ms": 1201.75
+          },
+          {
+            "call": 2,
+            "status": 200,
+            "latency_ms": 1186.96
+          },
+          {
+            "call": 3,
+            "status": 200,
+            "latency_ms": 1151.01
+          },
+          {
+            "call": 4,
+            "status": 200,
+            "latency_ms": 101.4
+          },
+          {
+            "call": 5,
+            "status": 200,
+            "latency_ms": 106.32
+          }
+        ],
+        "mock_counters": {
+          "route:default": 8,
+          "model:mock-timeout": 3,
+          "total": 8,
+          "fault:timeout": 3,
+          "model:mock-fallback": 5,
+          "fallback:ok": 5
         }
       }
     }
@@ -688,445 +1377,724 @@
   "s6": [
     {
       "file": "s6_tool_allow_refund__raicentral__c1.json",
-      "scenario": "s6_tool_allow_refund",
-      "concurrency": 1,
-      "before_rps": 7.14,
-      "after_rps": 6.31,
-      "rps_delta_pct": -11.6,
-      "before_p50_ms": 133.786,
-      "after_p50_ms": 144.384,
-      "p50_delta_pct": 7.9,
-      "before_p95_ms": 199.563,
-      "after_p95_ms": 268.395,
-      "p95_delta_pct": 34.5,
-      "before_p99_ms": 246.032,
-      "after_p99_ms": 369.894,
-      "before_errors": 0,
-      "after_errors": 0,
-      "before_intended_deny": 0,
-      "after_intended_deny": 0,
-      "before_gw_rss_mb_peak": null,
-      "after_gw_rss_mb_peak": null,
-      "before_gw_cpu_pct": null,
-      "after_gw_cpu_pct": null
+      "baseline": {
+        "rps": 7.14,
+        "p50_ms": 133.786,
+        "p95_ms": 199.563,
+        "p99_ms": 246.032,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": null,
+        "gw_cpu_pct": null
+      },
+      "wave1": {
+        "rps": 6.31,
+        "p50_ms": 144.384,
+        "p95_ms": 268.395,
+        "p99_ms": 369.894,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": null,
+        "gw_cpu_pct": null
+      },
+      "wave2_deferred_thread": {
+        "rps": 7.54,
+        "p50_ms": 114.608,
+        "p95_ms": 227.905,
+        "p99_ms": 373.365,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": null,
+        "gw_cpu_pct": null
+      },
+      "wave2_outbox_worker": null,
+      "litellm": {
+        "rps": 32.2,
+        "p50_ms": 30.124,
+        "p95_ms": 36.668,
+        "p99_ms": 39.066,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": null,
+        "gw_cpu_pct": null
+      },
+      "delta_w2_vs_baseline_rps_pct": 5.6,
+      "delta_w2_vs_baseline_p50_pct": -14.3,
+      "delta_w2o_vs_baseline_rps_pct": null,
+      "delta_w2o_vs_baseline_p50_pct": null
     },
     {
       "file": "s6_tool_allow_refund__raicentral__c4.json",
-      "scenario": "s6_tool_allow_refund",
-      "concurrency": 4,
-      "before_rps": 10.26,
-      "after_rps": 10.33,
-      "rps_delta_pct": 0.7,
-      "before_p50_ms": 358.983,
-      "after_p50_ms": 367.729,
-      "p50_delta_pct": 2.4,
-      "before_p95_ms": 559.506,
-      "after_p95_ms": 563.602,
-      "p95_delta_pct": 0.7,
-      "before_p99_ms": 602.135,
-      "after_p99_ms": 642.399,
-      "before_errors": 0,
-      "after_errors": 0,
-      "before_intended_deny": 0,
-      "after_intended_deny": 0,
-      "before_gw_rss_mb_peak": null,
-      "after_gw_rss_mb_peak": null,
-      "before_gw_cpu_pct": null,
-      "after_gw_cpu_pct": null
+      "baseline": {
+        "rps": 10.26,
+        "p50_ms": 358.983,
+        "p95_ms": 559.506,
+        "p99_ms": 602.135,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": null,
+        "gw_cpu_pct": null
+      },
+      "wave1": {
+        "rps": 10.33,
+        "p50_ms": 367.729,
+        "p95_ms": 563.602,
+        "p99_ms": 642.399,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": null,
+        "gw_cpu_pct": null
+      },
+      "wave2_deferred_thread": {
+        "rps": 12.23,
+        "p50_ms": 318.208,
+        "p95_ms": 455.901,
+        "p99_ms": 482.282,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": null,
+        "gw_cpu_pct": null
+      },
+      "wave2_outbox_worker": null,
+      "litellm": {
+        "rps": 38.69,
+        "p50_ms": 100.649,
+        "p95_ms": 115.414,
+        "p99_ms": 116.791,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": null,
+        "gw_cpu_pct": null
+      },
+      "delta_w2_vs_baseline_rps_pct": 19.2,
+      "delta_w2_vs_baseline_p50_pct": -11.4,
+      "delta_w2o_vs_baseline_rps_pct": null,
+      "delta_w2o_vs_baseline_p50_pct": null
     },
     {
       "file": "s6_tool_allow_refund__raicentral__c16.json",
-      "scenario": "s6_tool_allow_refund",
-      "concurrency": 16,
-      "before_rps": 13.86,
-      "after_rps": 15.98,
-      "rps_delta_pct": 15.3,
-      "before_p50_ms": 1085.766,
-      "after_p50_ms": 917.175,
-      "p50_delta_pct": -15.5,
-      "before_p95_ms": 1328.475,
-      "after_p95_ms": 1165.663,
-      "p95_delta_pct": -12.3,
-      "before_p99_ms": 1404.575,
-      "after_p99_ms": 1256.611,
-      "before_errors": 0,
-      "after_errors": 0,
-      "before_intended_deny": 0,
-      "after_intended_deny": 0,
-      "before_gw_rss_mb_peak": null,
-      "after_gw_rss_mb_peak": null,
-      "before_gw_cpu_pct": null,
-      "after_gw_cpu_pct": null
+      "baseline": {
+        "rps": 13.86,
+        "p50_ms": 1085.766,
+        "p95_ms": 1328.475,
+        "p99_ms": 1404.575,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": null,
+        "gw_cpu_pct": null
+      },
+      "wave1": {
+        "rps": 15.98,
+        "p50_ms": 917.175,
+        "p95_ms": 1165.663,
+        "p99_ms": 1256.611,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": null,
+        "gw_cpu_pct": null
+      },
+      "wave2_deferred_thread": {
+        "rps": 18.08,
+        "p50_ms": 826.617,
+        "p95_ms": 1039.96,
+        "p99_ms": 1089.135,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": null,
+        "gw_cpu_pct": null
+      },
+      "wave2_outbox_worker": null,
+      "litellm": {
+        "rps": 37.89,
+        "p50_ms": 391.489,
+        "p95_ms": 411.249,
+        "p99_ms": 413.661,
+        "errors": 0,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": null,
+        "gw_cpu_pct": null
+      },
+      "delta_w2_vs_baseline_rps_pct": 30.4,
+      "delta_w2_vs_baseline_p50_pct": -23.9,
+      "delta_w2o_vs_baseline_rps_pct": null,
+      "delta_w2o_vs_baseline_p50_pct": null
     },
     {
       "file": "s6_tool_deny_merchant__raicentral__c1.json",
-      "scenario": "s6_tool_deny_merchant",
-      "concurrency": 1,
-      "before_rps": 2.23,
-      "after_rps": 3.66,
-      "rps_delta_pct": 64.1,
-      "before_p50_ms": 455.876,
-      "after_p50_ms": 306.747,
-      "p50_delta_pct": -32.7,
-      "before_p95_ms": 696.841,
-      "after_p95_ms": 476.142,
-      "p95_delta_pct": -31.7,
-      "before_p99_ms": 752.519,
-      "after_p99_ms": 575.242,
-      "before_errors": 0,
-      "after_errors": 0,
-      "before_intended_deny": 96,
-      "after_intended_deny": 96,
-      "before_gw_rss_mb_peak": null,
-      "after_gw_rss_mb_peak": null,
-      "before_gw_cpu_pct": null,
-      "after_gw_cpu_pct": null
+      "baseline": {
+        "rps": 2.23,
+        "p50_ms": 455.876,
+        "p95_ms": 696.841,
+        "p99_ms": 752.519,
+        "errors": 0,
+        "intended_deny": 96,
+        "gw_rss_mb_peak": null,
+        "gw_cpu_pct": null
+      },
+      "wave1": {
+        "rps": 3.66,
+        "p50_ms": 306.747,
+        "p95_ms": 476.142,
+        "p99_ms": 575.242,
+        "errors": 0,
+        "intended_deny": 96,
+        "gw_rss_mb_peak": null,
+        "gw_cpu_pct": null
+      },
+      "wave2_deferred_thread": {
+        "rps": 5.08,
+        "p50_ms": 154.813,
+        "p95_ms": 498.761,
+        "p99_ms": 550.353,
+        "errors": 0,
+        "intended_deny": 96,
+        "gw_rss_mb_peak": null,
+        "gw_cpu_pct": null
+      },
+      "wave2_outbox_worker": null,
+      "litellm": null,
+      "delta_w2_vs_baseline_rps_pct": 127.8,
+      "delta_w2_vs_baseline_p50_pct": -66.0,
+      "delta_w2o_vs_baseline_rps_pct": null,
+      "delta_w2o_vs_baseline_p50_pct": null
     },
     {
       "file": "s6_tool_deny_merchant__raicentral__c4.json",
-      "scenario": "s6_tool_deny_merchant",
-      "concurrency": 4,
-      "before_rps": 3.04,
-      "after_rps": 6.32,
-      "rps_delta_pct": 107.9,
-      "before_p50_ms": 1247.067,
-      "after_p50_ms": 573.945,
-      "p50_delta_pct": -54.0,
-      "before_p95_ms": 1576.194,
-      "after_p95_ms": 806.732,
-      "p95_delta_pct": -48.8,
-      "before_p99_ms": 1708.713,
-      "after_p99_ms": 868.278,
-      "before_errors": 0,
-      "after_errors": 0,
-      "before_intended_deny": 96,
-      "after_intended_deny": 96,
-      "before_gw_rss_mb_peak": null,
-      "after_gw_rss_mb_peak": null,
-      "before_gw_cpu_pct": null,
-      "after_gw_cpu_pct": null
+      "baseline": {
+        "rps": 3.04,
+        "p50_ms": 1247.067,
+        "p95_ms": 1576.194,
+        "p99_ms": 1708.713,
+        "errors": 0,
+        "intended_deny": 96,
+        "gw_rss_mb_peak": null,
+        "gw_cpu_pct": null
+      },
+      "wave1": {
+        "rps": 6.32,
+        "p50_ms": 573.945,
+        "p95_ms": 806.732,
+        "p99_ms": 868.278,
+        "errors": 0,
+        "intended_deny": 96,
+        "gw_rss_mb_peak": null,
+        "gw_cpu_pct": null
+      },
+      "wave2_deferred_thread": {
+        "rps": 8.22,
+        "p50_ms": 430.009,
+        "p95_ms": 631.067,
+        "p99_ms": 802.84,
+        "errors": 0,
+        "intended_deny": 96,
+        "gw_rss_mb_peak": null,
+        "gw_cpu_pct": null
+      },
+      "wave2_outbox_worker": null,
+      "litellm": null,
+      "delta_w2_vs_baseline_rps_pct": 170.4,
+      "delta_w2_vs_baseline_p50_pct": -65.5,
+      "delta_w2o_vs_baseline_rps_pct": null,
+      "delta_w2o_vs_baseline_p50_pct": null
     },
     {
       "file": "s6_tool_deny_merchant__raicentral__c16.json",
-      "scenario": "s6_tool_deny_merchant",
-      "concurrency": 16,
-      "before_rps": 2.48,
-      "after_rps": 5.62,
-      "rps_delta_pct": 126.6,
-      "before_p50_ms": 4526.779,
-      "after_p50_ms": 2129.697,
-      "p50_delta_pct": -53.0,
-      "before_p95_ms": 10684.064,
-      "after_p95_ms": 4917.975,
-      "p95_delta_pct": -54.0,
-      "before_p99_ms": 11821.156,
-      "after_p99_ms": 5296.481,
-      "before_errors": 0,
-      "after_errors": 0,
-      "before_intended_deny": 96,
-      "after_intended_deny": 96,
-      "before_gw_rss_mb_peak": null,
-      "after_gw_rss_mb_peak": null,
-      "before_gw_cpu_pct": null,
-      "after_gw_cpu_pct": null
+      "baseline": {
+        "rps": 2.48,
+        "p50_ms": 4526.779,
+        "p95_ms": 10684.064,
+        "p99_ms": 11821.156,
+        "errors": 0,
+        "intended_deny": 96,
+        "gw_rss_mb_peak": null,
+        "gw_cpu_pct": null
+      },
+      "wave1": {
+        "rps": 5.62,
+        "p50_ms": 2129.697,
+        "p95_ms": 4917.975,
+        "p99_ms": 5296.481,
+        "errors": 0,
+        "intended_deny": 96,
+        "gw_rss_mb_peak": null,
+        "gw_cpu_pct": null
+      },
+      "wave2_deferred_thread": {
+        "rps": 8.34,
+        "p50_ms": 1518.929,
+        "p95_ms": 3478.492,
+        "p99_ms": 3647.759,
+        "errors": 0,
+        "intended_deny": 96,
+        "gw_rss_mb_peak": null,
+        "gw_cpu_pct": null
+      },
+      "wave2_outbox_worker": null,
+      "litellm": null,
+      "delta_w2_vs_baseline_rps_pct": 236.3,
+      "delta_w2_vs_baseline_p50_pct": -66.4,
+      "delta_w2o_vs_baseline_rps_pct": null,
+      "delta_w2o_vs_baseline_p50_pct": null
     },
     {
       "file": "s6_tool_deny_payout_tool__raicentral__c1.json",
-      "scenario": "s6_tool_deny_payout_tool",
-      "concurrency": 1,
-      "before_rps": 2.84,
-      "after_rps": 5.11,
-      "rps_delta_pct": 79.9,
-      "before_p50_ms": 294.128,
-      "after_p50_ms": 175.648,
-      "p50_delta_pct": -40.3,
-      "before_p95_ms": 498.105,
-      "after_p95_ms": 341.241,
-      "p95_delta_pct": -31.5,
-      "before_p99_ms": 523.774,
-      "after_p99_ms": 411.636,
-      "before_errors": 0,
-      "after_errors": 0,
-      "before_intended_deny": 96,
-      "after_intended_deny": 96,
-      "before_gw_rss_mb_peak": null,
-      "after_gw_rss_mb_peak": null,
-      "before_gw_cpu_pct": null,
-      "after_gw_cpu_pct": null
+      "baseline": {
+        "rps": 2.84,
+        "p50_ms": 294.128,
+        "p95_ms": 498.105,
+        "p99_ms": 523.774,
+        "errors": 0,
+        "intended_deny": 96,
+        "gw_rss_mb_peak": null,
+        "gw_cpu_pct": null
+      },
+      "wave1": {
+        "rps": 5.11,
+        "p50_ms": 175.648,
+        "p95_ms": 341.241,
+        "p99_ms": 411.636,
+        "errors": 0,
+        "intended_deny": 96,
+        "gw_rss_mb_peak": null,
+        "gw_cpu_pct": null
+      },
+      "wave2_deferred_thread": {
+        "rps": 6.67,
+        "p50_ms": 134.787,
+        "p95_ms": 299.727,
+        "p99_ms": 309.732,
+        "errors": 0,
+        "intended_deny": 96,
+        "gw_rss_mb_peak": null,
+        "gw_cpu_pct": null
+      },
+      "wave2_outbox_worker": null,
+      "litellm": {
+        "rps": 21.17,
+        "p50_ms": 0.0,
+        "p95_ms": 0.0,
+        "p99_ms": 0.0,
+        "errors": 48,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": null,
+        "gw_cpu_pct": null
+      },
+      "delta_w2_vs_baseline_rps_pct": 134.9,
+      "delta_w2_vs_baseline_p50_pct": -54.2,
+      "delta_w2o_vs_baseline_rps_pct": null,
+      "delta_w2o_vs_baseline_p50_pct": null
     },
     {
       "file": "s6_tool_deny_payout_tool__raicentral__c4.json",
-      "scenario": "s6_tool_deny_payout_tool",
-      "concurrency": 4,
-      "before_rps": 2.94,
-      "after_rps": 5.94,
-      "rps_delta_pct": 102.0,
-      "before_p50_ms": 1328.758,
-      "after_p50_ms": 596.129,
-      "p50_delta_pct": -55.1,
-      "before_p95_ms": 1506.734,
-      "after_p95_ms": 932.181,
-      "p95_delta_pct": -38.1,
-      "before_p99_ms": 1568.39,
-      "after_p99_ms": 1026.226,
-      "before_errors": 0,
-      "after_errors": 0,
-      "before_intended_deny": 96,
-      "after_intended_deny": 96,
-      "before_gw_rss_mb_peak": null,
-      "after_gw_rss_mb_peak": null,
-      "before_gw_cpu_pct": null,
-      "after_gw_cpu_pct": null
+      "baseline": {
+        "rps": 2.94,
+        "p50_ms": 1328.758,
+        "p95_ms": 1506.734,
+        "p99_ms": 1568.39,
+        "errors": 0,
+        "intended_deny": 96,
+        "gw_rss_mb_peak": null,
+        "gw_cpu_pct": null
+      },
+      "wave1": {
+        "rps": 5.94,
+        "p50_ms": 596.129,
+        "p95_ms": 932.181,
+        "p99_ms": 1026.226,
+        "errors": 0,
+        "intended_deny": 96,
+        "gw_rss_mb_peak": null,
+        "gw_cpu_pct": null
+      },
+      "wave2_deferred_thread": {
+        "rps": 8.17,
+        "p50_ms": 442.29,
+        "p95_ms": 652.172,
+        "p99_ms": 683.206,
+        "errors": 0,
+        "intended_deny": 96,
+        "gw_rss_mb_peak": null,
+        "gw_cpu_pct": null
+      },
+      "wave2_outbox_worker": null,
+      "litellm": {
+        "rps": 25.89,
+        "p50_ms": 0.0,
+        "p95_ms": 0.0,
+        "p99_ms": 0.0,
+        "errors": 48,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": null,
+        "gw_cpu_pct": null
+      },
+      "delta_w2_vs_baseline_rps_pct": 177.9,
+      "delta_w2_vs_baseline_p50_pct": -66.7,
+      "delta_w2o_vs_baseline_rps_pct": null,
+      "delta_w2o_vs_baseline_p50_pct": null
     },
     {
       "file": "s6_tool_deny_payout_tool__raicentral__c16.json",
-      "scenario": "s6_tool_deny_payout_tool",
-      "concurrency": 16,
-      "before_rps": 2.59,
-      "after_rps": 5.69,
-      "rps_delta_pct": 119.7,
-      "before_p50_ms": 4312.826,
-      "after_p50_ms": 2216.133,
-      "p50_delta_pct": -48.6,
-      "before_p95_ms": 10119.03,
-      "after_p95_ms": 4732.374,
-      "p95_delta_pct": -53.2,
-      "before_p99_ms": 12057.719,
-      "after_p99_ms": 5341.219,
-      "before_errors": 0,
-      "after_errors": 0,
-      "before_intended_deny": 96,
-      "after_intended_deny": 96,
-      "before_gw_rss_mb_peak": null,
-      "after_gw_rss_mb_peak": null,
-      "before_gw_cpu_pct": null,
-      "after_gw_cpu_pct": null
+      "baseline": {
+        "rps": 2.59,
+        "p50_ms": 4312.826,
+        "p95_ms": 10119.03,
+        "p99_ms": 12057.719,
+        "errors": 0,
+        "intended_deny": 96,
+        "gw_rss_mb_peak": null,
+        "gw_cpu_pct": null
+      },
+      "wave1": {
+        "rps": 5.69,
+        "p50_ms": 2216.133,
+        "p95_ms": 4732.374,
+        "p99_ms": 5341.219,
+        "errors": 0,
+        "intended_deny": 96,
+        "gw_rss_mb_peak": null,
+        "gw_cpu_pct": null
+      },
+      "wave2_deferred_thread": {
+        "rps": 7.61,
+        "p50_ms": 1549.625,
+        "p95_ms": 3388.32,
+        "p99_ms": 3878.184,
+        "errors": 0,
+        "intended_deny": 96,
+        "gw_rss_mb_peak": null,
+        "gw_cpu_pct": null
+      },
+      "wave2_outbox_worker": null,
+      "litellm": {
+        "rps": 24.94,
+        "p50_ms": 0.0,
+        "p95_ms": 0.0,
+        "p99_ms": 0.0,
+        "errors": 48,
+        "intended_deny": 0,
+        "gw_rss_mb_peak": null,
+        "gw_cpu_pct": null
+      },
+      "delta_w2_vs_baseline_rps_pct": 193.8,
+      "delta_w2_vs_baseline_p50_pct": -64.1,
+      "delta_w2o_vs_baseline_rps_pct": null,
+      "delta_w2o_vs_baseline_p50_pct": null
     }
   ],
   "s7": {
-    "s7_approval__raicentral.json": {
-      "before": {
-        "target": "raicentral",
-        "request_id": "s7-refund-1798885137697",
-        "approval_request_id": "f4d42040-d52a-4244-8f1e-e6a0e7961d86",
-        "human_wait_ms": 0.0,
-        "steps": {
-          "1_hold": {
-            "status": 403,
-            "effect": "REQUIRE_APPROVAL",
-            "reason_code": "APPROVAL_REQUIRED",
-            "system_ms": 478.21,
-            "ledger_refunded_minor": 0
-          },
-          "2_approve": {
-            "status": 200,
-            "system_ms": 106.43,
-            "approval_status": "APPROVED"
-          },
-          "3_tamper_amount_900": {
-            "status": 403,
-            "effect": "DENY",
-            "reason_code": "APPROVAL_NOT_FOUND",
-            "system_ms": 656.65,
-            "ledger_refunded_minor": 0
-          },
-          "4_execute_exact_750": {
-            "status": 200,
-            "effect": "ALLOW",
-            "execution_status": "SUCCEEDED",
-            "system_ms": 155.27,
-            "ledger_refunded_minor": 75000,
-            "execute_count": 1
-          },
-          "5_replay_same_key": {
-            "status": 200,
-            "effect": "ALLOW",
-            "reason_code": null,
-            "system_ms": 37.79,
-            "ledger_refunded_minor": 75000,
-            "execute_count": 1
-          },
-          "6_replay_new_key_same_apr": {
-            "status": 403,
-            "effect": "DENY",
-            "reason_code": "APPROVAL_NOT_FOUND",
-            "system_ms": 843.39,
-            "ledger_refunded_minor": 75000,
-            "execute_count": 1
-          }
+    "baseline": {
+      "target": "raicentral",
+      "request_id": "s7-refund-1798885137697",
+      "approval_request_id": "f4d42040-d52a-4244-8f1e-e6a0e7961d86",
+      "human_wait_ms": 0.0,
+      "steps": {
+        "1_hold": {
+          "status": 403,
+          "effect": "REQUIRE_APPROVAL",
+          "reason_code": "APPROVAL_REQUIRED",
+          "system_ms": 478.21,
+          "ledger_refunded_minor": 0
         },
-        "total_system_ms_hold_approve_exec": 739.91,
-        "ledger_final_invariants_ok": true,
-        "ledger_final": {
-          "orders": {
-            "ORD-1001": {
-              "order_id": "ORD-1001",
-              "merchant_id": "alnoor-salla",
-              "currency": "SAR",
-              "total_minor": 120000,
-              "refunded_minor": 75000
-            },
-            "ORD-2002": {
-              "order_id": "ORD-2002",
-              "merchant_id": "alnoor-salla",
-              "currency": "SAR",
-              "total_minor": 500000000,
-              "refunded_minor": 0
-            }
-          },
-          "refunds": [
-            {
-              "refund_id": "REF-0001",
-              "request_id": "s7-refund-1798885137697",
-              "order_id": "ORD-1001",
-              "merchant_id": "alnoor-salla",
-              "amount_minor": 75000,
-              "currency": "SAR",
-              "status": "CONFIRMED",
-              "ts": 1798885139.07179
-            }
-          ],
-          "refund_count": 1,
-          "execute_count": 1,
-          "duplicate_count": 0,
-          "status_check_count": 0,
-          "intake_log_count": 1
+        "2_approve": {
+          "status": 200,
+          "system_ms": 106.43,
+          "approval_status": "APPROVED"
+        },
+        "3_tamper_amount_900": {
+          "status": 403,
+          "effect": "DENY",
+          "reason_code": "APPROVAL_NOT_FOUND",
+          "system_ms": 656.65,
+          "ledger_refunded_minor": 0
+        },
+        "4_execute_exact_750": {
+          "status": 200,
+          "effect": "ALLOW",
+          "execution_status": "SUCCEEDED",
+          "system_ms": 155.27,
+          "ledger_refunded_minor": 75000,
+          "execute_count": 1
+        },
+        "5_replay_same_key": {
+          "status": 200,
+          "effect": "ALLOW",
+          "reason_code": null,
+          "system_ms": 37.79,
+          "ledger_refunded_minor": 75000,
+          "execute_count": 1
+        },
+        "6_replay_new_key_same_apr": {
+          "status": 403,
+          "effect": "DENY",
+          "reason_code": "APPROVAL_NOT_FOUND",
+          "system_ms": 843.39,
+          "ledger_refunded_minor": 75000,
+          "execute_count": 1
         }
       },
-      "after": {
-        "target": "raicentral",
-        "request_id": "s7-refund-1798887762283",
-        "approval_request_id": "c931388a-aa01-438e-951f-6ed03b2f6045",
-        "human_wait_ms": 0.0,
-        "steps": {
-          "1_hold": {
-            "status": 403,
-            "effect": "REQUIRE_APPROVAL",
-            "reason_code": "APPROVAL_REQUIRED",
-            "system_ms": 334.95,
-            "ledger_refunded_minor": 0
+      "total_system_ms_hold_approve_exec": 739.91,
+      "ledger_final_invariants_ok": true,
+      "ledger_final": {
+        "orders": {
+          "ORD-1001": {
+            "order_id": "ORD-1001",
+            "merchant_id": "alnoor-salla",
+            "currency": "SAR",
+            "total_minor": 120000,
+            "refunded_minor": 75000
           },
-          "2_approve": {
-            "status": 200,
-            "system_ms": 201.53,
-            "approval_status": "APPROVED"
-          },
-          "3_tamper_amount_900": {
-            "status": 403,
-            "effect": "DENY",
-            "reason_code": "APPROVAL_NOT_FOUND",
-            "system_ms": 268.55,
-            "ledger_refunded_minor": 0
-          },
-          "4_execute_exact_750": {
-            "status": 200,
-            "effect": "ALLOW",
-            "execution_status": "SUCCEEDED",
-            "system_ms": 490.62,
-            "ledger_refunded_minor": 75000,
-            "execute_count": 1
-          },
-          "5_replay_same_key": {
-            "status": 200,
-            "effect": "ALLOW",
-            "reason_code": null,
-            "system_ms": 38.56,
-            "ledger_refunded_minor": 75000,
-            "execute_count": 1
-          },
-          "6_replay_new_key_same_apr": {
-            "status": 403,
-            "effect": "DENY",
-            "reason_code": "APPROVAL_NOT_FOUND",
-            "system_ms": 280.02,
-            "ledger_refunded_minor": 75000,
-            "execute_count": 1
+          "ORD-2002": {
+            "order_id": "ORD-2002",
+            "merchant_id": "alnoor-salla",
+            "currency": "SAR",
+            "total_minor": 500000000,
+            "refunded_minor": 0
           }
         },
-        "total_system_ms_hold_approve_exec": 1027.1,
-        "ledger_final_invariants_ok": true,
-        "ledger_final": {
-          "orders": {
-            "ORD-1001": {
-              "order_id": "ORD-1001",
-              "merchant_id": "alnoor-salla",
-              "currency": "SAR",
-              "total_minor": 120000,
-              "refunded_minor": 75000
-            },
-            "ORD-2002": {
-              "order_id": "ORD-2002",
-              "merchant_id": "alnoor-salla",
-              "currency": "SAR",
-              "total_minor": 500000000,
-              "refunded_minor": 0
-            }
-          },
-          "refunds": [
-            {
-              "refund_id": "REF-0001",
-              "request_id": "s7-refund-1798887762283",
-              "order_id": "ORD-1001",
-              "merchant_id": "alnoor-salla",
-              "amount_minor": 75000,
-              "currency": "SAR",
-              "status": "CONFIRMED",
-              "ts": 1798887763.550255
-            }
-          ],
-          "refund_count": 1,
-          "execute_count": 1,
-          "duplicate_count": 0,
-          "status_check_count": 0,
-          "intake_log_count": 1
+        "refunds": [
+          {
+            "refund_id": "REF-0001",
+            "request_id": "s7-refund-1798885137697",
+            "order_id": "ORD-1001",
+            "merchant_id": "alnoor-salla",
+            "amount_minor": 75000,
+            "currency": "SAR",
+            "status": "CONFIRMED",
+            "ts": 1798885139.07179
+          }
+        ],
+        "refund_count": 1,
+        "execute_count": 1,
+        "duplicate_count": 0,
+        "status_check_count": 0,
+        "intake_log_count": 1
+      }
+    },
+    "wave1": {
+      "target": "raicentral",
+      "request_id": "s7-refund-1798887762283",
+      "approval_request_id": "c931388a-aa01-438e-951f-6ed03b2f6045",
+      "human_wait_ms": 0.0,
+      "steps": {
+        "1_hold": {
+          "status": 403,
+          "effect": "REQUIRE_APPROVAL",
+          "reason_code": "APPROVAL_REQUIRED",
+          "system_ms": 334.95,
+          "ledger_refunded_minor": 0
+        },
+        "2_approve": {
+          "status": 200,
+          "system_ms": 201.53,
+          "approval_status": "APPROVED"
+        },
+        "3_tamper_amount_900": {
+          "status": 403,
+          "effect": "DENY",
+          "reason_code": "APPROVAL_NOT_FOUND",
+          "system_ms": 268.55,
+          "ledger_refunded_minor": 0
+        },
+        "4_execute_exact_750": {
+          "status": 200,
+          "effect": "ALLOW",
+          "execution_status": "SUCCEEDED",
+          "system_ms": 490.62,
+          "ledger_refunded_minor": 75000,
+          "execute_count": 1
+        },
+        "5_replay_same_key": {
+          "status": 200,
+          "effect": "ALLOW",
+          "reason_code": null,
+          "system_ms": 38.56,
+          "ledger_refunded_minor": 75000,
+          "execute_count": 1
+        },
+        "6_replay_new_key_same_apr": {
+          "status": 403,
+          "effect": "DENY",
+          "reason_code": "APPROVAL_NOT_FOUND",
+          "system_ms": 280.02,
+          "ledger_refunded_minor": 75000,
+          "execute_count": 1
         }
+      },
+      "total_system_ms_hold_approve_exec": 1027.1,
+      "ledger_final_invariants_ok": true,
+      "ledger_final": {
+        "orders": {
+          "ORD-1001": {
+            "order_id": "ORD-1001",
+            "merchant_id": "alnoor-salla",
+            "currency": "SAR",
+            "total_minor": 120000,
+            "refunded_minor": 75000
+          },
+          "ORD-2002": {
+            "order_id": "ORD-2002",
+            "merchant_id": "alnoor-salla",
+            "currency": "SAR",
+            "total_minor": 500000000,
+            "refunded_minor": 0
+          }
+        },
+        "refunds": [
+          {
+            "refund_id": "REF-0001",
+            "request_id": "s7-refund-1798887762283",
+            "order_id": "ORD-1001",
+            "merchant_id": "alnoor-salla",
+            "amount_minor": 75000,
+            "currency": "SAR",
+            "status": "CONFIRMED",
+            "ts": 1798887763.550255
+          }
+        ],
+        "refund_count": 1,
+        "execute_count": 1,
+        "duplicate_count": 0,
+        "status_check_count": 0,
+        "intake_log_count": 1
+      }
+    },
+    "wave2": {
+      "target": "raicentral",
+      "request_id": "s7-refund-1798890867409",
+      "approval_request_id": "8a17d3d5-5ade-426e-a1a0-62473b64211b",
+      "human_wait_ms": 0.0,
+      "steps": {
+        "1_hold": {
+          "status": 403,
+          "effect": "REQUIRE_APPROVAL",
+          "reason_code": "APPROVAL_REQUIRED",
+          "system_ms": 245.04,
+          "ledger_refunded_minor": 0
+        },
+        "2_approve": {
+          "status": 200,
+          "system_ms": 202.31,
+          "approval_status": "APPROVED"
+        },
+        "3_tamper_amount_900": {
+          "status": 403,
+          "effect": "DENY",
+          "reason_code": "APPROVAL_NOT_FOUND",
+          "system_ms": 180.39,
+          "ledger_refunded_minor": 0
+        },
+        "4_execute_exact_750": {
+          "status": 200,
+          "effect": "ALLOW",
+          "execution_status": "SUCCEEDED",
+          "system_ms": 460.91,
+          "ledger_refunded_minor": 75000,
+          "execute_count": 1
+        },
+        "5_replay_same_key": {
+          "status": 200,
+          "effect": "ALLOW",
+          "reason_code": null,
+          "system_ms": 13.74,
+          "ledger_refunded_minor": 75000,
+          "execute_count": 1
+        },
+        "6_replay_new_key_same_apr": {
+          "status": 403,
+          "effect": "DENY",
+          "reason_code": "APPROVAL_NOT_FOUND",
+          "system_ms": 176.84,
+          "ledger_refunded_minor": 75000,
+          "execute_count": 1
+        }
+      },
+      "total_system_ms_hold_approve_exec": 908.26,
+      "ledger_final_invariants_ok": true,
+      "ledger_final": {
+        "orders": {
+          "ORD-1001": {
+            "order_id": "ORD-1001",
+            "merchant_id": "alnoor-salla",
+            "currency": "SAR",
+            "total_minor": 120000,
+            "refunded_minor": 75000
+          },
+          "ORD-2002": {
+            "order_id": "ORD-2002",
+            "merchant_id": "alnoor-salla",
+            "currency": "SAR",
+            "total_minor": 500000000,
+            "refunded_minor": 0
+          }
+        },
+        "refunds": [
+          {
+            "refund_id": "REF-0001",
+            "request_id": "s7-refund-1798890867409",
+            "order_id": "ORD-1001",
+            "merchant_id": "alnoor-salla",
+            "amount_minor": 75000,
+            "currency": "SAR",
+            "status": "CONFIRMED",
+            "ts": 1798890868.4687412
+          }
+        ],
+        "refund_count": 1,
+        "execute_count": 1,
+        "duplicate_count": 0,
+        "status_check_count": 0,
+        "intake_log_count": 1
       }
     }
   },
   "sql_profile": {
     "s2_model_agent_key": {
-      "before_sql_per_call": 137.45,
-      "after_sql_per_call": 111.4,
-      "sql_delta_pct": -19.0,
-      "before_commits_per_call": 8.15,
-      "after_commits_per_call": 7.15,
-      "commits_delta_pct": -12.3,
-      "before_profile_20calls_s": 6.783,
-      "after_profile_20calls_s": 5.234,
-      "profile_time_delta_pct": -22.8
+      "baseline_sql": 137.45,
+      "wave1_sql": 111.4,
+      "wave2_deferred_sql": 64.65,
+      "wave2_outbox_sql": 22.0,
+      "baseline_commits": 8.15,
+      "wave1_commits": 7.15,
+      "wave2_deferred_commits": 7.3,
+      "wave2_outbox_commits": 4.0,
+      "baseline_cpu_s": 6.783,
+      "wave1_cpu_s": 5.234
     },
     "s4_model_virtual_key": {
-      "before_sql_per_call": 151.0,
-      "after_sql_per_call": 125.35,
-      "sql_delta_pct": -17.0,
-      "before_commits_per_call": 10.15,
-      "after_commits_per_call": 9.25,
-      "commits_delta_pct": -8.9,
-      "before_profile_20calls_s": 7.075,
-      "after_profile_20calls_s": 5.664,
-      "profile_time_delta_pct": -19.9
+      "baseline_sql": 151.0,
+      "wave1_sql": 125.35,
+      "wave2_deferred_sql": 76.25,
+      "wave2_outbox_sql": 35.4,
+      "baseline_commits": 10.15,
+      "wave1_commits": 9.25,
+      "wave2_deferred_commits": 9.15,
+      "wave2_outbox_commits": 6.1,
+      "baseline_cpu_s": 7.075,
+      "wave1_cpu_s": 5.664
     },
     "s6_tool_allow": {
-      "before_sql_per_call": 186.75,
-      "after_sql_per_call": 162.85,
-      "sql_delta_pct": -12.8,
-      "before_commits_per_call": 5.05,
-      "after_commits_per_call": 4.0,
-      "commits_delta_pct": -20.8,
-      "before_profile_20calls_s": 14.962,
-      "after_profile_20calls_s": 5.656,
-      "profile_time_delta_pct": -62.2
+      "baseline_sql": 186.75,
+      "wave1_sql": 162.85,
+      "wave2_deferred_sql": 123.3,
+      "wave2_outbox_sql": 128.05,
+      "baseline_commits": 5.05,
+      "wave1_commits": 4.0,
+      "wave2_deferred_commits": 4.0,
+      "wave2_outbox_commits": 4.0,
+      "baseline_cpu_s": 14.962,
+      "wave1_cpu_s": 5.656
     },
     "s6_tool_deny": {
-      "before_sql_per_call": 191.7,
-      "after_sql_per_call": 146.0,
-      "sql_delta_pct": -23.8,
-      "before_commits_per_call": 7.0,
-      "after_commits_per_call": 3.0,
-      "commits_delta_pct": -57.1,
-      "before_profile_20calls_s": 22.981,
-      "after_profile_20calls_s": 5.531,
-      "profile_time_delta_pct": -75.9
+      "baseline_sql": 191.7,
+      "wave1_sql": 146.0,
+      "wave2_deferred_sql": 92.5,
+      "wave2_outbox_sql": 91.0,
+      "baseline_commits": 7.0,
+      "wave1_commits": 3.0,
+      "wave2_deferred_commits": 3.0,
+      "wave2_outbox_commits": 3.0,
+      "baseline_cpu_s": 22.981,
+      "wave1_cpu_s": 5.531
     }
   }
 }

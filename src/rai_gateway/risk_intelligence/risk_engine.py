@@ -54,8 +54,7 @@ class RiskEngine:
 
     def process_trajectory(self, trajectory_id: UUID) -> dict[str, Any]:
         signals = self._signals.extract_from_trajectory(trajectory_id)
-        for signal in signals:
-            self._state.apply_signal(signal)
+        self._state.apply_signals(signals)
 
         # Pull trajectory context for monitor evaluation
         from rai_gateway.models.evidence import RuntimeTrajectory
@@ -130,8 +129,7 @@ class RiskEngine:
             parameters=parameters,
             amount=amount,
         )
-        for signal in signals:
-            self._state.apply_signal(signal)
+        self._state.apply_signals(signals)
 
         monitor_results = []
         if runtime_identity_id:
@@ -391,6 +389,16 @@ class RiskEngine:
         ai_system_status: str | None = None,
     ) -> dict[str, Any]:
         """WP4 consumes this before final allow — never replaces WP4."""
+        from rai_gateway.provider_gateway.production.domain import PolicyCacheNamespace
+        from rai_gateway.provider_gateway.production.policy_cache import (
+            shared_policy_cache,
+        )
+
+        cache_key = f"{ai_system_id}:{runtime_identity_id}:{tool_id}"
+        cached = shared_policy_cache.get(PolicyCacheNamespace.RISK_OVERLAY, cache_key)
+        if cached is not None:
+            return dict(cached.payload)
+
         rid_key = ("RUNTIME_IDENTITY", str(runtime_identity_id))
         sys_key = ("AI_SYSTEM", str(ai_system_id))
         states = self._repo.get_risk_states_batch([rid_key, sys_key])
@@ -444,7 +452,7 @@ class RiskEngine:
                 deny = True
                 deny_reason = c.get("reason") or "Tool disabled by runtime constraint"
 
-        return {
+        overlay = {
             "require_approval": require_approval,
             "monitoring": effective.get("monitoring"),
             "risk_state": effective.get("risk_state"),
@@ -453,3 +461,17 @@ class RiskEngine:
             "constrained_tools": constrained_tools,
             "constraints": effective.get("constraints") or [],
         }
+        if (
+            not deny
+            and not require_approval
+            and not constrained_tools
+            and not overlay["constraints"]
+            and not overlay["monitoring"]
+        ):
+            shared_policy_cache.put(
+                PolicyCacheNamespace.RISK_OVERLAY,
+                cache_key,
+                overlay,
+                ttl_seconds=15.0,
+            )
+        return overlay

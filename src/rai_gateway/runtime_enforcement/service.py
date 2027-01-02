@@ -1087,7 +1087,27 @@ class RuntimeEnforcementService:
                 },
             )
 
-        state_error = self._revalidate_critical_state(authority)
+        if not needs_approval or not approval_consumed:
+            if (
+                request.integration_type == MODEL_PROVIDER_INTEGRATION
+                and not authority.delegation_chain
+            ):
+                from rai_gateway.provider_gateway.production.gateway_revocation import (
+                    PolicyCacheRevocationError,
+                    assert_not_revoked_for_authority,
+                )
+
+                try:
+                    assert_not_revoked_for_authority(authority)
+                    state_error = None
+                except PolicyCacheRevocationError:
+                    state_error = (
+                        RuntimeEnforcementReasonCode.RUNTIME_STATE_CHANGED.value
+                    )
+            else:
+                state_error = self._revalidate_critical_state(authority)
+        else:
+            state_error = self._revalidate_critical_state(authority)
         if state_error:
             return self._deny(
                 request,
@@ -1251,6 +1271,10 @@ class RuntimeEnforcementService:
                 verification_status=VerificationStatus.VERIFIED.value,
                 authority_digest=receipt.authority_digest,
                 policy_bundle_digest=receipt.policy_bundle_digest,
+                ai_system_id=authority.ai_system.id,
+                content_rule_mode=getattr(
+                    authority.agent_version, "content_rule_mode", None
+                ),
             )
 
         downstream = adapter.execute(action, authority)
@@ -1325,6 +1349,10 @@ class RuntimeEnforcementService:
             verification_status=VerificationStatus.VERIFIED.value,
             authority_digest=receipt.authority_digest,
             policy_bundle_digest=receipt.policy_bundle_digest,
+            ai_system_id=authority.ai_system.id,
+            content_rule_mode=getattr(
+                authority.agent_version, "content_rule_mode", None
+            ),
         )
 
     def _tool_call_guardrails(
@@ -1411,12 +1439,36 @@ class RuntimeEnforcementService:
         if request.integration_type == MODEL_PROVIDER_INTEGRATION:
             if not request.model_id:
                 return RuntimeEnforcementReasonCode.RESOURCE_NOT_REGISTERED.value
-            model = (
-                self._db.query(ModelResource)
-                .filter(ModelResource.id == request.model_id)
-                .first()
+            from rai_gateway.provider_gateway.production.domain import (
+                PolicyCacheNamespace,
             )
-            if not model or model.status != "ACTIVE":
+            from rai_gateway.provider_gateway.production.policy_cache import (
+                shared_policy_cache,
+            )
+
+            cache_key = f"active_id:{request.model_id}"
+            cached = shared_policy_cache.get(
+                PolicyCacheNamespace.MODEL_CATALOG, cache_key
+            )
+            if cached is not None:
+                return (
+                    None
+                    if cached.payload.get("active")
+                    else RuntimeEnforcementReasonCode.RESOURCE_NOT_REGISTERED.value
+                )
+            status = (
+                self._db.query(ModelResource.status)
+                .filter(ModelResource.id == request.model_id)
+                .scalar()
+            )
+            active = status == "ACTIVE"
+            shared_policy_cache.put(
+                PolicyCacheNamespace.MODEL_CATALOG,
+                cache_key,
+                {"active": active},
+                ttl_seconds=60.0,
+            )
+            if not active:
                 return RuntimeEnforcementReasonCode.RESOURCE_NOT_REGISTERED.value
             return None
         if request.integration_type == "mcp":
@@ -1472,15 +1524,32 @@ class RuntimeEnforcementService:
     def _revalidate_critical_state(
         self, authority: RuntimeAuthorityContext
     ) -> str | None:
+        from sqlalchemy.orm.attributes import instance_state
+
+        from rai_gateway.models.identity import AgentRuntimeIdentity
+
         identity = authority.runtime_identity
-        self._db.refresh(identity)
-        if identity.status != RuntimeIdentityStatus.ACTIVE.value:
+        try:
+            instance_state(identity)
+            self._db.refresh(identity)
+            live_status = identity.status
+            live_env = identity.environment
+        except Exception:
+            row = (
+                self._db.query(AgentRuntimeIdentity.status, AgentRuntimeIdentity.environment)
+                .filter(AgentRuntimeIdentity.id == identity.id)
+                .first()
+            )
+            if row is None:
+                return RuntimeEnforcementReasonCode.RUNTIME_STATE_CHANGED.value
+            live_status, live_env = row.status, row.environment
+        if live_status != RuntimeIdentityStatus.ACTIVE.value:
             return RuntimeEnforcementReasonCode.RUNTIME_STATE_CHANGED.value
         eligibility = EligibilityService(self._db).evaluate(
             system_id=authority.ai_system.id,
             agent_id=authority.agent.id,
             version_id=authority.agent_version.id,
-            environment=runtime_environment(identity.environment),
+            environment=runtime_environment(live_env),
             # WP7 assurance was already verified milliseconds earlier during resolve();
             # keep live DB lifecycle/status/material-change/delegation TOCTOU checks.
             skip_assurance=True,

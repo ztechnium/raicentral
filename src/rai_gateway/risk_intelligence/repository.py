@@ -181,6 +181,7 @@ class RiskIntelligenceRepository:
         row = RiskSignal(**fields)
         self._db.add(row)
         self._db.flush()
+        self._invalidate_risk_overlay_cache("signal_created")
         from rai_gateway.risk_intelligence.review_bridge import enqueue
 
         enqueue(
@@ -280,17 +281,40 @@ class RiskIntelligenceRepository:
     def get_risk_state_by_id(self, state_id: UUID) -> RiskState | None:
         return self._owned_query(RiskState).filter(RiskState.id == state_id).first()
 
-    def upsert_risk_state(self, **fields: Any) -> RiskState:
-        existing = self.get_risk_state(fields["scope_type"], fields["scope_id"])
-        if existing:
+    @staticmethod
+    def _invalidate_risk_overlay_cache(reason: str) -> None:
+        from rai_gateway.provider_gateway.production.domain import PolicyCacheNamespace
+        from rai_gateway.provider_gateway.production.policy_cache import (
+            shared_policy_cache,
+        )
+
+        shared_policy_cache.invalidate(PolicyCacheNamespace.RISK_OVERLAY, reason)
+
+    def upsert_risk_state(
+        self,
+        *,
+        existing: RiskState | None = ...,  # type: ignore[assignment]
+        flush: bool = True,
+        **fields: Any,
+    ) -> RiskState:
+        row = (
+            self.get_risk_state(fields["scope_type"], fields["scope_id"])
+            if existing is ...
+            else existing
+        )
+        if row is not None:
             for key, value in fields.items():
-                setattr(existing, key, value)
+                setattr(row, key, value)
+            if flush:
+                self._db.flush()
+            self._invalidate_risk_overlay_cache("risk_state_updated")
+            return row
+        new_row = RiskState(**fields)
+        self._db.add(new_row)
+        if flush:
             self._db.flush()
-            return existing
-        row = RiskState(**fields)
-        self._db.add(row)
-        self._db.flush()
-        return row
+        self._invalidate_risk_overlay_cache("risk_state_created")
+        return new_row
 
     def list_risk_states(
         self,
@@ -658,6 +682,7 @@ class RiskIntelligenceRepository:
         row = RiskMonitor(**fields)
         self._db.add(row)
         self._db.flush()
+        self._invalidate_risk_overlay_cache("monitor_created")
         return row
 
     def list_monitors(
@@ -699,6 +724,7 @@ class RiskIntelligenceRepository:
         row = RuntimeConstraint(**fields)
         self._db.add(row)
         self._db.flush()
+        self._invalidate_risk_overlay_cache("constraint_created")
         return row
 
     def list_active_constraints(
@@ -730,6 +756,7 @@ class RiskIntelligenceRepository:
         row = InterventionDecision(**fields)
         self._db.add(row)
         self._db.flush()
+        self._invalidate_risk_overlay_cache("intervention_created")
         return row
 
     def get_intervention(

@@ -62,6 +62,9 @@ class EligibilityService:
         caller_tools: list[str] | None = None,
         environment: str | None = "PRODUCTION",
         skip_assurance: bool = False,
+        system: AISystem | None = None,
+        agent: Agent | None = None,
+        version: AgentVersion | None = None,
     ) -> EligibilityResult:
         """Evaluate governance eligibility from authoritative persisted state.
 
@@ -69,7 +72,8 @@ class EligibilityService:
         a VALID/CONDITIONAL assurance record is mandatory. Runtime (WP2/WP4)
         callers omit ``skip_assurance`` and default to PRODUCTION.
         """
-        system = self._resolve_system(system_id, system_key)
+        if system is None:
+            system = self._resolve_system(system_id, system_key)
         if system is None:
             return EligibilityResult(False, "AI system not found")
 
@@ -81,7 +85,8 @@ class EligibilityService:
                     system_id=system.id,
                 )
 
-        agent = self._resolve_agent(agent_id, agent_key, system)
+        if agent is None or agent.ai_system_id != system.id:
+            agent = self._resolve_agent(agent_id, agent_key, system)
         if agent is None:
             return EligibilityResult(
                 False,
@@ -89,7 +94,8 @@ class EligibilityService:
                 system_id=system.id,
             )
 
-        version = self._resolve_version(agent, version_id, version_number)
+        if version is None or version.agent_id != agent.id:
+            version = self._resolve_version(agent, version_id, version_number)
         if version is None:
             return EligibilityResult(
                 False,

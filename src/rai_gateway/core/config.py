@@ -242,6 +242,7 @@ class Settings(BaseSettings):
     # Drain RiskReviewOutbox inline on enforcement/risk events. False defers draining
     # to the background runtime-events worker while keeping outbox writes durable.
     risk_review_bridge_inline_drain: bool = False
+    provider_gateway_evidence_projection_mode: str = "deferred_thread"
     gateway_rollout_phase: str = "PROXY_OPTIONAL"
     provider_gateway_max_retries: int = 2
     # When true, upstream provider keys come from credential refs + grants only.

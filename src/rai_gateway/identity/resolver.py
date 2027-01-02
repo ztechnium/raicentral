@@ -134,6 +134,9 @@ class RuntimeAuthorityResolver:
             agent_id=agent.id,
             version_id=version.id,
             environment=runtime_environment(identity.environment),
+            system=system,
+            agent=agent,
+            version=version,
         )
         if not eligibility.eligible:
             reason = self._map_eligibility_reason(eligibility.reason)
@@ -211,6 +214,227 @@ class RuntimeAuthorityResolver:
         claimed_version_id: UUID | None = None,
         delegation_id: UUID | None = None,
     ) -> RuntimeAuthorityContext:
+        import hashlib
+        from datetime import datetime, timezone
+        from types import SimpleNamespace
+
+        from rai_gateway.core.tenant_scope import TenantScope, current_scope, set_scope
+        from rai_gateway.identity.domain import RuntimeAuthenticationProof
+        from rai_gateway.provider_gateway.production.domain import PolicyCacheNamespace
+        from rai_gateway.provider_gateway.production.policy_cache import (
+            PolicyCacheRevocationError,
+            shared_policy_cache,
+        )
+
+        use_cache = (
+            delegation_id is None
+            and claimed_agent_id is None
+            and claimed_version_id is None
+            and bool(plaintext_secret)
+        )
+        cache_key = (
+            f"cred:{hashlib.sha256(plaintext_secret.encode('utf-8')).hexdigest()}"
+            if use_cache
+            else None
+        )
+        if use_cache and cache_key is not None:
+            cached = shared_policy_cache.get(
+                PolicyCacheNamespace.AUTHORITY_SNAPSHOT, cache_key
+            )
+            if cached is not None:
+                p = cached.payload
+                rid = p["runtime_identity"]["id"]
+                try:
+                    shared_policy_cache.fail_closed_if_revoked(rid)
+                except PolicyCacheRevocationError as exc:
+                    raise AuthorityDeniedError(
+                        AuthorityDenialReason.IDENTITY_REVOKED.value,
+                        str(exc),
+                    ) from exc
+                exp_iso = p["runtime_identity"].get("expires_at")
+                if exp_iso:
+                    exp_dt = datetime.fromisoformat(exp_iso)
+                    if exp_dt.tzinfo is None:
+                        exp_dt = exp_dt.replace(tzinfo=timezone.utc)
+                    if exp_dt <= datetime.now(timezone.utc):
+                        shared_policy_cache.invalidate_local_key(
+                            PolicyCacheNamespace.AUTHORITY_SNAPSHOT, cache_key
+                        )
+                        raise AuthorityDeniedError(
+                            AuthorityDenialReason.IDENTITY_EXPIRED.value,
+                            "Runtime identity has expired",
+                        )
+                t_info = p.get("tenant_scope")
+                if t_info is not None:
+                    set_scope(
+                        self._db,
+                        TenantScope(
+                            UUID(t_info["tenant_id"])
+                            if t_info.get("tenant_id")
+                            else None,
+                            is_default=bool(t_info.get("is_default")),
+                        ),
+                    )
+                else:
+                    scope_to_agent(self._db, UUID(p["agent"]["id"]))
+                ri = SimpleNamespace(
+                    id=UUID(p["runtime_identity"]["id"]),
+                    agent_id=UUID(p["runtime_identity"]["agent_id"]),
+                    agent_version_id=UUID(p["runtime_identity"]["agent_version_id"]),
+                    identity_key=p["runtime_identity"]["identity_key"],
+                    name=p["runtime_identity"].get("name"),
+                    status=p["runtime_identity"]["status"],
+                    environment=p["runtime_identity"]["environment"],
+                    expires_at=datetime.fromisoformat(exp_iso) if exp_iso else None,
+                )
+                sys_obj = SimpleNamespace(
+                    id=UUID(p["ai_system"]["id"]),
+                    system_key=p["ai_system"].get("system_key"),
+                    name=p["ai_system"].get("name"),
+                    status=p["ai_system"]["status"],
+                )
+                ag = SimpleNamespace(
+                    id=UUID(p["agent"]["id"]),
+                    ai_system_id=UUID(p["agent"]["ai_system_id"]),
+                    agent_key=p["agent"].get("agent_key"),
+                    name=p["agent"].get("name"),
+                    status=p["agent"]["status"],
+                )
+                ver = SimpleNamespace(
+                    id=UUID(p["agent_version"]["id"]),
+                    agent_id=UUID(p["agent_version"]["agent_id"]),
+                    version_number=p["agent_version"]["version_number"],
+                    lifecycle_status=p["agent_version"]["lifecycle_status"],
+                    configuration_digest=p["agent_version"].get("configuration_digest"),
+                    material_change_status=p["agent_version"].get("material_change_status"),
+                    risk_tier=p["agent_version"].get("risk_tier"),
+                    content_rule_mode=p["agent_version"].get("content_rule_mode"),
+                )
+                cred = None
+                if p.get("credential") is not None:
+                    cred = SimpleNamespace(
+                        id=UUID(p["credential"]["id"]),
+                        runtime_identity_id=UUID(p["credential"]["runtime_identity_id"]),
+                        status=p["credential"]["status"],
+                    )
+                ap = p["authentication_proof"]
+                proof = RuntimeAuthenticationProof(
+                    method=ap["method"],
+                    credential_id=UUID(ap["credential_id"])
+                    if ap.get("credential_id")
+                    else None,
+                    verified=bool(ap.get("verified", True)),
+                )
+                el = p["eligibility"]
+                eligibility = EligibilityResult(
+                    eligible=bool(el["eligible"]),
+                    reason=el["reason"],
+                    system_id=sys_obj.id,
+                    agent_id=ag.id,
+                    version_id=ver.id,
+                    notes=tuple(el.get("notes") or ()),
+                )
+                return RuntimeAuthorityContext(
+                    runtime_identity=ri,
+                    ai_system=sys_obj,
+                    agent=ag,
+                    agent_version=ver,
+                    credential=cred,
+                    initiating_principal=None,
+                    authentication_proof=proof,
+                    authority_digest=p["authority_digest"],
+                    authority_snapshot=dict(p["authority_snapshot"]),
+                    delegation_chain=[],
+                    effective_scope=DelegationScope(),
+                    eligibility=eligibility,
+                )
+
+        def _store_authority_cache(ctx: RuntimeAuthorityContext) -> None:
+            if not use_cache or cache_key is None:
+                return
+            sc = current_scope(self._db)
+            exp = getattr(ctx.runtime_identity, "expires_at", None)
+            if exp is not None and exp.tzinfo is None:
+                exp = exp.replace(tzinfo=timezone.utc)
+            payload = {
+                "runtime_identity": {
+                    "id": str(ctx.runtime_identity.id),
+                    "agent_id": str(ctx.runtime_identity.agent_id),
+                    "agent_version_id": str(ctx.runtime_identity.agent_version_id),
+                    "identity_key": ctx.runtime_identity.identity_key,
+                    "name": getattr(ctx.runtime_identity, "name", None),
+                    "status": ctx.runtime_identity.status,
+                    "environment": ctx.runtime_identity.environment,
+                    "expires_at": exp.isoformat() if exp else None,
+                },
+                "ai_system": {
+                    "id": str(ctx.ai_system.id),
+                    "system_key": getattr(ctx.ai_system, "system_key", None),
+                    "name": getattr(ctx.ai_system, "name", None),
+                    "status": ctx.ai_system.status,
+                },
+                "agent": {
+                    "id": str(ctx.agent.id),
+                    "ai_system_id": str(ctx.agent.ai_system_id),
+                    "agent_key": getattr(ctx.agent, "agent_key", None),
+                    "name": getattr(ctx.agent, "name", None),
+                    "status": ctx.agent.status,
+                },
+                "agent_version": {
+                    "id": str(ctx.agent_version.id),
+                    "agent_id": str(ctx.agent_version.agent_id),
+                    "version_number": ctx.agent_version.version_number,
+                    "lifecycle_status": ctx.agent_version.lifecycle_status,
+                    "configuration_digest": getattr(
+                        ctx.agent_version, "configuration_digest", None
+                    ),
+                    "material_change_status": getattr(
+                        ctx.agent_version, "material_change_status", None
+                    ),
+                    "risk_tier": getattr(ctx.agent_version, "risk_tier", None),
+                    "content_rule_mode": getattr(
+                        ctx.agent_version, "content_rule_mode", None
+                    ),
+                },
+                "credential": {
+                    "id": str(ctx.credential.id),
+                    "runtime_identity_id": str(ctx.credential.runtime_identity_id),
+                    "status": ctx.credential.status,
+                }
+                if ctx.credential is not None
+                else None,
+                "authentication_proof": {
+                    "method": ctx.authentication_proof.method,
+                    "credential_id": str(ctx.authentication_proof.credential_id)
+                    if ctx.authentication_proof.credential_id
+                    else None,
+                    "verified": bool(ctx.authentication_proof.verified),
+                }
+                if ctx.authentication_proof is not None
+                else {"method": "API_KEY", "credential_id": None, "verified": True},
+                "authority_digest": ctx.authority_digest,
+                "authority_snapshot": ctx.authority_snapshot,
+                "eligibility": {
+                    "eligible": bool(ctx.eligibility.eligible)
+                    if ctx.eligibility
+                    else True,
+                    "reason": ctx.eligibility.reason if ctx.eligibility else "",
+                    "notes": list(ctx.eligibility.notes) if ctx.eligibility else [],
+                },
+                "tenant_scope": {
+                    "tenant_id": str(sc.tenant_id) if sc.tenant_id else None,
+                    "is_default": bool(sc.is_default),
+                }
+                if sc is not None
+                else None,
+            }
+            shared_policy_cache.put(
+                PolicyCacheNamespace.AUTHORITY_SNAPSHOT,
+                cache_key,
+                payload,
+                ttl_seconds=15.0,
+            )
+
         credential = self._credential_service.authenticate(plaintext_secret)
         if credential:
             identity = credential.runtime_identity
@@ -219,7 +443,7 @@ class RuntimeAuthorityResolver:
                     AuthorityDenialReason.UNKNOWN_IDENTITY.value,
                     "Runtime identity not found for credential",
                 )
-            return self.resolve(
+            ctx = self.resolve(
                 AuthenticatedRuntimeContext(
                     credential=credential,
                     runtime_identity=identity,
@@ -229,6 +453,8 @@ class RuntimeAuthorityResolver:
                     delegation_id=delegation_id,
                 )
             )
+            _store_authority_cache(ctx)
+            return ctx
 
         # RAI-WP20: scoped virtual keys bind to a runtime identity without a
         # RuntimeCredential plaintext. Fail closed when the secret looks like a
@@ -255,7 +481,7 @@ class RuntimeAuthorityResolver:
                     AuthorityDenialReason.UNKNOWN_IDENTITY.value,
                     "Runtime identity not found for virtual key",
                 )
-            return self.resolve(
+            ctx = self.resolve(
                 AuthenticatedRuntimeContext(
                     credential=None,
                     runtime_identity=identity,
@@ -265,6 +491,8 @@ class RuntimeAuthorityResolver:
                     delegation_id=delegation_id,
                 )
             )
+            _store_authority_cache(ctx)
+            return ctx
 
         raise AuthorityDeniedError(
             AuthorityDenialReason.INVALID_CREDENTIAL.value,

@@ -21,19 +21,41 @@ logger = logging.getLogger(__name__)
 # One gateway call writes a dozen evidence events; without this each one looks the
 # integration up again. Only "nothing to index into" is remembered, per session.
 _OFF_KEY = "search_indexing_off_until"
-_OFF_SECONDS = 5.0
+_OFF_SECONDS = 60.0
+_CACHE_KEY = "indexing_backend"
 
 
 def forget_indexing_target(db: Session) -> None:
+    from rai_gateway.provider_gateway.production.domain import PolicyCacheNamespace
+    from rai_gateway.provider_gateway.production.policy_cache import shared_policy_cache
+
     db.info.pop(_OFF_KEY, None)
+    shared_policy_cache.invalidate_local_key(
+        PolicyCacheNamespace.SEARCH_INTEGRATION, _CACHE_KEY
+    )
 
 
 def _indexing_target(db: Session) -> SearchBackendIntegration | None:
+    from rai_gateway.provider_gateway.production.domain import PolicyCacheNamespace
+    from rai_gateway.provider_gateway.production.policy_cache import shared_policy_cache
+
     if time.monotonic() < db.info.get(_OFF_KEY, 0.0):
+        return None
+    cached = shared_policy_cache.get(
+        PolicyCacheNamespace.SEARCH_INTEGRATION, _CACHE_KEY
+    )
+    if cached is not None and cached.payload.get("absent"):
+        db.info[_OFF_KEY] = time.monotonic() + _OFF_SECONDS
         return None
     row = SearchIntegrationService(db).get_for_indexing()
     if row is None:
         db.info[_OFF_KEY] = time.monotonic() + _OFF_SECONDS
+        shared_policy_cache.put(
+            PolicyCacheNamespace.SEARCH_INTEGRATION,
+            _CACHE_KEY,
+            {"absent": True},
+            ttl_seconds=_OFF_SECONDS,
+        )
     return row
 
 

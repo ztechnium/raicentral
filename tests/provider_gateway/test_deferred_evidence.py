@@ -129,6 +129,8 @@ async def test_receipt_list_reads_a_page_with_a_fixed_number_of_queries(
     def count(_conn, _cursor, statement, *_rest):
         statements.append(statement)
 
+    # Warm up any shared process caches so both measurements compare steady state.
+    serialize_receipt_summaries(receipts[:1], db_session)
     event.listen(bind, "before_cursor_execute", count)
     try:
         serialize_receipt_summaries(receipts[:2], db_session)

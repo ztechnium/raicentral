@@ -143,6 +143,51 @@ class RuntimeEnforcementRepository:
         )
         return receipt
 
+    def create_finalized_receipt(
+        self,
+        *,
+        fields: dict[str, Any],
+        controls: list[ControlDecisionInput | dict[str, Any]],
+        finalize: dict[str, Any],
+    ) -> RuntimeEnforcementReceipt:
+        """Insert receipt + all control decisions + finalized digest in ONE flush."""
+        payload = dict(fields)
+        payload.setdefault("id", uuid4())
+        payload.setdefault("receipt_schema_version", 2)
+        payload.setdefault("revalidation_count", 0)
+        if not payload.get("decision_chain_id"):
+            payload["decision_chain_id"] = uuid4()
+        for key, value in finalize.items():
+            if value is not None or key == "enforcement_decision":
+                payload[key] = value
+        receipt = RuntimeEnforcementReceipt(**payload)
+        control_rows: list[RuntimeControlDecision] = []
+        for sequence, decision in enumerate(controls, start=1):
+            if isinstance(decision, ControlDecisionInput):
+                row_fields = decision.to_row_fields(sequence=sequence)
+            else:
+                row_fields = dict(decision)
+                row_fields.setdefault("sequence", sequence)
+            control_rows.append(
+                RuntimeControlDecision(receipt_id=receipt.id, **row_fields)
+            )
+        receipt.decision_digest = self.compute_decision_digest(receipt, control_rows)
+        receipt.decision_finalized_at = _utcnow()
+        self._db.add(receipt)
+        if control_rows:
+            self._db.add_all(control_rows)
+        self._db.flush()
+        from rai_gateway.events.outbox import enqueue_enforcement_alert
+        from rai_gateway.search_integrations.indexer import index_enforcement_receipt
+
+        enqueue_enforcement_alert(self._db, receipt)
+        index_enforcement_receipt(
+            self._db,
+            receipt=receipt,
+            include_execution=bool(receipt.execution_attempted),
+        )
+        return receipt
+
     def compute_decision_digest(
         self,
         receipt: RuntimeEnforcementReceipt,

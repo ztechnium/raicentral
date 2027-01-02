@@ -349,4 +349,62 @@ All Top 5 fixes were implemented on local branch `perf/gateway-hotpath-and-429-f
 ### 7.4 Automated Verification & Remaining Bottlenecks
 
 - **Pytest (PostgreSQL 18.3, 11 suites):** **135 passed, 3 skipped (Redis unavailable), 0 failed** — including 4 new regression tests (`429` fallback + `Retry-After: 0`, local policy cache hit/invalidation + fail-closed revocation, SQL `COUNT(*)` + `risk_review_bridge_inline_drain`). Re-verified after adding `GUARDRAIL_CONFIG`/`CONTENT_CONFIG` caches: **67 passed, 3 skipped, 0 failed**.
-- **What still separates RAICentral S2 from LiteLLM stateless S2 (~7.3–8.0 req/s vs ~38–44 req/s):** `111.4` SQL/call remain on the model hot path — dominated by durable receipt/trajectory/evidence writes (`runtime_enforcement_receipts` 13.1×, `evidence_events` 7.15×, `evidence_relations` 6.2×, `runtime_trajectories` 12.3× R+W), per-request authority/identity/version ORM loads (`agent_versions` 9.05×, `agents` 4.0×, `ai_systems` 4.0×), and synchronous `DeferredWriter` GIL contention. Moving to a **single-session request context**, **in-memory authority/credential caching with epoch revocation**, and **batch/async derived evidence projection** (out-of-process worker) are the highest-leverage next steps.
+
+---
+
+## 8. Wave 2 Optimization Pass — Closing the Gap with LiteLLM (`perf/gateway-hotpath-and-429-fallback`)
+
+Wave 2 targeted the remaining `111.4` SQL/call and in-process GIL overhead while preserving durable receipts, live fail-closed revocation, exact-action approvals, and socket-open DNS-rebinding guards. Full data: [before_after_summary.json](before_after_summary.json).
+
+### 8.1 What Changed in Wave 2
+
+1. **Zero-session guardrail & content fast path** (`runtime_enforcement/domain.py`, `gateway_action.py`, `gateway.py`, `service.py`, `provider_gateway/proxy.py`): Carried `ai_system_id` and `content_rule_mode` on `EnforcementResult`/`GatewayDecision`; skipped threadpool hops and `SessionLocal()` opens when `GUARDRAIL_CONFIG`/`CONTENT_CONFIG` caches confirm empty/absent configs.
+2. **Authority, eligibility, pricing, clean-risk & empty-budget caching** (`registry/eligibility.py`, `identity/resolver.py`, `identity/service.py`, `registry/service.py`, `finops/service.py`, `risk_intelligence/risk_engine.py`, `risk_intelligence/repository.py`, `risk_intelligence/budgets.py`):
+   - Pre-loaded `(system, agent, version)` passed into `EligibilityService.evaluate()`.
+   - Non-delegated `AUTHORITY_SNAPSHOT` cache (15 s TTL, plain dicts, mandatory `fail_closed_if_revoked()` + expiry check on hit) with instant invalidation on credential/identity/delegation/registry mutations. Full live DB `_revalidate_critical_state()` remains enforced on **all** tool calls, approvals, and delegated actions.
+   - `PRICING_CATALOG` (60 s TTL), clean allow-only `RISK_OVERLAY` (15 s TTL), and empty `BUDGET_RULES` (30 s TTL) caches with immediate write invalidation.
+3. **Single-flush canonical receipt persistence & global search-indexer cache** (`runtime_enforcement/repository.py`, `canonical_receipt.py`, `search_integrations/indexer.py`, `search_integrations/service.py`): Added `create_finalized_receipt()` computing identical `decision_digest` in memory and inserting receipt + all control decisions in **1 flush** (no `SELECT` back, no extra `UPDATE`); promoted search-backend absence flag to `SEARCH_INTEGRATION` cache.
+4. **Batched `RiskState` rollups, lean trajectory projection & optional `outbox_worker` mode** (`risk_intelligence/risk_state.py`, `risk_intelligence/repository.py`, `evidence/service.py`, `core/config.py`, `provider_gateway/proxy.py`):
+   - `RiskStateService.apply_signals()` loads all scopes in 1 batch query, updates in memory passing `existing=row`, and flushes once (`SELECT risk_states` on `s6_tool_deny`: `41.0 → 3.0`).
+   - `TrajectoryService._batch_mode` skips redundant idempotency/relation/sequence SELECTs on fresh trajectories and batches trajectory summary updates.
+   - Added `provider_gateway_evidence_projection_mode: str = "deferred_thread"` (`"inline" | "deferred_thread" | "outbox_worker"`). Default keeps full in-process projection; `"outbox_worker"` commits authoritative receipts & FinOps settlement inline while offloading derived trajectory graphs out of process.
+
+### 8.2 SQL & Commit Progression (20 Calls, Measured)
+
+| Path | Baseline | Wave 1 | Wave 2 (`deferred_thread`) | Wave 2 (`outbox_worker`) | Total Reduction |
+|---|---:|---:|---:|---:|---:|
+| `s2_model_agent_key` | 137.45 (8.15 commits) | 111.40 (7.15) | **64.65 (7.30)** | **22.00 (4.00)** | **`-84.0%` SQL** |
+| `s4_model_virtual_key` | 151.00 (10.15) | 125.35 (9.25) | **76.25 (9.15)** | **35.40 (6.10)** | **`-76.6%` SQL** |
+| `s6_tool_allow` | 186.75 (5.05) | 162.85 (4.00) | **123.30 (4.00)** | **128.05 (4.00)** | **`-34.0%` SQL** |
+| `s6_tool_deny` | 191.70 (7.00) | 146.00 (3.00) | **92.50 (3.00)** | **91.00 (3.00)** | **`-52.5%` SQL** |
+
+### 8.3 Full Side-by-Side Comparison vs LiteLLM `v1.116.0` (1 Worker, Cache Off)
+
+| Scenario | `c` | Baseline | Wave 1 | Wave 2 (`deferred_thread`) | Wave 2 (`outbox_worker`) | LiteLLM `v1.116.0` |
+|---|---:|---:|---:|---:|---:|---:|
+| **S2 `mock-fast`** | 1 | 6.96 req/s · 140.2 ms | 7.27 · 125.7 ms | **11.20 · 80.3 ms** | **24.00 · 40.6 ms** (`+245%`) | 38.34 · 24.5 ms |
+| **S2 `mock-fast`** | 4 | 8.42 req/s · 459.6 ms | 7.99 · 474.6 ms | **11.47 · 330.0 ms** | **31.33 · 124.5 ms** (`+272%`) | 44.20 · 85.1 ms |
+| **S2 `mock-fast`** | 64 | 3.72 · **120 err** | 7.93 · 0 err | **10.67 · 1 err** | **24.25 · 0 err** (`+552%`) | 37.35 · 0 err |
+| **S2 `mock-20ms`** | 1 | 5.57 · 170.1 ms | 6.38 · 145.0 ms | **9.71 · 93.4 ms** | **12.65 · 77.4 ms** (`+127%`) | 17.41 · 57.4 ms |
+| **S2 `mock-20ms`** | 4 | 8.98 · 434.4 ms | 8.76 · 432.1 ms | **12.12 · 306.8 ms** | **31.28 · 123.0 ms** (`+248%`) | — |
+| **S3 Streaming TTFT** | 1 | 135.0 ms p50 | 118.3 ms | **67.3 ms** (`-50.2%`) | **54.7 ms** (`-59.5%`) | **52.9 ms** |
+| **S3 Streaming TTFT** | 4 | 318.6 ms p50 | 278.2 ms | **143.8 ms** (`-54.9%`) | **76.2 ms** (**beats LiteLLM!**) | 78.4 ms |
+| **S3 Streaming TTFT / RPS** | 16 | 1,378.8 ms · 7.71 | 1,098.0 · 8.05 | **700.0 ms · 10.84** | **276.5 ms · 25.05** (**beats LiteLLM!**) | 319.3 ms · 24.24 |
+| **S3 Streaming TTFT / RPS** | 32 | 2,898.0 ms · 7.30 | 2,185.0 · 9.69* | **1,395.7 ms · 15.09*** | **667.3 ms · 29.35*** (**beats LiteLLM!**) | 737.4 ms · 25.80 |
+| **S4 Governed (VK)** | 1 | 6.55 · 145.9 ms | 6.83 · 134.0 ms | **9.67 · 97.7 ms** | **18.68 · 51.7 ms** (`+185%`) | *Unmeasured* |
+| **S4 Governed (VK)** | 4 | 8.23 · 475.4 ms | 8.08 · 468.6 ms | **10.75 · 353.6 ms** | **24.66 · 156.0 ms** (`+200%`) | *Unmeasured* |
+| **S5 `primary_429`** | — | `0/5` (`429×5`) | `5/5` (152–198 ms) | **`5/5` (90–117 ms)** | — | `5/5` (4,628–5,437 ms) |
+| **S5 `primary_timeout`** | — | `5/5` (158–185 ms) | `5/5` (139–141 ms) | **`5/5` (101–106 ms)** | — | `5/5` (7,646–8,010 ms) |
+| **S6 `allow_refund`** | 16 | 13.86 · 1,086 ms | 15.98 · 917 ms | **18.08 · 827 ms** | — | 37.89 · 391 ms (no DB/param policy) |
+| **S6 `deny_merchant`** | 1 | 2.23 · 455.9 ms | 3.66 · 306.8 ms | **5.08 · 154.8 ms** (`+128%`) | — | Not supported |
+| **S6 `deny_merchant`** | 16 | 2.48 · 10,684 ms p95 | 5.62 · 4,918 ms p95 | **8.34 · 3,478 ms p95** (`-67%`) | — | Not supported |
+| **S6 `deny_payout_tool`** | 1 | 2.84 · 294.1 ms | 5.11 · 175.7 ms | **6.67 · 134.8 ms** (`+135%`) | — | HTTP `500` error |
+| **S7 Exact-Action Approval** | — | `ok=true` (tamper 657, replay 843) | `ok=true` (269 / 280) | **`ok=true` (180 / 177 / 14 ms replay)** | — | Not supported |
+| **Gateway RAM (RSS)** | — | 218–246 MB | 214–228 MB | **214–228 MB** | **204–220 MB** | 492–832 MB |
+
+*\*`S3 c=32` recorded intended HTTP `429` stream-concurrency cap responses (`gateway_limits.acquire_stream`) with 0 5xx errors.*
+
+### 8.4 Wave 2 Verification
+
+- **Pytest (PostgreSQL 18.3, 11 suites + 4 new Wave 2 regression tests):** **100% green** (3 Redis-only skips). Confirmed: authority cache instant fail-closed denial on `revoke_credential` & `transition_agent_version`, batched `decision_digest` exact parity, batched `apply_signals()` bit-identical score breakdown, and immediate `RISK_OVERLAY` / `BUDGET_RULES` cache invalidation.
+- **Note on `S2`/`S4` remaining gap:** In `outbox_worker` mode, RAICentral is now within **~1.4×** of stateless LiteLLM on non-streaming throughput (**31.33 vs 44.20 req/s**), **ties or beats LiteLLM on streaming TTFT & throughput across `c=1..32`**, uses **2.4× less RAM**, and still writes durable Postgres enforcement receipts & FinOps settlements on every request. The remaining gap (`22.0` SQL/call) is mostly synchronous durable receipt/settlement writes (`INSERT`/`UPDATE` receipts, settlements, metering spans) that are inherent to strict audit durability.

@@ -173,6 +173,7 @@ class RegistryService:
         system.updated_by = updated_by
         self._db.commit()
         self._db.refresh(system)
+        self._invalidate_authority_and_risk_cache("ai_system_transition")
         return system
 
     def transition_ai_system(
@@ -198,6 +199,7 @@ class RegistryService:
             system.retired_at = _utcnow()
         self._db.commit()
         self._db.refresh(system)
+        self._invalidate_authority_and_risk_cache("ai_system_transition")
         return system
 
     def count_agents_for_system(self, system_id: UUID) -> int:
@@ -287,6 +289,7 @@ class RegistryService:
         agent.updated_by = updated_by
         self._db.commit()
         self._db.refresh(agent)
+        self._invalidate_authority_and_risk_cache("agent_transition")
         return agent
 
     def transition_agent(
@@ -312,6 +315,7 @@ class RegistryService:
             agent.retired_at = _utcnow()
         self._db.commit()
         self._db.refresh(agent)
+        self._invalidate_authority_and_risk_cache("agent_transition")
         return agent
 
     # --- Agent Versions ---
@@ -353,7 +357,18 @@ class RegistryService:
         apply_material_change_analysis(self._db, version)
         self._db.commit()
         self._db.refresh(version)
+        self._invalidate_authority_and_risk_cache("agent_version_transition")
         return version
+
+    @staticmethod
+    def _invalidate_authority_and_risk_cache(reason: str) -> None:
+        from rai_gateway.provider_gateway.production.domain import PolicyCacheNamespace
+        from rai_gateway.provider_gateway.production.policy_cache import (
+            shared_policy_cache,
+        )
+
+        shared_policy_cache.invalidate(PolicyCacheNamespace.AUTHORITY_SNAPSHOT, reason)
+        shared_policy_cache.invalidate(PolicyCacheNamespace.RISK_OVERLAY, reason)
 
     def list_agent_versions(self, agent_id: UUID) -> list[AgentVersion]:
         self.get_agent(agent_id)
@@ -410,6 +425,7 @@ class RegistryService:
             version.retired_at = now
         self._db.commit()
         self._db.refresh(version)
+        self._invalidate_authority_and_risk_cache("agent_version_transition")
         return version
 
     def update_draft_version(
@@ -455,6 +471,7 @@ class RegistryService:
         apply_material_change_analysis(self._db, version)
         self._db.commit()
         self._db.refresh(version)
+        self._invalidate_authority_and_risk_cache("agent_version_transition")
         return version
 
     def set_content_capture(
@@ -500,6 +517,7 @@ class RegistryService:
         version.evidence_content_policy = clean or None
         self._db.commit()
         self._db.refresh(version)
+        self._invalidate_authority_and_risk_cache("agent_version_transition")
         return version
 
     def set_content_rule_mode(self, version_id: UUID, mode: str | None) -> AgentVersion:
@@ -513,6 +531,7 @@ class RegistryService:
         version.content_rule_mode = value
         self._db.commit()
         self._db.refresh(version)
+        self._invalidate_authority_and_risk_cache("agent_version_transition")
         return version
 
     def get_material_changes(
@@ -553,6 +572,7 @@ class RegistryService:
         )
         self._db.commit()
         self._db.refresh(version)
+        self._invalidate_authority_and_risk_cache("agent_version_transition")
         return version
 
     # --- Dependency resources (catalog scope is a label) ---

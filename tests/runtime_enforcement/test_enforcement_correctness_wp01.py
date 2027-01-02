@@ -296,3 +296,135 @@ def test_wp01_toctou_after_approval_consumption_no_side_effects(
         result.reason_code == RuntimeEnforcementReasonCode.RUNTIME_STATE_CHANGED.value
     )
     assert fake_adapter.invocation_count == 0
+
+
+def test_wave2_authority_cache_fail_closed_on_revoke_and_suspend(
+    db_session, runtime_stack, registry: RegistryService
+) -> None:
+    import pytest
+
+    from rai_gateway.identity.errors import AuthorityDeniedError
+    from rai_gateway.identity.resolver import RuntimeAuthorityResolver
+    from rai_gateway.identity.service import CredentialService
+    from rai_gateway.registry.domain import AgentVersionStatus
+
+    resolver = RuntimeAuthorityResolver(db_session)
+    secret = runtime_stack["credential_secret"]
+    # Warm authority cache.
+    ctx1 = resolver.resolve_from_credential(secret)
+    ctx2 = resolver.resolve_from_credential(secret)
+    assert ctx1.authority_digest == ctx2.authority_digest
+
+    # Revoking the credential must immediately invalidate cache and deny.
+    cred_service = CredentialService(db_session)
+    active_cred = cred_service.list_credentials(runtime_stack["identity"].id)[0]
+    cred_service.revoke_credential(
+        runtime_stack["identity"].id,
+        active_cred.id,
+        revoked_by="tester",
+    )
+    with pytest.raises(AuthorityDeniedError):
+        resolver.resolve_from_credential(secret)
+
+    # Issue fresh credential, warm cache, then suspend agent version.
+    issued = CredentialService(db_session).issue_credential(
+        runtime_stack["identity"].id, created_by="tester"
+    )
+    resolver.resolve_from_credential(issued.plaintext_secret)
+    registry.transition_agent_version(
+        runtime_stack["version"].id,
+        AgentVersionStatus.RETIRED.value,
+        updated_by="tester",
+    )
+    with pytest.raises(AuthorityDeniedError):
+        resolver.resolve_from_credential(issued.plaintext_secret)
+
+
+def test_wave2_batched_receipt_digest_matches_recomputed(
+    db_session, runtime_stack, fake_adapter
+) -> None:
+    from rai_gateway.runtime_enforcement.repository import RuntimeEnforcementRepository
+
+    svc = _svc(db_session, fake_adapter)
+    result = svc.enforce_and_execute(
+        _request(runtime_stack),
+        credential_secret=runtime_stack["credential_secret"],
+    )
+    assert result.allowed is True
+    assert result.receipt_id is not None
+    repo = RuntimeEnforcementRepository(db_session)
+    receipt = repo.get_receipt(result.receipt_id)
+    assert receipt is not None
+    controls = repo.list_control_decisions(receipt.id)
+    assert len(controls) >= 4
+    assert receipt.decision_digest == repo.compute_decision_digest(receipt, controls)
+
+
+def test_wave2_risk_overlay_and_budget_cache_invalidate_immediately(
+    db_session, runtime_stack
+) -> None:
+    from rai_gateway.risk_intelligence.budgets import BudgetService
+    from rai_gateway.risk_intelligence.repository import RiskIntelligenceRepository
+    from rai_gateway.risk_intelligence.risk_engine import RiskEngine
+
+    sys_id = runtime_stack["system"].id
+    rid = runtime_stack["identity"].id
+    eng = RiskEngine(db_session)
+    # Warm clean RISK_OVERLAY cache.
+    overlay1 = eng.get_authorization_overlay(
+        ai_system_id=sys_id, runtime_identity_id=rid
+    )
+    assert overlay1["deny"] is False
+
+    # Executing an emergency stop must immediately invalidate cache and deny.
+    RiskIntelligenceRepository(db_session).create_intervention(
+        ai_system_id=sys_id,
+        scope_type="AI_SYSTEM",
+        scope_id=str(sys_id),
+        effect="EMERGENCY_STOP",
+        status="EXECUTED",
+        reason="wave2-test-stop",
+    )
+    overlay2 = eng.get_authorization_overlay(
+        ai_system_id=sys_id, runtime_identity_id=rid
+    )
+    assert overlay2["deny"] is True
+
+    # Warm empty BUDGET_RULES cache, then create a mandatory budget.
+    bsvc = BudgetService(db_session)
+    b1 = bsvc.check_and_consume(
+        ai_system_id=sys_id,
+        agent_id=runtime_stack["agent"].id,
+        agent_version_id=runtime_stack["version"].id,
+        runtime_identity_id=rid,
+        amount=100.0,
+        currency="USD",
+        operation_kind="TOOL_CALL",
+        preview=False,
+    )
+    assert b1["deny"] is False and b1["checks"] == []
+
+    bsvc.create_budget(
+        name="wave2-cap",
+        ai_system_id=sys_id,
+        scope_type="AI_SYSTEM",
+        scope_id=str(sys_id),
+        metric="AMOUNT",
+        limit_value=50.0,
+        currency_code="USD",
+        window_seconds=3600,
+        enforcement_mode="MANDATORY",
+        effect_on_exceed="DENY",
+        enabled=True,
+    )
+    b2 = bsvc.check_and_consume(
+        ai_system_id=sys_id,
+        agent_id=runtime_stack["agent"].id,
+        agent_version_id=runtime_stack["version"].id,
+        runtime_identity_id=rid,
+        amount=100.0,
+        currency="USD",
+        operation_kind="TOOL_CALL",
+        preview=False,
+    )
+    assert b2["deny"] is True

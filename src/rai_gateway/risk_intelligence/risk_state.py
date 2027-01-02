@@ -43,8 +43,9 @@ class RiskStateService:
         self._db = db
         self._repo = RiskIntelligenceRepository(db)
 
-    def apply_signal(self, signal: RiskSignal) -> list[Any]:
-        """Update risk states for all relevant scopes of a signal."""
+    def _scopes_for_signal(
+        self, signal: RiskSignal, attribution: dict[str, dict[str, str]]
+    ) -> list[tuple[str, str]]:
         scopes: list[tuple[str, str]] = []
         if signal.trajectory_id:
             scopes.append((RiskScopeType.TRAJECTORY.value, str(signal.trajectory_id)))
@@ -62,13 +63,8 @@ class RiskStateService:
         if signal.agent_id:
             scopes.append((RiskScopeType.AGENT.value, str(signal.agent_id)))
         scopes.append((RiskScopeType.AI_SYSTEM.value, str(signal.ai_system_id)))
-
-        # RAI-WP33: also roll MODEL / TOOL / DATA scopes from attribution.
-        attribution = extract_attribution(signal)
         for scope_type, scope_id in attribution_scope_pairs(attribution):
             scopes.append((scope_type, scope_id))
-
-        # De-dupe while preserving order
         seen: set[tuple[str, str]] = set()
         unique_scopes: list[tuple[str, str]] = []
         for item in scopes:
@@ -76,18 +72,46 @@ class RiskStateService:
                 continue
             seen.add(item)
             unique_scopes.append(item)
+        return unique_scopes
 
-        updated = []
-        for scope_type, scope_id in unique_scopes:
-            updated.append(
-                self._upsert_from_signal(
+    def apply_signals(self, signals: list[RiskSignal]) -> list[Any]:
+        """Batch-apply signals with one RiskState SELECT and one flush."""
+        if not signals:
+            return []
+        prepared: list[
+            tuple[RiskSignal, dict[str, dict[str, str]], list[tuple[str, str]]]
+        ] = []
+        all_scopes: list[tuple[str, str]] = []
+        seen_all: set[tuple[str, str]] = set()
+        for signal in signals:
+            attr = extract_attribution(signal)
+            scopes = self._scopes_for_signal(signal, attr)
+            prepared.append((signal, attr, scopes))
+            for item in scopes:
+                if item not in seen_all:
+                    seen_all.add(item)
+                    all_scopes.append(item)
+        state_map = self._repo.get_risk_states_batch(all_scopes)
+        updated: list[Any] = []
+        for signal, attr, scopes in prepared:
+            for scope_type, scope_id in scopes:
+                key = (scope_type, scope_id)
+                row = self._upsert_from_signal(
                     signal,
                     scope_type=scope_type,
                     scope_id=scope_id,
-                    attribution=attribution,
+                    attribution=attr,
+                    existing=state_map.get(key),
+                    flush=False,
                 )
-            )
+                state_map[key] = row
+                updated.append(row)
+        self._db.flush()
         return updated
+
+    def apply_signal(self, signal: RiskSignal) -> list[Any]:
+        """Update risk states for all relevant scopes of a signal."""
+        return self.apply_signals([signal])
 
     def _upsert_from_signal(
         self,
@@ -96,8 +120,11 @@ class RiskStateService:
         scope_type: str,
         scope_id: str,
         attribution: dict[str, dict[str, str]] | None = None,
+        existing: Any = ...,
+        flush: bool = True,
     ) -> Any:
-        existing = self._repo.get_risk_state(scope_type, scope_id)
+        if existing is ...:
+            existing = self._repo.get_risk_state(scope_type, scope_id)
         add = points_for_severity(signal.severity)
         drivers: list[str] = []
         contributions: list[dict[str, Any]] = []
@@ -150,6 +177,8 @@ class RiskStateService:
             "attribution": attr,
         }
         return self._repo.upsert_risk_state(
+            existing=existing,
+            flush=flush,
             ai_system_id=signal.ai_system_id,
             scope_type=scope_type,
             scope_id=scope_id,
@@ -180,6 +209,7 @@ class RiskStateService:
     ) -> Any:
         existing = self._repo.get_risk_state(scope_type, scope_id)
         return self._repo.upsert_risk_state(
+            existing=existing,
             ai_system_id=ai_system_id,
             scope_type=scope_type,
             scope_id=scope_id,

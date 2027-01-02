@@ -199,7 +199,17 @@ class BudgetService:
         row = RuntimeBudget(**fields)
         self._db.add(row)
         self._db.flush()
+        self._invalidate_budget_cache("budget_created")
         return row
+
+    @staticmethod
+    def _invalidate_budget_cache(reason: str) -> None:
+        from rai_gateway.provider_gateway.production.domain import PolicyCacheNamespace
+        from rai_gateway.provider_gateway.production.policy_cache import (
+            shared_policy_cache,
+        )
+
+        shared_policy_cache.invalidate(PolicyCacheNamespace.BUDGET_RULES, reason)
 
     @staticmethod
     def _windows_v2_enabled() -> bool:
@@ -347,6 +357,7 @@ class BudgetService:
             ):
                 setattr(row, key, value)
         self._db.flush()
+        self._invalidate_budget_cache("budget_updated")
         return row
 
     def list_checks(
@@ -599,10 +610,50 @@ class BudgetService:
             model=model,
             model_resource_id=model_resource_id,
         )
+        from rai_gateway.provider_gateway.production.domain import PolicyCacheNamespace
+        from rai_gateway.provider_gateway.production.policy_cache import (
+            shared_policy_cache,
+        )
+
+        budget_cache_key = (
+            f"{ai_system_id}:{agent_id}:{agent_version_id}:{runtime_identity_id}"
+            f":{delegation_id}:{tool_id}:{model_resource_id}:{provider}:{model}"
+        )
+        if not preview:
+            cached_budgets = shared_policy_cache.get(
+                PolicyCacheNamespace.BUDGET_RULES, budget_cache_key
+            )
+            if cached_budgets is not None and cached_budgets.payload.get("empty"):
+                if logical_operation_id:
+                    self._assert_no_digest_conflict(
+                        logical_operation_id, request_digest
+                    )
+                return {
+                    "deny": False,
+                    "deny_reason": None,
+                    "require_approval": False,
+                    "suspend": False,
+                    "monitor": False,
+                    "dominant_effect": "ALLOW",
+                    "warnings": 0,
+                    "exceeded": 0,
+                    "checks": [],
+                    "reservations": [],
+                    "override_applied": False,
+                    "override_budget_ids": [],
+                    "override_envelope": None,
+                }
         # Stable lock order across concurrent callers (prevents deadlocks).
         budgets = sorted(
             resolve_applicable_budgets(self._db, ctx), key=lambda b: str(b.id)
         )
+        if not budgets and not preview:
+            shared_policy_cache.put(
+                PolicyCacheNamespace.BUDGET_RULES,
+                budget_cache_key,
+                {"empty": True},
+                ttl_seconds=30.0,
+            )
         if logical_operation_id and not preview:
             self._assert_no_digest_conflict(logical_operation_id, request_digest)
         attempt = attempt_id or "1"

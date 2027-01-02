@@ -18,3 +18,7 @@ class PolicyCacheNamespace(StrEnum):
     GUARDRAIL_CONFIG = "guardrail_config"
     CONTENT_CONFIG = "content_config"
     VERSION_RESOURCES = "version_resources"
+    PRICING_CATALOG = "pricing_catalog"
+    BUDGET_RULES = "budget_rules"
+    RISK_OVERLAY = "risk_overlay"
+    SEARCH_INTEGRATION = "search_integration"

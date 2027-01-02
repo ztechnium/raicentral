@@ -268,6 +268,8 @@ class RuntimeGateway:
             human_explanation=result.human_explanation,
             correlation_id=result.correlation_id,
             trace_id=result.trace_id,
+            ai_system_id=result.ai_system_id,
+            content_rule_mode=result.content_rule_mode,
             enforcement_result=result,
         )
 

@@ -232,6 +232,8 @@ class EnforcementResult:
     verification_status: str | None = None
     authority_digest: str | None = None
     policy_bundle_digest: str | None = None
+    ai_system_id: UUID | None = None
+    content_rule_mode: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {

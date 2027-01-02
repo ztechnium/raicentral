@@ -455,6 +455,20 @@ class CredentialService:
         credential.revoked_at = _utcnow()
         self._db.commit()
         self._db.refresh(credential)
+        try:
+            from rai_gateway.provider_gateway.production.domain import (
+                PolicyCacheNamespace,
+            )
+            from rai_gateway.provider_gateway.production.policy_cache import (
+                shared_policy_cache,
+            )
+
+            shared_policy_cache.invalidate(
+                PolicyCacheNamespace.AUTHORITY_SNAPSHOT,
+                f"credential_revoke:{identity_id}",
+            )
+        except Exception:
+            pass
         return credential
 
     def rotate_credential(

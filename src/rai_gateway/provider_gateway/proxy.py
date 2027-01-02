@@ -1108,18 +1108,56 @@ class ProviderProxy:
         if content and content.get("streamed") and content.get("response"):
             self._spawn_guardrail_observation(decision.receipt_id, content["response"])
         if content and (content.get("prompt") or content.get("response")):
+            if self._content_cached_absent(decision):
+                return
             mode = await self._content_mode(decision)
             if mode == "OBSERVE" or (mode == "ENFORCE" and content.get("streamed")):
                 self._spawn_observation(decision.receipt_id, content)
 
     def _record(self, receipt_id: Any, job: Callable[[], None]) -> None:
-        """Write derived records of a receipt: inline, or in order off the response."""
-        if self._deferred is None:
+        """Write derived records of a receipt: inline, deferred, or outbox worker."""
+        mode = (settings.provider_gateway_evidence_projection_mode or "deferred_thread").lower()
+        if mode == "outbox_worker":
+            # Authoritative receipt & FinOps settlement are already committed;
+            # derived trajectory/evidence projection is owned by an external worker.
+            return
+        if mode == "inline" or self._deferred is None:
             job()
         else:
             self._deferred.submit(receipt_id, job)
 
     # --- configurable guardrails ---------------------------------------------
+
+    def _guardrails_cached_empty(self, decision: GatewayDecision) -> bool:
+        if decision.ai_system_id is None:
+            return False
+        from rai_gateway.provider_gateway.production.domain import PolicyCacheNamespace
+        from rai_gateway.provider_gateway.production.policy_cache import (
+            shared_policy_cache,
+        )
+
+        cached = shared_policy_cache.get(
+            PolicyCacheNamespace.GUARDRAIL_CONFIG,
+            f"active:{decision.ai_system_id}",
+        )
+        return bool(cached is not None and cached.payload.get("empty"))
+
+    def _content_cached_absent(self, decision: GatewayDecision) -> bool:
+        if decision.ai_system_id is None:
+            return False
+        from rai_gateway.core.ai_provider import try_load_ai_config
+        from rai_gateway.provider_gateway.production.domain import PolicyCacheNamespace
+        from rai_gateway.provider_gateway.production.policy_cache import (
+            shared_policy_cache,
+        )
+
+        if try_load_ai_config() != (None, None):
+            return False
+        cached = shared_policy_cache.get(
+            PolicyCacheNamespace.CONTENT_CONFIG,
+            f"eval:{decision.ai_system_id}",
+        )
+        return bool(cached is not None and cached.payload.get("absent"))
 
     def _scan_body(
         self, decision: GatewayDecision, body: bytes, *, response: bool
@@ -1167,6 +1205,8 @@ class ProviderProxy:
         policy_ms: int,
     ) -> ProxyRequest:
         """Mask or block before anything reaches the provider. Fails closed."""
+        if self._guardrails_cached_empty(decision):
+            return request
         try:
             body, outcome = await run_in_threadpool(
                 self._scan_body, decision, request.body, response=False
@@ -1203,6 +1243,8 @@ class ProviderProxy:
         self, body: bytes, decision: GatewayDecision
     ) -> tuple[bytes, errors.ProviderGatewayError | None]:
         """Return the (masked) response body, or the error to raise instead."""
+        if self._guardrails_cached_empty(decision):
+            return body, None
         try:
             guarded, outcome = await run_in_threadpool(
                 self._scan_body, decision, body, response=True
@@ -1279,8 +1321,16 @@ class ProviderProxy:
         task.add_done_callback(self._bg_tasks.discard)
 
     async def _content_mode(self, decision: GatewayDecision) -> str:
-        from rai_gateway.provider_gateway.content_gate import ENFORCE, resolve_mode
+        from rai_gateway.provider_gateway.content_gate import (
+            ENFORCE,
+            OBSERVE,
+            OFF,
+            resolve_mode,
+        )
 
+        if decision.content_rule_mode is not None:
+            raw = str(decision.content_rule_mode).upper()
+            return raw if raw in {OFF, OBSERVE, ENFORCE} else ENFORCE
         if decision.receipt_id is None:
             return ENFORCE
 
@@ -1339,6 +1389,8 @@ class ProviderProxy:
         prompt = adapter.extract_prompt_text(request)
         if not prompt or await self._content_mode(decision) != "ENFORCE":
             return
+        if self._content_cached_absent(decision):
+            return
         gate = await self._content_gate(decision, prompt, "INPUT")
         if gate.evaluation is not None:
             self._pending_evals.setdefault(decision.receipt_id, []).append(
@@ -1384,6 +1436,8 @@ class ProviderProxy:
         except Exception:
             return None
         if not text or await self._content_mode(decision) != "ENFORCE":
+            return None
+        if self._content_cached_absent(decision):
             return None
         gate = await self._content_gate(decision, text, "OUTPUT")
         if gate.evaluation is not None:

@@ -190,6 +190,10 @@ class SearchIntegrationService:
         if not row:
             raise SdkError(SdkErrorCode.NOT_FOUND, "Integration not found")
         self._db.delete(row)
+        self._db.flush()
+        from rai_gateway.search_integrations.indexer import forget_indexing_target
+
+        forget_indexing_target(self._db)
 
     def test_connection(self, integration_id: UUID | None = None) -> dict[str, Any]:
         row: SearchBackendIntegration | None

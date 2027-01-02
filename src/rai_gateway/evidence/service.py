@@ -65,6 +65,12 @@ class TrajectoryService:
     def __init__(self, db: Session) -> None:
         self._db = db
         self._repo = EvidenceRepository(db)
+        self._batch_mode = False
+        self._fresh_trajectory_ids: set[UUID] = set()
+        self._next_seq: dict[UUID, int] = {}
+        self._fresh_event_keys: dict[tuple[UUID, str, str, str], EvidenceEvent] = {}
+        self._fresh_relation_keys: dict[tuple[UUID, str, str, str, str, str], EvidenceRelation] = {}
+        self._pending_traj_dirty: set[UUID] = set()
 
     # ------------------------------------------------------------------
     # Public read API helpers
@@ -222,6 +228,8 @@ class TrajectoryService:
             legal_hold=False,
             trajectory_semantics="TURN",
         )
+        self._fresh_trajectory_ids.add(trajectory.id)
+        self._next_seq[trajectory.id] = 1
         self._project_conversation(trajectory)
         from rai_gateway.search_integrations.indexer import index_trajectory_summary
 
@@ -257,12 +265,16 @@ class TrajectoryService:
 
         Returns (event, created) where created is False on replay.
         """
-        existing = self._repo.get_event_by_idempotency(
-            trajectory_id=trajectory.id,
-            source_type=source_type,
-            source_reference=source_reference,
-            event_type=event_type,
-        )
+        ev_key = (trajectory.id, source_type, source_reference, event_type)
+        if trajectory.id in self._fresh_trajectory_ids:
+            existing = self._fresh_event_keys.get(ev_key)
+        else:
+            existing = self._repo.get_event_by_idempotency(
+                trajectory_id=trajectory.id,
+                source_type=source_type,
+                source_reference=source_reference,
+                event_type=event_type,
+            )
         if existing:
             return existing, False
 
@@ -276,7 +288,11 @@ class TrajectoryService:
         if isinstance(level, AssuranceLevel):
             level = level.value
 
-        seq = self._repo.next_sequence_number(trajectory.id)
+        if trajectory.id in self._fresh_trajectory_ids:
+            seq = self._next_seq.get(trajectory.id, 1)
+            self._next_seq[trajectory.id] = seq + 1
+        else:
+            seq = self._repo.next_sequence_number(trajectory.id)
         occurred = occurred_at or _utcnow()
         event = self._repo.create_event(
             trajectory_id=trajectory.id,
@@ -294,15 +310,26 @@ class TrajectoryService:
             content_handling_mode=mode,
             redaction_status=redaction_status.value,
         )
-        self._repo.update_trajectory(
-            trajectory,
-            event_count=(trajectory.event_count or 0) + 1,
-            last_event_at=occurred
+        if trajectory.id in self._fresh_trajectory_ids:
+            self._fresh_event_keys[ev_key] = event
+        new_count = (trajectory.event_count or 0) + 1
+        new_last = (
+            occurred
             if (
                 trajectory.last_event_at is None or occurred >= trajectory.last_event_at
             )
-            else trajectory.last_event_at,
+            else trajectory.last_event_at
         )
+        if self._batch_mode:
+            trajectory.event_count = new_count
+            trajectory.last_event_at = new_last
+            self._pending_traj_dirty.add(trajectory.id)
+        else:
+            self._repo.update_trajectory(
+                trajectory,
+                event_count=new_count,
+                last_event_at=new_last,
+            )
         if redaction_status.value == "FAILED":
             self.ensure_finding(
                 trajectory,
@@ -321,7 +348,8 @@ class TrajectoryService:
         )
 
         index_evidence_event(self._db, event=event, trajectory=trajectory)
-        index_trajectory_summary(self._db, trajectory=trajectory)
+        if not self._batch_mode:
+            index_trajectory_summary(self._db, trajectory=trajectory)
         return event, True
 
     def ensure_relation(
@@ -334,17 +362,28 @@ class TrajectoryService:
         target_entity_type: str,
         target_entity_id: str,
     ) -> EvidenceRelation:
-        existing = self._repo.get_relation(
-            trajectory_id=trajectory.id,
-            source_entity_type=source_entity_type,
-            source_entity_id=source_entity_id,
-            relation_type=relation_type,
-            target_entity_type=target_entity_type,
-            target_entity_id=target_entity_id,
+        rel_key = (
+            trajectory.id,
+            source_entity_type,
+            source_entity_id,
+            relation_type,
+            target_entity_type,
+            target_entity_id,
         )
+        if trajectory.id in self._fresh_trajectory_ids:
+            existing = self._fresh_relation_keys.get(rel_key)
+        else:
+            existing = self._repo.get_relation(
+                trajectory_id=trajectory.id,
+                source_entity_type=source_entity_type,
+                source_entity_id=source_entity_id,
+                relation_type=relation_type,
+                target_entity_type=target_entity_type,
+                target_entity_id=target_entity_id,
+            )
         if existing:
             return existing
-        return self._repo.create_relation(
+        rel = self._repo.create_relation(
             trajectory_id=trajectory.id,
             source_entity_type=source_entity_type,
             source_entity_id=source_entity_id,
@@ -352,6 +391,9 @@ class TrajectoryService:
             target_entity_type=target_entity_type,
             target_entity_id=target_entity_id,
         )
+        if trajectory.id in self._fresh_trajectory_ids:
+            self._fresh_relation_keys[rel_key] = rel
+        return rel
 
     def ensure_finding(
         self,
@@ -755,19 +797,67 @@ class TrajectoryService:
         receipt_ref = str(receipt.id)
         tool_attempt_id = f"receipt:{receipt_ref}:attempt"
         occurred = receipt.started_at or _utcnow()
+        prev_batch = self._batch_mode
+        self._batch_mode = True
+        try:
 
-        # SESSION_STARTED once per trajectory (first projection).
-        if (trajectory.event_count or 0) == 0:
-            self.append_event(
+            # SESSION_STARTED once per trajectory (first projection).
+            if (trajectory.event_count or 0) == 0:
+                self.append_event(
+                    trajectory,
+                    event_type=EvidenceEventType.SESSION_STARTED.value,
+                    source_type=EvidenceSourceType.RAI_AUTHORITATIVE.value,
+                    source_reference=f"trajectory:{trajectory.id}:session",
+                    payload={
+                        "runtime_identity_id": str(receipt.runtime_identity_id),
+                        "client_type": client_fields["client_type"],
+                        "conversation_id": client_fields["conversation_id"],
+                        "session_id": client_fields["client_session_id"],
+                    },
+                    occurred_at=occurred,
+                    correlation_id=receipt.correlation_id,
+                    trace_id=receipt.trace_id,
+                    deployment_control=receipt.deployment_control,
+                    verification_status=receipt.verification_status,
+                )
+
+            # Observed model (client-observed, never elevated).
+            if client_fields["observed_model"]:
+                model_event, created_model = self.append_event(
+                    trajectory,
+                    event_type=EvidenceEventType.MODEL_REQUEST_OBSERVED.value,
+                    source_type=EvidenceSourceType.CLIENT_OBSERVED.value,
+                    source_reference=f"receipt:{receipt_ref}:observed_model",
+                    payload={"observed_model": client_fields["observed_model"]},
+                    occurred_at=occurred,
+                    correlation_id=receipt.correlation_id,
+                    trace_id=receipt.trace_id,
+                    deployment_control=receipt.deployment_control,
+                    verification_status=receipt.verification_status,
+                )
+                if created_model:
+                    self.evaluate_observed_model(
+                        trajectory,
+                        observed_model=str(client_fields["observed_model"]),
+                        source_event_id=str(model_event.id),
+                        client_type=client_fields.get("client_type"),
+                    )
+
+            attempt_event, _ = self.append_event(
                 trajectory,
-                event_type=EvidenceEventType.SESSION_STARTED.value,
+                event_type=EvidenceEventType.TOOL_ATTEMPTED.value,
                 source_type=EvidenceSourceType.RAI_AUTHORITATIVE.value,
-                source_reference=f"trajectory:{trajectory.id}:session",
+                source_reference=tool_attempt_id,
                 payload={
-                    "runtime_identity_id": str(receipt.runtime_identity_id),
-                    "client_type": client_fields["client_type"],
-                    "conversation_id": client_fields["conversation_id"],
-                    "session_id": client_fields["client_session_id"],
+                    "receipt_id": receipt_ref,
+                    "tool_id": str(receipt.tool_id) if receipt.tool_id else None,
+                    **self._tool_display_fields(receipt.tool_id),
+                    "action_digest": receipt.action_digest,
+                    "action_summary": receipt.action_summary,
+                    "integration_type": receipt.integration_type,
+                    "integration_id": str(receipt.integration_id)
+                    if receipt.integration_id
+                    else None,
                 },
                 occurred_at=occurred,
                 correlation_id=receipt.correlation_id,
@@ -776,108 +866,167 @@ class TrajectoryService:
                 verification_status=receipt.verification_status,
             )
 
-        # Observed model (client-observed, never elevated).
-        if client_fields["observed_model"]:
-            model_event, created_model = self.append_event(
+            self.ensure_relation(
                 trajectory,
-                event_type=EvidenceEventType.MODEL_REQUEST_OBSERVED.value,
-                source_type=EvidenceSourceType.CLIENT_OBSERVED.value,
-                source_reference=f"receipt:{receipt_ref}:observed_model",
-                payload={"observed_model": client_fields["observed_model"]},
+                source_entity_type=EvidenceEntityType.RUNTIME_IDENTITY.value,
+                source_entity_id=str(receipt.runtime_identity_id),
+                relation_type=EvidenceRelationType.INITIATED.value,
+                target_entity_type=EvidenceEntityType.EVENT.value,
+                target_entity_id=str(attempt_event.id),
+            )
+            if receipt.tool_id:
+                self.ensure_relation(
+                    trajectory,
+                    source_entity_type=EvidenceEntityType.EVENT.value,
+                    source_entity_id=str(attempt_event.id),
+                    relation_type=EvidenceRelationType.RELATED_TO.value,
+                    target_entity_type=EvidenceEntityType.TOOL.value,
+                    target_entity_id=str(receipt.tool_id),
+                )
+
+            # Authority resolved (from receipt identity binding).
+            authority_event, _ = self.append_event(
+                trajectory,
+                event_type=EvidenceEventType.AUTHORITY_RESOLVED.value,
+                source_type=EvidenceSourceType.RAI_AUTHORITATIVE.value,
+                source_reference=f"receipt:{receipt_ref}:authority",
+                payload={
+                    "runtime_identity_id": str(receipt.runtime_identity_id),
+                    "delegation_id": str(receipt.delegation_id)
+                    if receipt.delegation_id
+                    else None,
+                    "agent_version_id": str(receipt.agent_version_id),
+                },
                 occurred_at=occurred,
                 correlation_id=receipt.correlation_id,
                 trace_id=receipt.trace_id,
-                deployment_control=receipt.deployment_control,
-                verification_status=receipt.verification_status,
             )
-            if created_model:
-                self.evaluate_observed_model(
-                    trajectory,
-                    observed_model=str(client_fields["observed_model"]),
-                    source_event_id=str(model_event.id),
-                    client_type=client_fields.get("client_type"),
-                )
-
-        attempt_event, _ = self.append_event(
-            trajectory,
-            event_type=EvidenceEventType.TOOL_ATTEMPTED.value,
-            source_type=EvidenceSourceType.RAI_AUTHORITATIVE.value,
-            source_reference=tool_attempt_id,
-            payload={
-                "receipt_id": receipt_ref,
-                "tool_id": str(receipt.tool_id) if receipt.tool_id else None,
-                **self._tool_display_fields(receipt.tool_id),
-                "action_digest": receipt.action_digest,
-                "action_summary": receipt.action_summary,
-                "integration_type": receipt.integration_type,
-                "integration_id": str(receipt.integration_id)
-                if receipt.integration_id
-                else None,
-            },
-            occurred_at=occurred,
-            correlation_id=receipt.correlation_id,
-            trace_id=receipt.trace_id,
-            deployment_control=receipt.deployment_control,
-            verification_status=receipt.verification_status,
-        )
-
-        self.ensure_relation(
-            trajectory,
-            source_entity_type=EvidenceEntityType.RUNTIME_IDENTITY.value,
-            source_entity_id=str(receipt.runtime_identity_id),
-            relation_type=EvidenceRelationType.INITIATED.value,
-            target_entity_type=EvidenceEntityType.EVENT.value,
-            target_entity_id=str(attempt_event.id),
-        )
-        if receipt.tool_id:
             self.ensure_relation(
                 trajectory,
                 source_entity_type=EvidenceEntityType.EVENT.value,
                 source_entity_id=str(attempt_event.id),
-                relation_type=EvidenceRelationType.RELATED_TO.value,
-                target_entity_type=EvidenceEntityType.TOOL.value,
-                target_entity_id=str(receipt.tool_id),
+                relation_type=EvidenceRelationType.FOLLOWED_BY.value,
+                target_entity_type=EvidenceEntityType.EVENT.value,
+                target_entity_id=str(authority_event.id),
             )
 
-        # Authority resolved (from receipt identity binding).
-        authority_event, _ = self.append_event(
-            trajectory,
-            event_type=EvidenceEventType.AUTHORITY_RESOLVED.value,
-            source_type=EvidenceSourceType.RAI_AUTHORITATIVE.value,
-            source_reference=f"receipt:{receipt_ref}:authority",
-            payload={
-                "runtime_identity_id": str(receipt.runtime_identity_id),
-                "delegation_id": str(receipt.delegation_id)
-                if receipt.delegation_id
-                else None,
-                "agent_version_id": str(receipt.agent_version_id),
-            },
-            occurred_at=occurred,
-            correlation_id=receipt.correlation_id,
-            trace_id=receipt.trace_id,
-        )
-        self.ensure_relation(
-            trajectory,
-            source_entity_type=EvidenceEntityType.EVENT.value,
-            source_entity_id=str(attempt_event.id),
-            relation_type=EvidenceRelationType.FOLLOWED_BY.value,
-            target_entity_type=EvidenceEntityType.EVENT.value,
-            target_entity_id=str(authority_event.id),
-        )
+            # Policy evaluation.
+            if receipt.policy_decision is not None or receipt.policy_effect is not None:
+                policy_event, _ = self.append_event(
+                    trajectory,
+                    event_type=EvidenceEventType.POLICY_EVALUATED.value,
+                    source_type=EvidenceSourceType.RAI_AUTHORITATIVE.value,
+                    source_reference=f"receipt:{receipt_ref}:policy",
+                    payload={
+                        "policy_effect": receipt.policy_effect,
+                        "matched_rule_ids": receipt.matched_rule_ids,
+                        "policy_decision": receipt.policy_decision,
+                        "reason_code": receipt.reason_code,
+                        "human_explanation": receipt.human_explanation,
+                        "tool_id": str(receipt.tool_id) if receipt.tool_id else None,
+                        **self._tool_display_fields(receipt.tool_id),
+                    },
+                    occurred_at=occurred,
+                    correlation_id=receipt.correlation_id,
+                    trace_id=receipt.trace_id,
+                )
+                self.ensure_relation(
+                    trajectory,
+                    source_entity_type=EvidenceEntityType.EVENT.value,
+                    source_entity_id=str(attempt_event.id),
+                    relation_type=EvidenceRelationType.EVALUATED_BY.value,
+                    target_entity_type=EvidenceEntityType.EVENT.value,
+                    target_entity_id=str(policy_event.id),
+                )
+                for rule_id in receipt.matched_rule_ids or []:
+                    self.ensure_relation(
+                        trajectory,
+                        source_entity_type=EvidenceEntityType.EVENT.value,
+                        source_entity_id=str(policy_event.id),
+                        relation_type=EvidenceRelationType.MATCHED_POLICY.value,
+                        target_entity_type=EvidenceEntityType.POLICY_RULE.value,
+                        target_entity_id=str(rule_id),
+                    )
 
-        # Policy evaluation.
-        if receipt.policy_decision is not None or receipt.policy_effect is not None:
-            policy_event, _ = self.append_event(
+            # Approval lifecycle — shared source refs with WP3 projection for idempotency.
+            if receipt.approval_request_id:
+                apr_id = str(receipt.approval_request_id)
+                approval_req_event, _ = self.append_event(
+                    trajectory,
+                    event_type=EvidenceEventType.APPROVAL_REQUESTED.value,
+                    source_type=EvidenceSourceType.RAI_AUTHORITATIVE.value,
+                    source_reference=f"approval:{apr_id}:requested",
+                    payload={
+                        "approval_request_id": apr_id,
+                        "approval_consumed": receipt.approval_consumed,
+                        "projected_from": "receipt",
+                    },
+                    occurred_at=occurred,
+                    correlation_id=receipt.correlation_id,
+                    trace_id=receipt.trace_id,
+                )
+                self.ensure_relation(
+                    trajectory,
+                    source_entity_type=EvidenceEntityType.EVENT.value,
+                    source_entity_id=str(attempt_event.id),
+                    relation_type=EvidenceRelationType.REQUIRED_APPROVAL.value,
+                    target_entity_type=EvidenceEntityType.APPROVAL_REQUEST.value,
+                    target_entity_id=apr_id,
+                )
+                if receipt.approval_consumed:
+                    consumed_event, _ = self.append_event(
+                        trajectory,
+                        event_type=EvidenceEventType.APPROVAL_CONSUMED.value,
+                        source_type=EvidenceSourceType.RAI_AUTHORITATIVE.value,
+                        source_reference=f"approval:{apr_id}:consumed",
+                        payload={
+                            "approval_request_id": apr_id,
+                            "projected_from": "receipt",
+                        },
+                        occurred_at=occurred,
+                        correlation_id=receipt.correlation_id,
+                        trace_id=receipt.trace_id,
+                    )
+                    self.ensure_relation(
+                        trajectory,
+                        source_entity_type=EvidenceEntityType.APPROVAL_REQUEST.value,
+                        source_entity_id=apr_id,
+                        relation_type=EvidenceRelationType.AUTHORIZED.value,
+                        target_entity_type=EvidenceEntityType.RECEIPT.value,
+                        target_entity_id=receipt_ref,
+                    )
+                    self.ensure_relation(
+                        trajectory,
+                        source_entity_type=EvidenceEntityType.EVENT.value,
+                        source_entity_id=str(approval_req_event.id),
+                        relation_type=EvidenceRelationType.FOLLOWED_BY.value,
+                        target_entity_type=EvidenceEntityType.EVENT.value,
+                        target_entity_id=str(consumed_event.id),
+                    )
+
+            # Enforcement decision.
+            decision = receipt.enforcement_decision
+            if decision in {
+                EnforcementDecisionType.ALLOW.value,
+                EnforcementDecisionType.MONITOR.value,
+            }:
+                decision_type = EvidenceEventType.ACTION_ALLOWED.value
+                decision_relation = EvidenceRelationType.AUTHORIZED.value
+            else:
+                decision_type = EvidenceEventType.ACTION_DENIED.value
+                decision_relation = EvidenceRelationType.DENIED_BY.value
+
+            decision_event, _ = self.append_event(
                 trajectory,
-                event_type=EvidenceEventType.POLICY_EVALUATED.value,
+                event_type=decision_type,
                 source_type=EvidenceSourceType.RAI_AUTHORITATIVE.value,
-                source_reference=f"receipt:{receipt_ref}:policy",
+                source_reference=f"receipt:{receipt_ref}:decision",
                 payload={
-                    "policy_effect": receipt.policy_effect,
-                    "matched_rule_ids": receipt.matched_rule_ids,
-                    "policy_decision": receipt.policy_decision,
+                    "enforcement_decision": decision,
                     "reason_code": receipt.reason_code,
                     "human_explanation": receipt.human_explanation,
+                    "enforcement_mode": receipt.enforcement_mode,
+                    "monitor": receipt.monitor,
                     "tool_id": str(receipt.tool_id) if receipt.tool_id else None,
                     **self._tool_display_fields(receipt.tool_id),
                 },
@@ -887,131 +1036,36 @@ class TrajectoryService:
             )
             self.ensure_relation(
                 trajectory,
-                source_entity_type=EvidenceEntityType.EVENT.value,
-                source_entity_id=str(attempt_event.id),
-                relation_type=EvidenceRelationType.EVALUATED_BY.value,
+                source_entity_type=EvidenceEntityType.RECEIPT.value,
+                source_entity_id=receipt_ref,
+                relation_type=decision_relation,
                 target_entity_type=EvidenceEntityType.EVENT.value,
-                target_entity_id=str(policy_event.id),
+                target_entity_id=str(decision_event.id),
             )
-            for rule_id in receipt.matched_rule_ids or []:
-                self.ensure_relation(
-                    trajectory,
-                    source_entity_type=EvidenceEntityType.EVENT.value,
-                    source_entity_id=str(policy_event.id),
-                    relation_type=EvidenceRelationType.MATCHED_POLICY.value,
-                    target_entity_type=EvidenceEntityType.POLICY_RULE.value,
-                    target_entity_id=str(rule_id),
+
+            # Execution lifecycle from receipt state.
+            self._project_execution(trajectory, receipt, attempt_event)
+
+            # Deterministic findings from receipt state.
+            self._derive_receipt_findings(trajectory, receipt)
+
+            # Metering spans/settlements are written when the gateway finalizes the receipt,
+            # which can happen before this trajectory exists. Attach them now.
+            self._attach_metering(trajectory, receipt.id)
+
+            # Coverage / completeness / status.
+            self.refresh_coverage(trajectory)
+            if trajectory.id in self._pending_traj_dirty:
+                self._pending_traj_dirty.discard(trajectory.id)
+                from rai_gateway.search_integrations.indexer import (
+                    index_trajectory_summary,
                 )
 
-        # Approval lifecycle — shared source refs with WP3 projection for idempotency.
-        if receipt.approval_request_id:
-            apr_id = str(receipt.approval_request_id)
-            approval_req_event, _ = self.append_event(
-                trajectory,
-                event_type=EvidenceEventType.APPROVAL_REQUESTED.value,
-                source_type=EvidenceSourceType.RAI_AUTHORITATIVE.value,
-                source_reference=f"approval:{apr_id}:requested",
-                payload={
-                    "approval_request_id": apr_id,
-                    "approval_consumed": receipt.approval_consumed,
-                    "projected_from": "receipt",
-                },
-                occurred_at=occurred,
-                correlation_id=receipt.correlation_id,
-                trace_id=receipt.trace_id,
-            )
-            self.ensure_relation(
-                trajectory,
-                source_entity_type=EvidenceEntityType.EVENT.value,
-                source_entity_id=str(attempt_event.id),
-                relation_type=EvidenceRelationType.REQUIRED_APPROVAL.value,
-                target_entity_type=EvidenceEntityType.APPROVAL_REQUEST.value,
-                target_entity_id=apr_id,
-            )
-            if receipt.approval_consumed:
-                consumed_event, _ = self.append_event(
-                    trajectory,
-                    event_type=EvidenceEventType.APPROVAL_CONSUMED.value,
-                    source_type=EvidenceSourceType.RAI_AUTHORITATIVE.value,
-                    source_reference=f"approval:{apr_id}:consumed",
-                    payload={
-                        "approval_request_id": apr_id,
-                        "projected_from": "receipt",
-                    },
-                    occurred_at=occurred,
-                    correlation_id=receipt.correlation_id,
-                    trace_id=receipt.trace_id,
-                )
-                self.ensure_relation(
-                    trajectory,
-                    source_entity_type=EvidenceEntityType.APPROVAL_REQUEST.value,
-                    source_entity_id=apr_id,
-                    relation_type=EvidenceRelationType.AUTHORIZED.value,
-                    target_entity_type=EvidenceEntityType.RECEIPT.value,
-                    target_entity_id=receipt_ref,
-                )
-                self.ensure_relation(
-                    trajectory,
-                    source_entity_type=EvidenceEntityType.EVENT.value,
-                    source_entity_id=str(approval_req_event.id),
-                    relation_type=EvidenceRelationType.FOLLOWED_BY.value,
-                    target_entity_type=EvidenceEntityType.EVENT.value,
-                    target_entity_id=str(consumed_event.id),
-                )
-
-        # Enforcement decision.
-        decision = receipt.enforcement_decision
-        if decision in {
-            EnforcementDecisionType.ALLOW.value,
-            EnforcementDecisionType.MONITOR.value,
-        }:
-            decision_type = EvidenceEventType.ACTION_ALLOWED.value
-            decision_relation = EvidenceRelationType.AUTHORIZED.value
-        else:
-            decision_type = EvidenceEventType.ACTION_DENIED.value
-            decision_relation = EvidenceRelationType.DENIED_BY.value
-
-        decision_event, _ = self.append_event(
-            trajectory,
-            event_type=decision_type,
-            source_type=EvidenceSourceType.RAI_AUTHORITATIVE.value,
-            source_reference=f"receipt:{receipt_ref}:decision",
-            payload={
-                "enforcement_decision": decision,
-                "reason_code": receipt.reason_code,
-                "human_explanation": receipt.human_explanation,
-                "enforcement_mode": receipt.enforcement_mode,
-                "monitor": receipt.monitor,
-                "tool_id": str(receipt.tool_id) if receipt.tool_id else None,
-                **self._tool_display_fields(receipt.tool_id),
-            },
-            occurred_at=occurred,
-            correlation_id=receipt.correlation_id,
-            trace_id=receipt.trace_id,
-        )
-        self.ensure_relation(
-            trajectory,
-            source_entity_type=EvidenceEntityType.RECEIPT.value,
-            source_entity_id=receipt_ref,
-            relation_type=decision_relation,
-            target_entity_type=EvidenceEntityType.EVENT.value,
-            target_entity_id=str(decision_event.id),
-        )
-
-        # Execution lifecycle from receipt state.
-        self._project_execution(trajectory, receipt, attempt_event)
-
-        # Deterministic findings from receipt state.
-        self._derive_receipt_findings(trajectory, receipt)
-
-        # Metering spans/settlements are written when the gateway finalizes the receipt,
-        # which can happen before this trajectory exists. Attach them now.
-        self._attach_metering(trajectory, receipt.id)
-
-        # Coverage / completeness / status.
-        self.refresh_coverage(trajectory)
-        self._db.flush()
-        return trajectory
+                index_trajectory_summary(self._db, trajectory=trajectory)
+            self._db.flush()
+            return trajectory
+        finally:
+            self._batch_mode = prev_batch
 
     def record_gateway_content(
         self,
