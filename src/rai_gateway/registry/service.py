@@ -637,17 +637,23 @@ class RegistryService:
         self._db.add(resource)
         self._db.commit()
         self._db.refresh(resource)
+        from rai_gateway.core.tenant_scope import session_tenant_id
         from rai_gateway.provider_gateway.production.domain import PolicyCacheNamespace
-        from rai_gateway.provider_gateway.production.policy_cache import shared_policy_cache
+        from rai_gateway.provider_gateway.production.policy_cache import (
+            shared_policy_cache,
+        )
 
+        tid = session_tenant_id(self._db)
         shared_policy_cache.invalidate_local_key(
             PolicyCacheNamespace.MODEL_CATALOG,
             f"{(resource.provider or '').lower()}:{(resource.model_name or '').lower()}",
+            tenant_id=tid,
         )
         if resource.deployment_reference:
             shared_policy_cache.invalidate_local_key(
                 PolicyCacheNamespace.MODEL_CATALOG,
                 f"{(resource.provider or '').lower()}:{resource.deployment_reference.lower()}",
+                tenant_id=tid,
             )
         return resource
 
@@ -699,7 +705,9 @@ class RegistryService:
         self._db.commit()
         self._db.refresh(resource)
         from rai_gateway.provider_gateway.production.domain import PolicyCacheNamespace
-        from rai_gateway.provider_gateway.production.policy_cache import shared_policy_cache
+        from rai_gateway.provider_gateway.production.policy_cache import (
+            shared_policy_cache,
+        )
 
         shared_policy_cache.invalidate(None, f"{PolicyCacheNamespace.MODEL_CATALOG.value}:")
         return resource
@@ -1129,11 +1137,16 @@ class RegistryService:
         apply_material_change_analysis(self._db, version)
         self._db.commit()
         self._db.refresh(dep)
+        from rai_gateway.core.tenant_scope import session_tenant_id
         from rai_gateway.provider_gateway.production.domain import PolicyCacheNamespace
-        from rai_gateway.provider_gateway.production.policy_cache import shared_policy_cache
+        from rai_gateway.provider_gateway.production.policy_cache import (
+            shared_policy_cache,
+        )
 
         shared_policy_cache.invalidate_local_key(
-            PolicyCacheNamespace.VERSION_RESOURCES, str(version_id)
+            PolicyCacheNamespace.VERSION_RESOURCES,
+            str(version_id),
+            tenant_id=session_tenant_id(self._db),
         )
         return dep
 
@@ -1174,11 +1187,16 @@ class RegistryService:
         self._db.commit()
         apply_material_change_analysis(self._db, version)
         self._db.commit()
+        from rai_gateway.core.tenant_scope import session_tenant_id
         from rai_gateway.provider_gateway.production.domain import PolicyCacheNamespace
-        from rai_gateway.provider_gateway.production.policy_cache import shared_policy_cache
+        from rai_gateway.provider_gateway.production.policy_cache import (
+            shared_policy_cache,
+        )
 
         shared_policy_cache.invalidate_local_key(
-            PolicyCacheNamespace.VERSION_RESOURCES, str(version_id)
+            PolicyCacheNamespace.VERSION_RESOURCES,
+            str(version_id),
+            tenant_id=session_tenant_id(self._db),
         )
 
     def list_version_dependencies(

@@ -212,6 +212,7 @@ class GatewayDecision:
     trace_id: str | None = None
     ai_system_id: UUID | None = None
     content_rule_mode: str | None = None
+    tenant_id: UUID | None = None
     # Underlying service result, for transports that must keep a legacy wire
     # format. Not part of the stable contract or its serialization.
     enforcement_result: EnforcementResult | None = field(

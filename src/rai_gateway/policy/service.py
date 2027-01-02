@@ -50,16 +50,20 @@ def _audit(actor: str, action: str, target: dict[str, Any]) -> None:
     )
 
 
-def _invalidate_policy_cache(ai_system_id: UUID | None = None) -> None:
+def _invalidate_policy_cache(
+    ai_system_id: UUID | None = None, *, tenant_id: UUID | None = None
+) -> None:
     from rai_gateway.provider_gateway.production.domain import PolicyCacheNamespace
     from rai_gateway.provider_gateway.production.policy_cache import shared_policy_cache
 
     if ai_system_id is not None:
         shared_policy_cache.invalidate_local_key(
-            PolicyCacheNamespace.POLICY_BUNDLE, f"tool_rules:{ai_system_id}"
+            PolicyCacheNamespace.POLICY_BUNDLE,
+            f"tool_rules:{ai_system_id}",
+            tenant_id=tenant_id,
         )
     else:
-        shared_policy_cache.invalidate(None, "tool_rules:")
+        shared_policy_cache.invalidate(None, "tool_rules:", tenant_id=tenant_id)
 
 
 class PolicyCollectionService:
@@ -631,7 +635,9 @@ class PolicyCollectionService:
             self._add_condition(rule, cond, sort_order=idx)
         self._db.commit()
         self._db.refresh(rule)
-        _invalidate_policy_cache(ai_system_id)
+        from rai_gateway.core.tenant_scope import session_tenant_id
+
+        _invalidate_policy_cache(ai_system_id, tenant_id=session_tenant_id(self._db))
         _audit(
             actor,
             "policy.tool_rule.created",
@@ -762,7 +768,9 @@ class PolicyCollectionService:
                 self._add_condition(rule, cond, sort_order=idx)
         self._db.commit()
         self._db.refresh(rule)
-        _invalidate_policy_cache()
+        from rai_gateway.core.tenant_scope import session_tenant_id
+
+        _invalidate_policy_cache(tenant_id=session_tenant_id(self._db))
         _audit(actor, "policy.tool_rule.updated", {"tool_rule_id": str(rule.id)})
         return rule
 
@@ -771,5 +779,7 @@ class PolicyCollectionService:
         rule.archived_at = _utcnow()
         rule.enabled = False
         self._db.commit()
-        _invalidate_policy_cache()
+        from rai_gateway.core.tenant_scope import session_tenant_id
+
+        _invalidate_policy_cache(tenant_id=session_tenant_id(self._db))
         _audit(actor, "policy.tool_rule.deleted", {"tool_rule_id": str(rule.id)})

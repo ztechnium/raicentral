@@ -408,3 +408,48 @@ Wave 2 targeted the remaining `111.4` SQL/call and in-process GIL overhead while
 
 - **Pytest (PostgreSQL 18.3, 11 suites + 4 new Wave 2 regression tests):** **100% green** (3 Redis-only skips). Confirmed: authority cache instant fail-closed denial on `revoke_credential` & `transition_agent_version`, batched `decision_digest` exact parity, batched `apply_signals()` bit-identical score breakdown, and immediate `RISK_OVERLAY` / `BUDGET_RULES` cache invalidation.
 - **Note on `S2`/`S4` remaining gap:** In `outbox_worker` mode, RAICentral is now within **~1.4×** of stateless LiteLLM on non-streaming throughput (**31.33 vs 44.20 req/s**), **ties or beats LiteLLM on streaming TTFT & throughput across `c=1..32`**, uses **2.4× less RAM**, and still writes durable Postgres enforcement receipts & FinOps settlements on every request. The remaining gap (`22.0` SQL/call) is mostly synchronous durable receipt/settlement writes (`INSERT`/`UPDATE` receipts, settlements, metering spans) that are inherent to strict audit durability.
+
+---
+
+## 9. Production Readiness & Durability Tiers (Pre-Merge Hardening)
+
+Before merging `perf/gateway-hotpath-and-429-fallback` into `main` or refactoring the gateway further, all six pre-merge hardening checks were audited, implemented, and tested across the entire repository pytest suite.
+
+### 9.1 Durability Tiers & Outbox Workers
+
+| Setting | Default | Behavior & Operational Requirement |
+|---|---|---|
+| `PROVIDER_GATEWAY_EVIDENCE_PROJECTION_MODE` | `deferred_thread` | Authoritative receipt + FinOps settlement commit synchronously; derived trajectory/evidence graph projects in-process after response. **`outbox_worker`** skips in-process projection and requires running `rai-worker runtime-events` (`workers/runtime_events.py`), which executes `project_unprojected_receipts()` under PostgreSQL advisory lock `7_204_113_550_917_002` (idempotent; commits per receipt). |
+| `RISK_REVIEW_BRIDGE_INLINE_DRAIN` | `false` | Keeps `RiskReviewBridge.process_pending()` off the request/`DENY` path. Already drained by `process_risk_review_outbox()` inside `workers/runtime_events.py::run_once()`. |
+
+Operational lag and stage latencies are exposed via `outbox_lag_metrics()` (`risk_review_outbox_pending`, `event_outbox_pending`, `unprojected_receipts_count`, `oldest_risk_outbox_age_seconds`) and `gateway_metrics.snapshot()` (`auth_ms`, `guardrail_content_ms`, `finalize_ms` p50/p95/p99), both surfaced by `rai gateway doctor` (`src/rai_gateway/cli/gateway_doctor.py`). Per-namespace cache stats are exposed in `shared_policy_cache.stats().snapshot()["by_namespace"]`.
+
+### 9.2 Multi-Tenant Cache Isolation & Invalidation Hardening
+
+- **Session-scoped cache keys:** `SharedPolicyCache._storage_key()` previously relied on the `ContextVar` in `tenancy/context.py`, whereas runtime gateway requests bind tenant scope on the SQLAlchemy session via `db.info["rai_tenant_scope"]`. Added `session_tenant_id(db)` in `src/rai_gateway/core/tenant_scope.py` and threaded `tenant_id` across `ROUTE_PROFILE`, `MODEL_CATALOG`, `POLICY_BUNDLE`, `GUARDRAIL_CONFIG`, `CONTENT_CONFIG`, `RISK_OVERLAY`, `BUDGET_RULES`, and `VERSION_RESOURCES` callers (`PRICING_CATALOG` and `SEARCH_INTEGRATION` are confirmed platform-wide in `INSTALLATION_TABLES`).
+- **Mutation-path audit:** Wired missing `MODEL_CATALOG` and `BUDGET_RULES` invalidations in `src/rai_gateway/onboarding/application_adapters.py` and added SQLAlchemy `before_flush` / `after_commit` / `after_rollback` listeners in `src/rai_gateway/identity/service.py` so even direct ORM status/revocation updates invalidate `AUTHORITY_SNAPSHOT` immediately upon commit (0 hot-path SQL overhead; discarded on rollback).
+- **Permanent invariant gate:** Added `tests/provider_gateway/test_gateway_hardening_invariants.py` covering multi-tenant cache isolation without a `ContextVar`, 2-replica revocation/epoch-bump fail-closed behavior (in-process fake Redis), `outbox_worker` idempotent projection, `risk_review_outbox` draining, and stage/namespace metrics.
+
+### 9.3 Bugs Caught & Fixed by the Full Repository Pytest Suite
+
+Running all four domain batches caught **4 real bugs** plus 2 missing `.env.production.example` entries:
+
+1. **Cross-tenant `AUTHORITY_SNAPSHOT` cache hit (`src/rai_gateway/identity/resolver.py`):** When a DB session already held an active `TenantScope`, a cache hit previously overwrote it with the credential's tenant instead of denying. Fixed to raise `AuthorityDeniedError` on tenant mismatch and skip cache if `tenant_scope` metadata is absent.
+2. **Wave 2 TOCTOU `skip_assurance=True` regression (`src/rai_gateway/runtime_enforcement/service.py`):** `_revalidate_critical_state()` passed `skip_assurance=True`, allowing strict production checks to diverge from resumed approvals (`test_strict_production_does_not_open_test_and_resume_matches_runtime`). Removed `skip_assurance=True` and guarded non-ORM `SimpleNamespace` stubs.
+3. **Direct ORM suspension cache staleness (`src/rai_gateway/identity/service.py`):** Caught by `test_formerly_open_endpoints_require_a_caller` (`identity.status = "SUSPENDED"; db_session.commit()` left non-enforcement endpoints returning `200`). Fixed via the `after_commit` ORM listener above.
+4. **Fresh-trajectory cache leak (`src/rai_gateway/evidence/service.py`):** `_fresh_trajectory_ids` persisted outside `project_receipt()`, causing a `UniqueViolation` in `test_correlation_merges_corr_stub_into_conversation` when another `TrajectoryService` wrote to the same trajectory. Fixed to populate only when `_batch_mode` is `True` and clear on exit from `project_receipt()`.
+5. **Production env template drift (`.env.production.example`):** Added `PROVIDER_GATEWAY_EVIDENCE_PROJECTION_MODE` and `RISK_REVIEW_BRIDGE_INLINE_DRAIN` with defaults and descriptions.
+
+### 9.4 Verification Totals, Skips & Pre-Existing `main` Findings
+
+- **Full pytest suite (PostgreSQL 18.3, clean UTC `raicentral_test` at `f6b2d4e8a1c7`):**
+  - Batch 1 (`tenancy`, `authorization`, `workers`, `provider_gateway`, `runtime_enforcement`, `mcp_gateway`): **464 passed, 3 skipped (live Redis), 0 failed**.
+  - Batch 2 (`risk_intelligence`, `approval`, `evidence`, `finops`, `guardrails`, `policy`, `identity`, `registry`): **682 passed, 0 failed** (after fixes + clean UTC DB).
+  - Batch 3 (`admin`..`evaluations`, incl. re-run of TOCTOU fix): **349 passed, 1 pre-existing `main` failure** (`BUDGET_WINDOWS_V2_ENABLED` missing from `.env.production.example`).
+  - Batch 4 (`examples`..`unit` + root `test_reporting*.py`): **891 passed, 6 skipped, 5 pre-existing `main` failures** (all 5 in `tests/onboarding/test_activation_verification.py` from `TypeError: Object of type Decimal is not JSON serializable` in untouched `onboarding/service.py:178`).
+  - **Total: 2,386 passed, 9 skipped, 6 pre-existing `main` failures, 0 branch-caused failures.**
+- **Lint & migrations:** `ruff check` across all branch-modified Python files exited `0` (0 errors). `alembic heads` reports a single head (`f6b2d4e8a1c7`); branch introduces **0** model/migration changes (`alembic check` shows pre-existing `main` drift on unrelated tables such as `sandbox_profiles` and `report_schedules`).
+- **Live Redis:** `tests/provider_gateway/test_policy_cache_redis.py` (3 tests) remains **skipped** because Docker Desktop daemon was not running and `redis-server` is not installed natively. Two-replica revocation and epoch-bump semantics were verified via the in-process fake Redis test in `test_gateway_hardening_invariants.py`.
+- **Dependabot triage on `main` (37 open: 1 critical, 1 high, 7 medium, 28 low):**
+  - **Critical (#47):** `vite` in `control-plane-ui/pnpm-lock.yaml` (`CVE-2026-140097` / `GHSA-p4f5-76q4-ffq7` — network-exposed dev server RCE; first patched: `8.3.7`).
+  - **High (#48):** `pypdf` in `uv.lock` (`CVE-2026-150312` / `GHSA-vxwm-8m4v-3m2w` — excessive memory use via crafted CMap entries; first patched: `7.2.0`).

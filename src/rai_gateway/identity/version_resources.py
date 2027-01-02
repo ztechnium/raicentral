@@ -262,11 +262,15 @@ def load_version_resource_catalog(
     db: Session, version_id: UUID
 ) -> VersionResourceCatalog:
     """Load authoritative resources declared on an exact agent version."""
+    from rai_gateway.core.tenant_scope import session_tenant_id
     from rai_gateway.provider_gateway.production.domain import PolicyCacheNamespace
     from rai_gateway.provider_gateway.production.policy_cache import shared_policy_cache
 
+    tid = session_tenant_id(db)
     cache_key = str(version_id)
-    cached = shared_policy_cache.get(PolicyCacheNamespace.VERSION_RESOURCES, cache_key)
+    cached = shared_policy_cache.get(
+        PolicyCacheNamespace.VERSION_RESOURCES, cache_key, tenant_id=tid
+    )
     if cached is not None:
         return _deserialize_catalog(cached.payload)
 
@@ -376,6 +380,7 @@ def load_version_resource_catalog(
         cache_key,
         _serialize_catalog(catalog),
         ttl_seconds=60.0,
+        tenant_id=tid,
     )
     return catalog
 

@@ -150,13 +150,17 @@ class GuardrailConfigurationService:
 
     def active(self, ai_system_id: UUID | None) -> list[ActiveGuardrail]:
         """Enabled guardrails for a system: its own row wins over the organization's."""
+        from rai_gateway.core.tenant_scope import session_tenant_id
         from rai_gateway.provider_gateway.production.domain import PolicyCacheNamespace
         from rai_gateway.provider_gateway.production.policy_cache import (
             shared_policy_cache,
         )
 
+        tid = session_tenant_id(self._db)
         cache_key = f"active:{ai_system_id}" if ai_system_id is not None else "active:__org__"
-        cached = shared_policy_cache.get(PolicyCacheNamespace.GUARDRAIL_CONFIG, cache_key)
+        cached = shared_policy_cache.get(
+            PolicyCacheNamespace.GUARDRAIL_CONFIG, cache_key, tenant_id=tid
+        )
         if cached is not None and cached.payload.get("empty"):
             return []
 
@@ -172,23 +176,29 @@ class GuardrailConfigurationService:
                 cache_key,
                 {"empty": True},
                 ttl_seconds=30.0,
+                tenant_id=tid,
             )
         return items
 
-    @staticmethod
-    def _invalidate_cache(ai_system_id: UUID | None) -> None:
+    def _invalidate_cache(self, ai_system_id: UUID | None) -> None:
+        from rai_gateway.core.tenant_scope import session_tenant_id
         from rai_gateway.provider_gateway.production.domain import PolicyCacheNamespace
         from rai_gateway.provider_gateway.production.policy_cache import (
             shared_policy_cache,
         )
 
+        tid = session_tenant_id(self._db)
         if ai_system_id is None:
             shared_policy_cache.invalidate(
-                PolicyCacheNamespace.GUARDRAIL_CONFIG, "org_guardrail_update"
+                PolicyCacheNamespace.GUARDRAIL_CONFIG,
+                "org_guardrail_update",
+                tenant_id=tid,
             )
         else:
             shared_policy_cache.invalidate_local_key(
-                PolicyCacheNamespace.GUARDRAIL_CONFIG, f"active:{ai_system_id}"
+                PolicyCacheNamespace.GUARDRAIL_CONFIG,
+                f"active:{ai_system_id}",
+                tenant_id=tid,
             )
 
     def engine(

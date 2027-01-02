@@ -7,6 +7,7 @@ import argparse
 import logging
 import time
 from datetime import datetime, timezone
+from uuid import UUID
 
 from sqlalchemy.orm import Session
 
@@ -127,6 +128,125 @@ def process_risk_review_outbox(db: Session, *, limit: int = 100) -> int:
     return int(stats.get("processed", 0))
 
 
+_PROJECTOR_LOCK_ID = 7_204_113_550_917_002
+
+
+def _unprojected_receipt_ids(db: Session, *, limit: int = 100) -> list[UUID]:
+    from sqlalchemy import String, cast, exists
+
+    from rai_gateway.models.evidence import EvidenceEvent
+    from rai_gateway.models.runtime_enforcement import RuntimeEnforcementReceipt
+
+    attempt_ref = "receipt:" + cast(RuntimeEnforcementReceipt.id, String) + ":attempt"
+    rows: list[tuple[UUID]] = (
+        db.query(RuntimeEnforcementReceipt.id)
+        .filter(
+            RuntimeEnforcementReceipt.decision_finalized_at.isnot(None),
+            ~exists().where(EvidenceEvent.source_reference == attempt_ref),
+        )
+        .order_by(RuntimeEnforcementReceipt.decision_finalized_at.asc())
+        .limit(limit)
+        .all()
+    )
+    return [row[0] for row in rows]
+
+
+def project_unprojected_receipts(db: Session, *, limit: int = 100) -> int:
+    """Project finalized receipts skipped by ``outbox_worker`` mode (idempotent).
+
+    Uses a PostgreSQL advisory lock so only one worker replica projects at a time;
+    commits per receipt so one bad row never blocks the rest of the batch.
+    """
+    from sqlalchemy import text
+
+    from rai_gateway.runtime_enforcement.service import RuntimeEnforcementService
+
+    lock_engine = db.get_bind().engine.execution_options(isolation_level="AUTOCOMMIT")
+    with lock_engine.connect() as conn:
+        acquired = bool(
+            conn.execute(
+                text("SELECT pg_try_advisory_lock(:id)"), {"id": _PROJECTOR_LOCK_ID}
+            ).scalar()
+        )
+        if not acquired:
+            return 0
+        try:
+            projected_total = 0
+            for scope in tenant_scopes(db):
+                with tenant_scope(db, scope):
+                    ids = _unprojected_receipt_ids(db, limit=limit)
+                    svc = RuntimeEnforcementService(db)
+                    for receipt_id in ids:
+                        try:
+                            svc.project_gateway_execution(receipt_id)
+                            db.commit()
+                            projected_total += 1
+                        except Exception:  # noqa: BLE001 — keep draining batch
+                            db.rollback()
+                            logger.exception(
+                                "Receipt trajectory projection failed for %s",
+                                receipt_id,
+                            )
+            return projected_total
+        finally:
+            conn.execute(
+                text("SELECT pg_advisory_unlock(:id)"), {"id": _PROJECTOR_LOCK_ID}
+            )
+
+
+def outbox_lag_metrics(db: Session) -> dict[str, object]:
+    """Operational lag snapshot for workers & ``rai gateway doctor``."""
+    from typing import Any
+
+    from sqlalchemy import String, cast, exists, func
+
+    from rai_gateway.models.evidence import EvidenceEvent
+    from rai_gateway.models.risk_intelligence import RiskReviewOutbox
+    from rai_gateway.models.runtime_enforcement import RuntimeEnforcementReceipt
+
+    agg_row: Any = (
+        db.query(
+            func.count(RiskReviewOutbox.id),
+            func.min(RiskReviewOutbox.created_at),
+        )
+        .filter(RiskReviewOutbox.status == "PENDING")
+        .one()
+    )
+    risk_pending_raw, oldest_risk_raw = agg_row
+    risk_pending: int = int(risk_pending_raw or 0)
+    oldest_risk: datetime | None = oldest_risk_raw
+    event_pending = int(
+        db.query(func.count(EventOutbox.id))
+        .filter(EventOutbox.processed_at.is_(None))
+        .scalar()
+        or 0
+    )
+    attempt_ref = "receipt:" + cast(RuntimeEnforcementReceipt.id, String) + ":attempt"
+    unprojected = int(
+        db.query(func.count(RuntimeEnforcementReceipt.id))
+        .filter(
+            RuntimeEnforcementReceipt.decision_finalized_at.isnot(None),
+            ~exists().where(EvidenceEvent.source_reference == attempt_ref),
+        )
+        .scalar()
+        or 0
+    )
+    oldest_age_s: float | None = None
+    if oldest_risk is not None:
+        ts = (
+            oldest_risk
+            if oldest_risk.tzinfo is not None
+            else oldest_risk.replace(tzinfo=timezone.utc)
+        )
+        oldest_age_s = round((_utcnow() - ts).total_seconds(), 2)
+    return {
+        "risk_review_outbox_pending": int(risk_pending or 0),
+        "event_outbox_pending": event_pending,
+        "unprojected_receipts_count": unprojected,
+        "oldest_risk_outbox_age_seconds": oldest_age_s,
+    }
+
+
 def run_once(db: Session | None = None) -> dict[str, int]:
     own_session = db is None
     session = db or SessionLocal()
@@ -139,12 +259,14 @@ def run_once(db: Session | None = None) -> dict[str, int]:
         sealed = seal_audit_trail(session, limit=200)
         siem = process_siem_export_outbox(session, limit=200)
         risk_review = process_risk_review_outbox(session, limit=100)
+        receipts_projected = project_unprojected_receipts(session, limit=100)
         return {
             "expired": expired,
             "outbox_processed": outbox,
             "audit_sealed": sealed,
             "siem_exported": siem,
             "risk_review_processed": risk_review,
+            "receipts_projected": receipts_projected,
         }
     finally:
         if own_session:

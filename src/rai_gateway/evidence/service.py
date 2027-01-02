@@ -228,8 +228,9 @@ class TrajectoryService:
             legal_hold=False,
             trajectory_semantics="TURN",
         )
-        self._fresh_trajectory_ids.add(trajectory.id)
-        self._next_seq[trajectory.id] = 1
+        if self._batch_mode:
+            self._fresh_trajectory_ids.add(trajectory.id)
+            self._next_seq[trajectory.id] = 1
         self._project_conversation(trajectory)
         from rai_gateway.search_integrations.indexer import index_trajectory_summary
 
@@ -1066,6 +1067,11 @@ class TrajectoryService:
             return trajectory
         finally:
             self._batch_mode = prev_batch
+            if not prev_batch:
+                self._fresh_trajectory_ids.clear()
+                self._next_seq.clear()
+                self._fresh_event_keys.clear()
+                self._fresh_relation_keys.clear()
 
     def record_gateway_content(
         self,

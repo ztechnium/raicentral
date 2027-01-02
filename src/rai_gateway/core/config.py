@@ -241,7 +241,9 @@ class Settings(BaseSettings):
     provider_gateway_defer_evidence: bool = True
     # Drain RiskReviewOutbox inline on enforcement/risk events. False defers draining
     # to the background runtime-events worker while keeping outbox writes durable.
+    # Keep inline drain off by default; workers/runtime_events.py drains risk_review_outbox.
     risk_review_bridge_inline_drain: bool = False
+    # "deferred_thread" (default) | "inline" | "outbox_worker" (requires rai-worker runtime-events).
     provider_gateway_evidence_projection_mode: str = "deferred_thread"
     gateway_rollout_phase: str = "PROXY_OPTIONAL"
     provider_gateway_max_retries: int = 2

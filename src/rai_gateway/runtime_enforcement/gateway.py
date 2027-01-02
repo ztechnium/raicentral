@@ -270,6 +270,7 @@ class RuntimeGateway:
             trace_id=result.trace_id,
             ai_system_id=result.ai_system_id,
             content_rule_mode=result.content_rule_mode,
+            tenant_id=result.tenant_id,
             enforcement_result=result,
         )
 

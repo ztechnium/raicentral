@@ -29,7 +29,7 @@ from starlette.concurrency import run_in_threadpool
 from rai_gateway.core.config import settings
 from rai_gateway.core.deferred import DeferredWriter
 from rai_gateway.core.observability import generate_trace_id
-from rai_gateway.core.tenant_scope import current_scope, set_scope
+from rai_gateway.core.tenant_scope import current_scope, session_tenant_id, set_scope
 from rai_gateway.models.registry import ModelResource
 from rai_gateway.provider_gateway import errors
 from rai_gateway.provider_gateway.adapters.base import ProviderProtocolAdapter
@@ -112,8 +112,11 @@ def resolve_model_id(db: Session, provider: str | None, model: str | None):
     from rai_gateway.provider_gateway.production.domain import PolicyCacheNamespace
     from rai_gateway.provider_gateway.production.policy_cache import shared_policy_cache
 
+    tid = session_tenant_id(db)
     cache_key = f"{provider.lower()}:{model.lower()}"
-    cached = shared_policy_cache.get(PolicyCacheNamespace.MODEL_CATALOG, cache_key)
+    cached = shared_policy_cache.get(
+        PolicyCacheNamespace.MODEL_CATALOG, cache_key, tenant_id=tid
+    )
     if cached is not None:
         raw_id = cached.payload.get("model_id")
         return UUID(raw_id) if raw_id else None
@@ -144,6 +147,7 @@ def resolve_model_id(db: Session, provider: str | None, model: str | None):
         cache_key,
         {"model_id": str(resolved) if resolved else None},
         ttl_seconds=60.0,
+        tenant_id=tid,
     )
     return resolved
 
@@ -338,6 +342,7 @@ class ProviderProxy:
         if adapter is None:
             raise errors.no_adapter(request.path)
 
+        auth_started = time.monotonic()
         (
             action,
             decision,
@@ -345,7 +350,9 @@ class ProviderProxy:
             vk_reservation,
             policy_ms,
         ) = await run_in_threadpool(self._authorize, adapter, request, db, secret)
+        auth_ms = max(0, int((time.monotonic() - auth_started) * 1000) - policy_ms)
 
+        gc_started = time.monotonic()
         try:
             # Guardrails first: masked text is what Content Rules, the cache, evidence
             # and the provider all see.
@@ -359,6 +366,7 @@ class ProviderProxy:
             if vk_reservation is not None and vk_service is not None:
                 vk_service.release_limits(vk_reservation)
             raise
+        input_gc_ms = int((time.monotonic() - gc_started) * 1000)
 
         # RAI-WP22: modality validation before upstream / streaming.
         from rai_gateway.provider_gateway.multimodal import validate_modalities
@@ -392,7 +400,14 @@ class ProviderProxy:
         # RAI-WP21: exact/semantic response cache after ALLOW + policy fingerprint.
         if not streaming:
             cached = await self._try_response_cache(
-                adapter, request, action, decision, db, policy_ms=policy_ms
+                adapter,
+                request,
+                action,
+                decision,
+                db,
+                policy_ms=policy_ms,
+                auth_ms=auth_ms,
+                guardrail_content_ms=input_gc_ms,
             )
             if cached is not None:
                 if vk_reservation is not None and vk_service is not None:
@@ -447,6 +462,8 @@ class ProviderProxy:
                 decision,
                 db,
                 policy_ms=policy_ms,
+                auth_ms=auth_ms,
+                guardrail_content_ms=input_gc_ms,
                 runtime_key=runtime_key,
                 streaming=streaming,
                 vk_reservation=vk_reservation,
@@ -656,6 +673,8 @@ class ProviderProxy:
         db: Session,
         *,
         policy_ms: int = 0,
+        auth_ms: int = 0,
+        guardrail_content_ms: int = 0,
     ) -> ProxyResponse | None:
         from rai_gateway.provider_gateway.caching.service import (
             GatewayCacheService,
@@ -686,7 +705,9 @@ class ProviderProxy:
 
         usage = _usage_from_body(adapter, hit.body)
         # The entry may be older than the current guardrail configuration.
+        out_gc_started = time.monotonic()
         body, refused = await self._guard_output(hit.body, decision)
+        out_gc_ms = int((time.monotonic() - out_gc_started) * 1000)
         pre_estimate = await run_in_threadpool(
             estimate_for_gateway_execution,
             db,
@@ -719,6 +740,7 @@ class ProviderProxy:
             pre_estimate=pre_estimate,
             decision=decision,
         )
+        fin_started = time.monotonic()
         await self._finalize(
             decision,
             succeeded=True,
@@ -728,9 +750,16 @@ class ProviderProxy:
             if refused is not None
             else self._observed_content(adapter, request, action, body),
         )
+        finalize_ms = int((time.monotonic() - fin_started) * 1000)
         gateway_metrics.record_request(
             policy_decision_ms=policy_ms,
-            gateway_overhead_ms=max(0, policy_ms),
+            auth_ms=auth_ms,
+            guardrail_content_ms=guardrail_content_ms + out_gc_ms,
+            finalize_ms=finalize_ms,
+            gateway_overhead_ms=max(
+                0,
+                policy_ms + auth_ms + guardrail_content_ms + out_gc_ms + finalize_ms,
+            ),
             provider_latency_ms=0,
             error=False,
             streamed=False,
@@ -795,6 +824,8 @@ class ProviderProxy:
         db: Session,
         policy_ms: int = 0,
         *,
+        auth_ms: int = 0,
+        guardrail_content_ms: int = 0,
         runtime_key: str | None = None,
         streaming: bool = False,
         vk_reservation: Any = None,
@@ -881,8 +912,11 @@ class ProviderProxy:
                 ok = result.status_code < 400
                 provider_ms = elapsed()
                 body, refused = result.body, None
+                out_gc_started = time.monotonic()
                 if ok:
                     body, refused = await self._guard_output(result.body, decision)
+                out_gc_ms = int((time.monotonic() - out_gc_started) * 1000)
+                fin_started = time.monotonic()
                 await self._finalize(
                     decision,
                     succeeded=ok,
@@ -897,9 +931,20 @@ class ProviderProxy:
                     if ok and refused is None
                     else None,
                 )
+                finalize_ms = int((time.monotonic() - fin_started) * 1000)
                 gateway_metrics.record_request(
                     policy_decision_ms=policy_ms,
-                    gateway_overhead_ms=max(0, policy_ms),
+                    auth_ms=auth_ms,
+                    guardrail_content_ms=guardrail_content_ms + out_gc_ms,
+                    finalize_ms=finalize_ms,
+                    gateway_overhead_ms=max(
+                        0,
+                        policy_ms
+                        + auth_ms
+                        + guardrail_content_ms
+                        + out_gc_ms
+                        + finalize_ms,
+                    ),
                     provider_latency_ms=provider_ms,
                     error=not ok,
                     streamed=False,
@@ -1139,6 +1184,7 @@ class ProviderProxy:
         cached = shared_policy_cache.get(
             PolicyCacheNamespace.GUARDRAIL_CONFIG,
             f"active:{decision.ai_system_id}",
+            tenant_id=decision.tenant_id,
         )
         return bool(cached is not None and cached.payload.get("empty"))
 
@@ -1156,6 +1202,7 @@ class ProviderProxy:
         cached = shared_policy_cache.get(
             PolicyCacheNamespace.CONTENT_CONFIG,
             f"eval:{decision.ai_system_id}",
+            tenant_id=decision.tenant_id,
         )
         return bool(cached is not None and cached.payload.get("absent"))
 

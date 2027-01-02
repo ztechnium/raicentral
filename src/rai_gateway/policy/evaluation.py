@@ -45,13 +45,17 @@ class PolicyEvaluationService:
         from types import SimpleNamespace
         from uuid import UUID
 
+        from rai_gateway.core.tenant_scope import session_tenant_id
         from rai_gateway.provider_gateway.production.domain import PolicyCacheNamespace
         from rai_gateway.provider_gateway.production.policy_cache import (
             shared_policy_cache,
         )
 
+        tid = session_tenant_id(self._db)
         cache_key = f"tool_rules:{ai_system_id}"
-        cached = shared_policy_cache.get(PolicyCacheNamespace.POLICY_BUNDLE, cache_key)
+        cached = shared_policy_cache.get(
+            PolicyCacheNamespace.POLICY_BUNDLE, cache_key, tenant_id=tid
+        )
         if cached is not None:
             payload = cached.payload
             rules = [
@@ -77,6 +81,7 @@ class PolicyEvaluationService:
                 cache_key,
                 {"collection_id": None, "rules": []},
                 ttl_seconds=60.0,
+                tenant_id=tid,
             )
             return None, []
 
@@ -117,6 +122,7 @@ class PolicyEvaluationService:
             cache_key,
             {"collection_id": str(collection.id), "rules": serialized},
             ttl_seconds=60.0,
+            tenant_id=tid,
         )
         return str(collection.id), orm_rules
 

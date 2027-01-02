@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import logging
 import re
-from decimal import ROUND_CEILING, Decimal, InvalidOperation
 from datetime import datetime, timedelta, timezone
+from decimal import ROUND_CEILING, Decimal, InvalidOperation
 from typing import Any, Callable
 from uuid import UUID
 
@@ -30,9 +30,9 @@ from rai_gateway.risk_intelligence.budget_scope import (
 )
 from rai_gateway.risk_intelligence.domain import (
     BUDGET_EFFECT_PRECEDENCE,
-    BudgetEffect,
     FINANCIAL_METRICS,
     BudgetCurrencyState,
+    BudgetEffect,
     BudgetEnforcementMode,
     BudgetMetric,
     BudgetOperationKind,
@@ -610,18 +610,20 @@ class BudgetService:
             model=model,
             model_resource_id=model_resource_id,
         )
+        from rai_gateway.core.tenant_scope import session_tenant_id
         from rai_gateway.provider_gateway.production.domain import PolicyCacheNamespace
         from rai_gateway.provider_gateway.production.policy_cache import (
             shared_policy_cache,
         )
 
+        tid = session_tenant_id(self._db)
         budget_cache_key = (
             f"{ai_system_id}:{agent_id}:{agent_version_id}:{runtime_identity_id}"
             f":{delegation_id}:{tool_id}:{model_resource_id}:{provider}:{model}"
         )
         if not preview:
             cached_budgets = shared_policy_cache.get(
-                PolicyCacheNamespace.BUDGET_RULES, budget_cache_key
+                PolicyCacheNamespace.BUDGET_RULES, budget_cache_key, tenant_id=tid
             )
             if cached_budgets is not None and cached_budgets.payload.get("empty"):
                 if logical_operation_id:
@@ -653,6 +655,7 @@ class BudgetService:
                 budget_cache_key,
                 {"empty": True},
                 ttl_seconds=30.0,
+                tenant_id=tid,
             )
         if logical_operation_id and not preview:
             self._assert_no_digest_conflict(logical_operation_id, request_digest)

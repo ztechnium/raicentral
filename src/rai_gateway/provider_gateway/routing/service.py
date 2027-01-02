@@ -9,6 +9,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from rai_gateway.core.tenant_scope import session_tenant_id
 from rai_gateway.models.gateway_routing import GatewayRouteProfile
 from rai_gateway.provider_gateway.model_management.domain import AllowlistEffect
 from rai_gateway.provider_gateway.model_management.service import ModelManagementService
@@ -91,15 +92,21 @@ class RoutingService:
         self._db.commit()
         self._db.refresh(row)
         view = self._to_view(row)
-        self._invalidate_cache(view.name)
+        self._invalidate_cache(view.name, tenant_id=session_tenant_id(self._db))
         return view
 
     def get_profile(self, name: str) -> RouteProfileView:
         key = name.strip()
+        from rai_gateway.core.tenant_scope import session_tenant_id
         from rai_gateway.provider_gateway.production.domain import PolicyCacheNamespace
-        from rai_gateway.provider_gateway.production.policy_cache import shared_policy_cache
+        from rai_gateway.provider_gateway.production.policy_cache import (
+            shared_policy_cache,
+        )
 
-        cached = shared_policy_cache.get(PolicyCacheNamespace.ROUTE_PROFILE, key)
+        tid = session_tenant_id(self._db)
+        cached = shared_policy_cache.get(
+            PolicyCacheNamespace.ROUTE_PROFILE, key, tenant_id=tid
+        )
         if cached is not None:
             p = cached.payload
             return RouteProfileView(
@@ -129,6 +136,7 @@ class RoutingService:
                 "metadata": dict(view.metadata),
             },
             ttl_seconds=60.0,
+            tenant_id=tid,
         )
         return view
 
@@ -178,15 +186,22 @@ class RoutingService:
         self._db.commit()
         self._db.refresh(row)
         view = self._to_view(row)
-        self._invalidate_cache(view.name)
+        self._invalidate_cache(view.name, tenant_id=session_tenant_id(self._db))
         return view
 
-    @staticmethod
-    def _invalidate_cache(name: str) -> None:
+    def _invalidate_cache(
+        self, name: str | None = None, *, tenant_id: UUID | None = None
+    ) -> None:
         from rai_gateway.provider_gateway.production.domain import PolicyCacheNamespace
-        from rai_gateway.provider_gateway.production.policy_cache import shared_policy_cache
+        from rai_gateway.provider_gateway.production.policy_cache import (
+            shared_policy_cache,
+        )
 
-        shared_policy_cache.invalidate_local_key(PolicyCacheNamespace.ROUTE_PROFILE, name)
+        tid = tenant_id
+        if name is not None:
+            shared_policy_cache.invalidate_local_key(
+                PolicyCacheNamespace.ROUTE_PROFILE, name, tenant_id=tid
+            )
 
     # --- Selection ------------------------------------------------------------
 

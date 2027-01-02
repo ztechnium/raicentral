@@ -1275,6 +1275,9 @@ class RuntimeEnforcementService:
                 content_rule_mode=getattr(
                     authority.agent_version, "content_rule_mode", None
                 ),
+                tenant_id=current_scope(self._db).tenant_id
+                if current_scope(self._db) is not None
+                else None,
             )
 
         downstream = adapter.execute(action, authority)
@@ -1353,6 +1356,9 @@ class RuntimeEnforcementService:
             content_rule_mode=getattr(
                 authority.agent_version, "content_rule_mode", None
             ),
+            tenant_id=current_scope(self._db).tenant_id
+            if current_scope(self._db) is not None
+            else None,
         )
 
     def _tool_call_guardrails(
@@ -1439,6 +1445,7 @@ class RuntimeEnforcementService:
         if request.integration_type == MODEL_PROVIDER_INTEGRATION:
             if not request.model_id:
                 return RuntimeEnforcementReasonCode.RESOURCE_NOT_REGISTERED.value
+            from rai_gateway.core.tenant_scope import session_tenant_id
             from rai_gateway.provider_gateway.production.domain import (
                 PolicyCacheNamespace,
             )
@@ -1446,9 +1453,10 @@ class RuntimeEnforcementService:
                 shared_policy_cache,
             )
 
+            tid = session_tenant_id(self._db)
             cache_key = f"active_id:{request.model_id}"
             cached = shared_policy_cache.get(
-                PolicyCacheNamespace.MODEL_CATALOG, cache_key
+                PolicyCacheNamespace.MODEL_CATALOG, cache_key, tenant_id=tid
             )
             if cached is not None:
                 return (
@@ -1467,6 +1475,7 @@ class RuntimeEnforcementService:
                 cache_key,
                 {"active": active},
                 ttl_seconds=60.0,
+                tenant_id=tid,
             )
             if not active:
                 return RuntimeEnforcementReasonCode.RESOURCE_NOT_REGISTERED.value
@@ -1524,19 +1533,18 @@ class RuntimeEnforcementService:
     def _revalidate_critical_state(
         self, authority: RuntimeAuthorityContext
     ) -> str | None:
-        from sqlalchemy.orm.attributes import instance_state
-
         from rai_gateway.models.identity import AgentRuntimeIdentity
 
         identity = authority.runtime_identity
-        try:
-            instance_state(identity)
+        if hasattr(identity, "_sa_instance_state") or not hasattr(identity, "id"):
             self._db.refresh(identity)
             live_status = identity.status
             live_env = identity.environment
-        except Exception:
+        else:
             row = (
-                self._db.query(AgentRuntimeIdentity.status, AgentRuntimeIdentity.environment)
+                self._db.query(
+                    AgentRuntimeIdentity.status, AgentRuntimeIdentity.environment
+                )
                 .filter(AgentRuntimeIdentity.id == identity.id)
                 .first()
             )
@@ -1550,9 +1558,6 @@ class RuntimeEnforcementService:
             agent_id=authority.agent.id,
             version_id=authority.agent_version.id,
             environment=runtime_environment(live_env),
-            # WP7 assurance was already verified milliseconds earlier during resolve();
-            # keep live DB lifecycle/status/material-change/delegation TOCTOU checks.
-            skip_assurance=True,
         )
         if not eligibility.eligible:
             return RuntimeEnforcementReasonCode.RUNTIME_STATE_CHANGED.value

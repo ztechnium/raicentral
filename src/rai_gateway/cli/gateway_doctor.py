@@ -65,6 +65,26 @@ def run_doctor(
         )
     )
 
+    from rai_gateway.provider_gateway.production.metrics import gateway_metrics
+
+    results.append(
+        _check(
+            "gateway_stage_metrics",
+            True,
+            json.dumps(gateway_metrics.snapshot().to_dict()),
+        )
+    )
+
+    try:
+        from rai_gateway.core.database import SessionLocal
+        from rai_gateway.workers.runtime_events import outbox_lag_metrics
+
+        with SessionLocal() as db:
+            lag = outbox_lag_metrics(db)
+        results.append(_check("outbox_lag", True, json.dumps(lag)))
+    except Exception as exc:
+        results.append(_check("outbox_lag", False, f"unavailable: {exc}"))
+
     matrix = FailClosedMatrix(mode=settings.gateway_enforcement_mode)
     enforce = matrix.mode == GatewayEnforcementMode.ENFORCE
     results.append(

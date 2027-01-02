@@ -7,8 +7,9 @@ import json
 import logging
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
+from uuid import UUID
 
 from rai_gateway.core.config import settings
 from rai_gateway.provider_gateway.production.domain import PolicyCacheNamespace
@@ -100,6 +101,13 @@ class PolicyCacheStats:
     redis_errors: int = 0
     revocation_checks: int = 0
     backend: str = "memory"
+    by_namespace: dict[str, dict[str, int]] = field(default_factory=dict)
+
+    def record_ns(self, namespace: str, field_name: str, delta: int = 1) -> None:
+        bucket = self.by_namespace.setdefault(
+            namespace, {"hits": 0, "misses": 0, "invalidations": 0}
+        )
+        bucket[field_name] = bucket.get(field_name, 0) + delta
 
     def healthy(self) -> bool:
         if self.backend == "degraded":
@@ -116,6 +124,9 @@ class PolicyCacheStats:
             "revocation_checks": self.revocation_checks,
             "backend": self.backend,
             "healthy": self.healthy(),
+            "by_namespace": {
+                ns: dict(counts) for ns, counts in sorted(self.by_namespace.items())
+            },
         }
 
 
@@ -132,13 +143,19 @@ class SharedPolicyCache:
         self._local_revoked_runtime: set[str] = set()
         self._local_revoked_delegation: set[str] = set()
 
-    def _storage_key(self, namespace: PolicyCacheNamespace, key: str) -> str:
+    def _storage_key(
+        self,
+        namespace: PolicyCacheNamespace,
+        key: str,
+        *,
+        tenant_id: UUID | None = None,
+    ) -> str:
         from rai_gateway.tenancy.context import get_bound_tenant_id
         from rai_gateway.tenancy.keys import tenant_cache_key
 
-        tenant_id = get_bound_tenant_id()
-        if tenant_id is not None:
-            return tenant_cache_key(tenant_id, namespace.value, key)
+        resolved_tenant = tenant_id if tenant_id is not None else get_bound_tenant_id()
+        if resolved_tenant is not None:
+            return tenant_cache_key(resolved_tenant, namespace.value, key)
         return f"{namespace.value}:{key}"
 
     def _digest(self, payload: dict[str, Any]) -> str:
@@ -227,6 +244,7 @@ class SharedPolicyCache:
         fast_invalidate: bool = False,
         authority_revision: str | None = None,
         policy_revision: str | None = None,
+        tenant_id: UUID | None = None,
     ) -> CacheEntry:
         ttl = (
             settings.provider_gateway_policy_cache_fast_invalidate_ttl_seconds
@@ -258,7 +276,7 @@ class SharedPolicyCache:
             policy_revision=str(pol_rev) if pol_rev is not None else None,
             fast_invalidate=fast_invalidate,
         )
-        sk = self._storage_key(namespace, key)
+        sk = self._storage_key(namespace, key, tenant_id=tenant_id)
         with self._lock:
             self._entries[sk] = entry
         client = self._maybe_redis()
@@ -273,8 +291,14 @@ class SharedPolicyCache:
                 self._stats.redis_errors += 1
         return entry
 
-    def get(self, namespace: PolicyCacheNamespace, key: str) -> CacheEntry | None:
-        sk = self._storage_key(namespace, key)
+    def get(
+        self,
+        namespace: PolicyCacheNamespace,
+        key: str,
+        *,
+        tenant_id: UUID | None = None,
+    ) -> CacheEntry | None:
+        sk = self._storage_key(namespace, key, tenant_id=tenant_id)
         epoch = self._current_epoch()
         with self._lock:
             entry = self._entries.get(sk)
@@ -285,6 +309,7 @@ class SharedPolicyCache:
                     entry = None
                 elif entry is not None:
                     self._stats.hits += 1
+                    self._stats.record_ns(namespace.value, "hits")
                     return entry
         client = self._maybe_redis()
         if client is not None:
@@ -300,16 +325,24 @@ class SharedPolicyCache:
                         with self._lock:
                             self._entries[sk] = entry
                         self._stats.hits += 1
+                        self._stats.record_ns(namespace.value, "hits")
                         return entry
             except Exception:
                 self._stats.redis_errors += 1
         self._stats.misses += 1
+        self._stats.record_ns(namespace.value, "misses")
         return None
 
-    def invalidate(self, namespace: PolicyCacheNamespace | None, key: str) -> None:
+    def invalidate(
+        self,
+        namespace: PolicyCacheNamespace | None,
+        key: str,
+        *,
+        tenant_id: UUID | None = None,
+    ) -> None:
         self._bump_epoch()
         if namespace is not None:
-            sk = self._storage_key(namespace, key)
+            sk = self._storage_key(namespace, key, tenant_id=tenant_id)
             with self._lock:
                 self._entries.pop(sk, None)
             client = self._maybe_redis()
@@ -319,6 +352,7 @@ class SharedPolicyCache:
                 except Exception:
                     self._stats.redis_errors += 1
             self._stats.invalidations += 1
+            self._stats.record_ns(namespace.value, "invalidations")
             self._publish_invalidate(namespace=namespace.value, key=key)
             return
         prefix = key
@@ -477,10 +511,17 @@ class SharedPolicyCache:
             self._local_revoked_runtime.clear()
             self._local_revoked_delegation.clear()
             self._local_epoch += 1
+            self._stats.by_namespace.clear()
 
-    def invalidate_local_key(self, namespace: PolicyCacheNamespace, key: str) -> None:
+    def invalidate_local_key(
+        self,
+        namespace: PolicyCacheNamespace,
+        key: str,
+        *,
+        tenant_id: UUID | None = None,
+    ) -> None:
         """Evict a single key without bumping the global epoch (for targeted writes)."""
-        sk = self._storage_key(namespace, key)
+        sk = self._storage_key(namespace, key, tenant_id=tenant_id)
         with self._lock:
             self._entries.pop(sk, None)
         client = self._maybe_redis()
@@ -490,6 +531,7 @@ class SharedPolicyCache:
             except Exception:
                 self._stats.redis_errors += 1
         self._stats.invalidations += 1
+        self._stats.record_ns(namespace.value, "invalidations")
         self._publish_invalidate(namespace=namespace.value, key=key)
 
 

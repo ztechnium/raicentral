@@ -117,6 +117,17 @@ def current_scope(db: Session) -> TenantScope | None:
     return db.info.get(_KEY)
 
 
+def session_tenant_id(db: Session | None) -> UUID | None:
+    """Tenant id for caching: prefer ``db.info`` scope, then ContextVar binding."""
+    from rai_gateway.tenancy.context import get_bound_tenant_id
+
+    if db is not None:
+        scope = current_scope(db)
+        if scope is not None:
+            return scope.tenant_id
+    return get_bound_tenant_id()
+
+
 def set_scope(db: Session, scope: TenantScope | None) -> None:
     if scope is None:
         db.info.pop(_KEY, None)

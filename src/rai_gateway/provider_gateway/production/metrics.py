@@ -15,6 +15,9 @@ class GatewayMetricSnapshot:
     samples: int = 0
     gateway_overhead_ms: dict[str, float | None] = field(default_factory=dict)
     policy_decision_ms: dict[str, float | None] = field(default_factory=dict)
+    auth_ms: dict[str, float | None] = field(default_factory=dict)
+    guardrail_content_ms: dict[str, float | None] = field(default_factory=dict)
+    finalize_ms: dict[str, float | None] = field(default_factory=dict)
     provider_latency_ms: dict[str, float | None] = field(default_factory=dict)
     time_to_first_token_ms: dict[str, float | None] = field(default_factory=dict)
     error_rate: float = 0.0
@@ -25,6 +28,9 @@ class GatewayMetricSnapshot:
             "samples": self.samples,
             "gateway_overhead_ms": self.gateway_overhead_ms,
             "policy_decision_ms": self.policy_decision_ms,
+            "auth_ms": self.auth_ms,
+            "guardrail_content_ms": self.guardrail_content_ms,
+            "finalize_ms": self.finalize_ms,
             "provider_latency_ms": self.provider_latency_ms,
             "time_to_first_token_ms": self.time_to_first_token_ms,
             "error_rate": self.error_rate,
@@ -48,6 +54,9 @@ class GatewayMetrics:
         self._max = max_samples
         self._gateway_ms: deque[float] = deque(maxlen=max_samples)
         self._policy_ms: deque[float] = deque(maxlen=max_samples)
+        self._auth_ms: deque[float] = deque(maxlen=max_samples)
+        self._guardrail_content_ms: deque[float] = deque(maxlen=max_samples)
+        self._finalize_ms: deque[float] = deque(maxlen=max_samples)
         self._provider_ms: deque[float] = deque(maxlen=max_samples)
         self._ttft_ms: deque[float] = deque(maxlen=max_samples)
         self._total = 0
@@ -60,6 +69,9 @@ class GatewayMetrics:
         *,
         gateway_overhead_ms: int | float | None = None,
         policy_decision_ms: int | float | None = None,
+        auth_ms: int | float | None = None,
+        guardrail_content_ms: int | float | None = None,
+        finalize_ms: int | float | None = None,
         provider_latency_ms: int | float | None = None,
         time_to_first_token_ms: int | float | None = None,
         error: bool = False,
@@ -78,6 +90,12 @@ class GatewayMetrics:
                 self._gateway_ms.append(float(gateway_overhead_ms))
             if policy_decision_ms is not None:
                 self._policy_ms.append(float(policy_decision_ms))
+            if auth_ms is not None:
+                self._auth_ms.append(float(auth_ms))
+            if guardrail_content_ms is not None:
+                self._guardrail_content_ms.append(float(guardrail_content_ms))
+            if finalize_ms is not None:
+                self._finalize_ms.append(float(finalize_ms))
             if provider_latency_ms is not None:
                 self._provider_ms.append(float(provider_latency_ms))
             if time_to_first_token_ms is not None:
@@ -87,6 +105,9 @@ class GatewayMetrics:
         with self._lock:
             gw = list(self._gateway_ms)
             pol = list(self._policy_ms)
+            auth = list(self._auth_ms)
+            gc = list(self._guardrail_content_ms)
+            fin = list(self._finalize_ms)
             prov = list(self._provider_ms)
             ttft = list(self._ttft_ms)
             total = self._total
@@ -105,6 +126,21 @@ class GatewayMetrics:
                 "p50": _percentile(pol, 50),
                 "p95": _percentile(pol, 95),
                 "p99": _percentile(pol, 99),
+            },
+            auth_ms={
+                "p50": _percentile(auth, 50),
+                "p95": _percentile(auth, 95),
+                "p99": _percentile(auth, 99),
+            },
+            guardrail_content_ms={
+                "p50": _percentile(gc, 50),
+                "p95": _percentile(gc, 95),
+                "p99": _percentile(gc, 99),
+            },
+            finalize_ms={
+                "p50": _percentile(fin, 50),
+                "p95": _percentile(fin, 95),
+                "p99": _percentile(fin, 99),
             },
             provider_latency_ms={
                 "p50": _percentile(prov, 50),

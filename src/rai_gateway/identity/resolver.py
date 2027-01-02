@@ -8,7 +8,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
-from rai_gateway.core.tenant_scope import scope_to_agent
+from rai_gateway.core.tenant_scope import current_scope, scope_to_agent
 from rai_gateway.identity.authority_snapshot import (
     proof_from_api_key_credential,
     proof_from_mtls,
@@ -218,7 +218,7 @@ class RuntimeAuthorityResolver:
         from datetime import datetime, timezone
         from types import SimpleNamespace
 
-        from rai_gateway.core.tenant_scope import TenantScope, current_scope, set_scope
+        from rai_gateway.core.tenant_scope import TenantScope, set_scope
         from rai_gateway.identity.domain import RuntimeAuthenticationProof
         from rai_gateway.provider_gateway.production.domain import PolicyCacheNamespace
         from rai_gateway.provider_gateway.production.policy_cache import (
@@ -265,15 +265,32 @@ class RuntimeAuthorityResolver:
                             "Runtime identity has expired",
                         )
                 t_info = p.get("tenant_scope")
+                existing_scope = current_scope(self._db)
+                if t_info is None and existing_scope is not None:
+                    # Do not overwrite an active tenant scope when cached metadata lacks tenant_scope.
+                    cached = None
+            if cached is not None:
+                p = cached.payload
+                t_info = p.get("tenant_scope")
+                existing_scope = current_scope(self._db)
                 if t_info is not None:
+                    cached_tid = (
+                        UUID(t_info["tenant_id"])
+                        if t_info.get("tenant_id")
+                        else None
+                    )
+                    cached_default = bool(t_info.get("is_default"))
+                    if existing_scope is not None and (
+                        existing_scope.tenant_id != cached_tid
+                        or bool(existing_scope.is_default) != cached_default
+                    ):
+                        raise AuthorityDeniedError(
+                            AuthorityDenialReason.UNKNOWN_IDENTITY.value,
+                            "Credential does not belong to the active tenant scope",
+                        )
                     set_scope(
                         self._db,
-                        TenantScope(
-                            UUID(t_info["tenant_id"])
-                            if t_info.get("tenant_id")
-                            else None,
-                            is_default=bool(t_info.get("is_default")),
-                        ),
+                        TenantScope(cached_tid, is_default=cached_default),
                     )
                 else:
                     scope_to_agent(self._db, UUID(p["agent"]["id"]))

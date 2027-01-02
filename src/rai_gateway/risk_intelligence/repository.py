@@ -58,13 +58,17 @@ class RiskIntelligenceRepository:
         env = self._env_evaluator_config()
         if env is not None:
             return env
+        from rai_gateway.core.tenant_scope import session_tenant_id
         from rai_gateway.provider_gateway.production.domain import PolicyCacheNamespace
         from rai_gateway.provider_gateway.production.policy_cache import (
             shared_policy_cache,
         )
 
+        tid = session_tenant_id(self._db)
         cache_key = f"eval:{ai_system_id}" if ai_system_id is not None else "eval:__org__"
-        cached = shared_policy_cache.get(PolicyCacheNamespace.CONTENT_CONFIG, cache_key)
+        cached = shared_policy_cache.get(
+            PolicyCacheNamespace.CONTENT_CONFIG, cache_key, tenant_id=tid
+        )
         if cached is not None and cached.payload.get("absent"):
             return None
         if ai_system_id is not None:
@@ -83,6 +87,7 @@ class RiskIntelligenceRepository:
                 cache_key,
                 {"absent": True},
                 ttl_seconds=30.0,
+                tenant_id=tid,
             )
         return row
 
@@ -159,20 +164,25 @@ class RiskIntelligenceRepository:
         self._invalidate_content_config_cache(ai_system_id)
         return row
 
-    @staticmethod
-    def _invalidate_content_config_cache(ai_system_id: UUID | None) -> None:
+    def _invalidate_content_config_cache(self, ai_system_id: UUID | None) -> None:
+        from rai_gateway.core.tenant_scope import session_tenant_id
         from rai_gateway.provider_gateway.production.domain import PolicyCacheNamespace
         from rai_gateway.provider_gateway.production.policy_cache import (
             shared_policy_cache,
         )
 
+        tid = session_tenant_id(self._db)
         if ai_system_id is None:
             shared_policy_cache.invalidate(
-                PolicyCacheNamespace.CONTENT_CONFIG, "org_content_config_update"
+                PolicyCacheNamespace.CONTENT_CONFIG,
+                "org_content_config_update",
+                tenant_id=tid,
             )
         else:
             shared_policy_cache.invalidate_local_key(
-                PolicyCacheNamespace.CONTENT_CONFIG, f"eval:{ai_system_id}"
+                PolicyCacheNamespace.CONTENT_CONFIG,
+                f"eval:{ai_system_id}",
+                tenant_id=tid,
             )
 
     # --- Signals ----------------------------------------------------------

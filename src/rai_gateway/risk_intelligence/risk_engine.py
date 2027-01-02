@@ -389,13 +389,17 @@ class RiskEngine:
         ai_system_status: str | None = None,
     ) -> dict[str, Any]:
         """WP4 consumes this before final allow — never replaces WP4."""
+        from rai_gateway.core.tenant_scope import session_tenant_id
         from rai_gateway.provider_gateway.production.domain import PolicyCacheNamespace
         from rai_gateway.provider_gateway.production.policy_cache import (
             shared_policy_cache,
         )
 
+        tid = session_tenant_id(self._db)
         cache_key = f"{ai_system_id}:{runtime_identity_id}:{tool_id}"
-        cached = shared_policy_cache.get(PolicyCacheNamespace.RISK_OVERLAY, cache_key)
+        cached = shared_policy_cache.get(
+            PolicyCacheNamespace.RISK_OVERLAY, cache_key, tenant_id=tid
+        )
         if cached is not None:
             return dict(cached.payload)
 
@@ -473,5 +477,6 @@ class RiskEngine:
                 cache_key,
                 overlay,
                 ttl_seconds=15.0,
+                tenant_id=tid,
             )
         return overlay

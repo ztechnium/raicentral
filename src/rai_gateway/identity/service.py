@@ -10,6 +10,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import UUID
 
+from sqlalchemy import event, inspect
 from sqlalchemy.orm import Session
 
 from rai_gateway.core.tenant_scope import scope_to_agent
@@ -95,6 +96,100 @@ def _publish_delegation_cache_revocation(
         )
     except Exception:
         pass
+
+
+_PENDING_CACHE_REVOCATIONS_KEY = "_rai_pending_cache_revocations"
+
+
+def _queue_cache_revocation(session: Session, kind: str, target_id: Any, reason: str) -> None:
+    pending = session.info.setdefault(_PENDING_CACHE_REVOCATIONS_KEY, [])
+    pending.append((kind, str(target_id), reason))
+
+
+@event.listens_for(Session, "before_flush")
+def _collect_authority_cache_revocations(session: Session, _flush_context: Any, _instances: Any) -> None:
+    for obj in (*session.dirty, *session.deleted):
+        if isinstance(obj, AgentRuntimeIdentity):
+            is_deleted = obj in session.deleted
+            if is_deleted:
+                _queue_cache_revocation(session, "runtime_revoked", obj.id, "runtime_deleted")
+            else:
+                hist = inspect(obj).attrs.status.history
+                if hist.has_changes() and obj.status != RuntimeIdentityStatus.ACTIVE.value:
+                    kind = (
+                        "runtime_suspended"
+                        if obj.status == RuntimeIdentityStatus.SUSPENDED.value
+                        else "runtime_revoked"
+                    )
+                    _queue_cache_revocation(
+                        session, kind, obj.id, f"runtime_status:{obj.status}"
+                    )
+        elif isinstance(obj, RuntimeCredential):
+            is_deleted = obj in session.deleted
+            if is_deleted:
+                _queue_cache_revocation(
+                    session, "authority_invalidate", obj.runtime_identity_id, f"credential_revoke:{obj.runtime_identity_id}"
+                )
+            else:
+                attrs = inspect(obj).attrs
+                rev_changed = attrs.revoked_at.history.has_changes() and obj.revoked_at is not None
+                status_changed = (
+                    attrs.status.history.has_changes()
+                    and obj.status != CredentialStatus.ACTIVE.value
+                )
+                if rev_changed or status_changed:
+                    _queue_cache_revocation(
+                        session,
+                        "authority_invalidate",
+                        obj.runtime_identity_id,
+                        f"credential_revoke:{obj.runtime_identity_id}",
+                    )
+        elif isinstance(obj, AgentVersion):
+            if obj in session.deleted or inspect(obj).attrs.lifecycle_status.history.has_changes():
+                _queue_cache_revocation(
+                    session, "authority_invalidate_all", obj.id, "agent_version_lifecycle_changed"
+                )
+        elif isinstance(obj, (Agent, AISystem)):
+            if obj in session.deleted or inspect(obj).attrs.status.history.has_changes():
+                _queue_cache_revocation(
+                    session, "authority_invalidate_all", obj.id, f"{type(obj).__name__.lower()}_status_changed"
+                )
+
+
+@event.listens_for(Session, "after_commit")
+def _dispatch_authority_cache_revocations(session: Session) -> None:
+    pending = session.info.pop(_PENDING_CACHE_REVOCATIONS_KEY, None)
+    if not pending:
+        return
+    try:
+        from rai_gateway.provider_gateway.production.domain import PolicyCacheNamespace
+        from rai_gateway.provider_gateway.production.policy_cache import (
+            shared_policy_cache,
+        )
+
+        for kind, target_id, reason in pending:
+            if kind == "runtime_suspended":
+                shared_policy_cache.mark_runtime_suspended(target_id, reason=reason)
+            elif kind == "runtime_revoked":
+                shared_policy_cache.mark_runtime_revoked(target_id, reason=reason)
+            elif kind == "authority_invalidate":
+                shared_policy_cache.invalidate(
+                    PolicyCacheNamespace.AUTHORITY_SNAPSHOT, reason
+                )
+            elif kind == "authority_invalidate_all":
+                shared_policy_cache.invalidate(
+                    PolicyCacheNamespace.AUTHORITY_SNAPSHOT, reason
+                )
+                shared_policy_cache.invalidate(
+                    PolicyCacheNamespace.RISK_OVERLAY, reason
+                )
+    except Exception:
+        pass
+
+
+@event.listens_for(Session, "after_rollback")
+def _discard_authority_cache_revocations(session: Session) -> None:
+    session.info.pop(_PENDING_CACHE_REVOCATIONS_KEY, None)
 
 
 def _sha256_hex(value: str) -> str:

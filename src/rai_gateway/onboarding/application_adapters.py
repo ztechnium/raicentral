@@ -211,6 +211,18 @@ def create_resource(db: Session, *, kind: str, claims: dict[str, Any]) -> uuid.U
         row = model(**values)
     db.add(row)
     db.flush()
+    if kind == "model":
+        from rai_gateway.core.tenant_scope import session_tenant_id
+        from rai_gateway.provider_gateway.production.domain import PolicyCacheNamespace
+        from rai_gateway.provider_gateway.production.policy_cache import (
+            shared_policy_cache,
+        )
+
+        shared_policy_cache.invalidate(
+            PolicyCacheNamespace.MODEL_CATALOG,
+            f"model_created:{row.provider}:{row.model_name}",
+            tenant_id=session_tenant_id(db),
+        )
     return row.id
 
 
@@ -288,6 +300,12 @@ def create_budget_disabled(
     )
     db.add(budget)
     db.flush()
+    from rai_gateway.provider_gateway.production.domain import PolicyCacheNamespace
+    from rai_gateway.provider_gateway.production.policy_cache import shared_policy_cache
+
+    shared_policy_cache.invalidate(
+        PolicyCacheNamespace.BUDGET_RULES, "onboarding_budget_created"
+    )
     return budget
 
 
