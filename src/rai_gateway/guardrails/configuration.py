@@ -150,12 +150,46 @@ class GuardrailConfigurationService:
 
     def active(self, ai_system_id: UUID | None) -> list[ActiveGuardrail]:
         """Enabled guardrails for a system: its own row wins over the organization's."""
+        from rai_gateway.provider_gateway.production.domain import PolicyCacheNamespace
+        from rai_gateway.provider_gateway.production.policy_cache import (
+            shared_policy_cache,
+        )
+
+        cache_key = f"active:{ai_system_id}" if ai_system_id is not None else "active:__org__"
+        cached = shared_policy_cache.get(PolicyCacheNamespace.GUARDRAIL_CONFIG, cache_key)
+        if cached is not None and cached.payload.get("empty"):
+            return []
+
         org, system = self._rows(ai_system_id)
-        return [
+        items = [
             _activate(BY_KEY[key], row.mode, row.settings)
             for key, row in {**org, **system}.items()
             if row.mode != OFF and key in BY_KEY
         ]
+        if not items:
+            shared_policy_cache.put(
+                PolicyCacheNamespace.GUARDRAIL_CONFIG,
+                cache_key,
+                {"empty": True},
+                ttl_seconds=30.0,
+            )
+        return items
+
+    @staticmethod
+    def _invalidate_cache(ai_system_id: UUID | None) -> None:
+        from rai_gateway.provider_gateway.production.domain import PolicyCacheNamespace
+        from rai_gateway.provider_gateway.production.policy_cache import (
+            shared_policy_cache,
+        )
+
+        if ai_system_id is None:
+            shared_policy_cache.invalidate(
+                PolicyCacheNamespace.GUARDRAIL_CONFIG, "org_guardrail_update"
+            )
+        else:
+            shared_policy_cache.invalidate_local_key(
+                PolicyCacheNamespace.GUARDRAIL_CONFIG, f"active:{ai_system_id}"
+            )
 
     def engine(
         self, ai_system_id: UUID | None, *, can_mask: bool = True
@@ -225,6 +259,7 @@ class GuardrailConfigurationService:
             allow_term_count=len(settings["allow_terms"]),
         )  # fmt: skip
         self._db.commit()
+        self._invalidate_cache(ai_system_id)
         return {
             **template.to_dict(),
             "configuration": _view(template, org.get(key), system.get(key)),
@@ -250,6 +285,7 @@ class GuardrailConfigurationService:
             )  # fmt: skip
             self._db.delete(row)
             self._db.commit()
+            self._invalidate_cache(ai_system_id)
         return {
             **template.to_dict(),
             "configuration": _view(template, org.get(key), system.get(key)),

@@ -230,6 +230,8 @@ class EnforcementResult:
     enforcement_mode: str = EnforcementMode.PROXY_ENFORCED.value
     deployment_control: str | None = None
     verification_status: str | None = None
+    authority_digest: str | None = None
+    policy_bundle_digest: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {

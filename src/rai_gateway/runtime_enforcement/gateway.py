@@ -235,9 +235,13 @@ class RuntimeGateway:
                     result.reason_code,
                 )
 
-        authority_snapshot_id = None
-        policy_version = None
-        if result.receipt_id:
+        authority_snapshot_id = result.authority_digest
+        policy_version = result.policy_bundle_digest
+        if (
+            result.receipt_id
+            and authority_snapshot_id is None
+            and policy_version is None
+        ):
             receipt = RuntimeEnforcementRepository(self._db).get_receipt(
                 result.receipt_id
             )

@@ -960,11 +960,13 @@ class RiskIntelligenceService:
         ai_system_id: UUID,
         runtime_identity_id: UUID,
         tool_id: UUID | None = None,
+        ai_system_status: str | None = None,
     ) -> dict[str, Any]:
         return self._engine.get_authorization_overlay(
             ai_system_id=ai_system_id,
             runtime_identity_id=runtime_identity_id,
             tool_id=tool_id,
+            ai_system_status=ai_system_status,
         )
 
     def budget_authorization_check(

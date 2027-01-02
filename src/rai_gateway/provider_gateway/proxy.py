@@ -107,20 +107,45 @@ def resolve_model_id(db: Session, provider: str | None, model: str | None):
     """Map provider-native model names onto the registered ModelResource."""
     if not provider or not model:
         return None
+    from uuid import UUID
+
+    from rai_gateway.provider_gateway.production.domain import PolicyCacheNamespace
+    from rai_gateway.provider_gateway.production.policy_cache import shared_policy_cache
+
+    cache_key = f"{provider.lower()}:{model.lower()}"
+    cached = shared_policy_cache.get(PolicyCacheNamespace.MODEL_CATALOG, cache_key)
+    if cached is not None:
+        raw_id = cached.payload.get("model_id")
+        return UUID(raw_id) if raw_id else None
+
     rows = (
-        db.query(ModelResource)
+        db.query(
+            ModelResource.id,
+            ModelResource.model_name,
+            ModelResource.deployment_reference,
+        )
         .filter(ModelResource.status == "ACTIVE")
         .filter(ModelResource.provider.ilike(provider))
         .all()
     )
     wanted = model.lower()
+    resolved = None
     for row in rows:
         if (row.model_name or "").lower() == wanted:
-            return row.id
-    for row in rows:
-        if (row.deployment_reference or "").lower() == wanted:
-            return row.id
-    return None
+            resolved = row.id
+            break
+    if resolved is None:
+        for row in rows:
+            if (row.deployment_reference or "").lower() == wanted:
+                resolved = row.id
+                break
+    shared_policy_cache.put(
+        PolicyCacheNamespace.MODEL_CATALOG,
+        cache_key,
+        {"model_id": str(resolved) if resolved else None},
+        ttl_seconds=60.0,
+    )
+    return resolved
 
 
 class AdapterRegistry:
@@ -248,9 +273,14 @@ class ProviderProxy:
             ):
                 continue
 
+            has_fallback = len(selection.ordered_eligible) > 1
             routed_request = apply_candidate(request, candidate)
             try:
-                response = await self._handle(routed_request, db)
+                response = await self._handle(
+                    routed_request,
+                    db,
+                    max_retries=0 if has_fallback else None,
+                )
             except errors.ProviderGatewayError as exc:
                 # Auth / approval must not be silently bypassed via fallback.
                 if exc.status_code in {401} or exc.code in {"APPROVAL_REQUIRED"}:
@@ -276,7 +306,10 @@ class ProviderProxy:
                 last_error = exc
                 continue
 
-            if response.status_code >= 500 and not response.gateway_generated:
+            if not response.gateway_generated and (
+                response.status_code in {429, 502, 503, 504}
+                or response.status_code >= 500
+            ):
                 routing.record_failure(
                     candidate,
                     failure_threshold=profile.circuit_failure_threshold,
@@ -284,11 +317,17 @@ class ProviderProxy:
                 last_response = response
                 continue
 
-            if response.status_code < 500:
+            if response.status_code < 500 and response.status_code != 429:
                 routing.record_success(candidate)
             return response
 
-    async def _handle(self, request: ProxyRequest, db: Session) -> ProxyResponse:
+    async def _handle(
+        self,
+        request: ProxyRequest,
+        db: Session,
+        *,
+        max_retries: int | None = None,
+    ) -> ProxyResponse:
         secret = extract_runtime_secret(request.headers)
         if not secret:
             raise errors.missing_identity()
@@ -412,6 +451,7 @@ class ProviderProxy:
                 streaming=streaming,
                 vk_reservation=vk_reservation,
                 vk_service=vk_service,
+                max_retries=max_retries,
             )
             if streaming and response.stream is not None:
                 defer_stream_release = True
@@ -759,6 +799,7 @@ class ProviderProxy:
         streaming: bool = False,
         vk_reservation: Any = None,
         vk_service: Any = None,
+        max_retries: int | None = None,
     ) -> ProxyResponse:
         from rai_gateway.provider_gateway.production.finops import (
             attach_finops_metadata,
@@ -769,9 +810,13 @@ class ProviderProxy:
             validate_upstream_url,
         )
 
-        # DNS resolution: a slow resolver must not stall the other calls.
+        # Skip redundant pre-flight DNS when UpstreamTransport enforces address_blocked
+        # at socket connection time via connection_guard.
         validated = await run_in_threadpool(
-            validate_upstream_url, adapter.upstream_url(request, credential)
+            lambda: validate_upstream_url(
+                adapter.upstream_url(request, credential),
+                check_dns=not self._transport.has_connection_guard,
+            )
         )
         url = validated.url
         headers = adapter.upstream_headers(request, credential)
@@ -830,6 +875,7 @@ class ProviderProxy:
                     headers,
                     request.body,
                     params,
+                    max_retries=max_retries,
                 )
                 usage = _usage_from_body(adapter, result.body)
                 ok = result.status_code < 400
@@ -879,6 +925,7 @@ class ProviderProxy:
                 headers,
                 request.body,
                 params,
+                max_retries=max_retries,
             )
         except errors.ProviderGatewayError as exc:
             if exc.code.startswith("GUARDRAIL_"):

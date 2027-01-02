@@ -57,7 +57,8 @@ def get_db() -> Generator:
     db = SessionLocal()
     try:
         yield db
-        db.commit()
+        if db.new or db.dirty or db.deleted:
+            db.commit()
     except Exception:
         db.rollback()
         raise

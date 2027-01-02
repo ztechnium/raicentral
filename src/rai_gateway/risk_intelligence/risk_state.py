@@ -196,11 +196,16 @@ class RiskStateService:
         )
 
     def get_effective_risk_for_identity(
-        self, *, ai_system_id: UUID, runtime_identity_id: UUID
+        self,
+        *,
+        ai_system_id: UUID,
+        runtime_identity_id: UUID,
+        state: Any = ...,
     ) -> dict[str, Any]:
-        state = self._repo.get_risk_state(
-            RiskScopeType.RUNTIME_IDENTITY.value, str(runtime_identity_id)
-        )
+        if state is ...:
+            state = self._repo.get_risk_state(
+                RiskScopeType.RUNTIME_IDENTITY.value, str(runtime_identity_id)
+            )
         constraints = self._repo.list_active_constraints(
             ai_system_id=ai_system_id,
             scope_type=RiskScopeType.RUNTIME_IDENTITY.value,

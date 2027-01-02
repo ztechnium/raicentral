@@ -90,11 +90,47 @@ class RoutingService:
         self._db.add(row)
         self._db.commit()
         self._db.refresh(row)
-        return self._to_view(row)
+        view = self._to_view(row)
+        self._invalidate_cache(view.name)
+        return view
 
     def get_profile(self, name: str) -> RouteProfileView:
-        row = self._require_row(name)
-        return self._to_view(row)
+        key = name.strip()
+        from rai_gateway.provider_gateway.production.domain import PolicyCacheNamespace
+        from rai_gateway.provider_gateway.production.policy_cache import shared_policy_cache
+
+        cached = shared_policy_cache.get(PolicyCacheNamespace.ROUTE_PROFILE, key)
+        if cached is not None:
+            p = cached.payload
+            return RouteProfileView(
+                id=UUID(p["id"]),
+                name=p["name"],
+                strategy=RouteStrategy(p["strategy"]),
+                status=RouteStatus(p["status"]),
+                required_residency=p["required_residency"],
+                candidates=[RouteCandidate.from_dict(c) for c in p["candidates"]],
+                circuit_failure_threshold=int(p["circuit_failure_threshold"]),
+                circuit_recovery_seconds=int(p["circuit_recovery_seconds"]),
+                metadata=dict(p["metadata"]),
+            )
+        view = self._to_view(self._require_row(key))
+        shared_policy_cache.put(
+            PolicyCacheNamespace.ROUTE_PROFILE,
+            key,
+            {
+                "id": str(view.id),
+                "name": view.name,
+                "strategy": view.strategy.value,
+                "status": view.status.value,
+                "required_residency": view.required_residency,
+                "candidates": [c.to_dict() for c in view.candidates],
+                "circuit_failure_threshold": view.circuit_failure_threshold,
+                "circuit_recovery_seconds": view.circuit_recovery_seconds,
+                "metadata": dict(view.metadata),
+            },
+            ttl_seconds=60.0,
+        )
+        return view
 
     def list_profiles(self) -> list[RouteProfileView]:
         rows = (
@@ -141,7 +177,16 @@ class RoutingService:
             row.metadata_ = dict(metadata)
         self._db.commit()
         self._db.refresh(row)
-        return self._to_view(row)
+        view = self._to_view(row)
+        self._invalidate_cache(view.name)
+        return view
+
+    @staticmethod
+    def _invalidate_cache(name: str) -> None:
+        from rai_gateway.provider_gateway.production.domain import PolicyCacheNamespace
+        from rai_gateway.provider_gateway.production.policy_cache import shared_policy_cache
+
+        shared_policy_cache.invalidate_local_key(PolicyCacheNamespace.ROUTE_PROFILE, name)
 
     # --- Selection ------------------------------------------------------------
 
@@ -154,8 +199,7 @@ class RoutingService:
         exclude_keys: set[str] | None = None,
     ) -> SelectionResult:
         """Return load-balanced primary + ordered eligible fallbacks."""
-        row = self._require_row(route_name)
-        view = self._to_view(row)
+        view = self.get_profile(route_name)
         if view.status != RouteStatus.ACTIVE:
             raise RoutingError("ROUTE_INACTIVE", f"route is inactive: {route_name}")
 

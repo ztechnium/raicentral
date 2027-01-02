@@ -470,5 +470,27 @@ class SharedPolicyCache:
     def stats(self) -> PolicyCacheStats:
         return self._stats
 
+    def clear_local(self) -> None:
+        """Reset in-memory entries (used by tests and explicit cache flushes)."""
+        with self._lock:
+            self._entries.clear()
+            self._local_revoked_runtime.clear()
+            self._local_revoked_delegation.clear()
+            self._local_epoch += 1
+
+    def invalidate_local_key(self, namespace: PolicyCacheNamespace, key: str) -> None:
+        """Evict a single key without bumping the global epoch (for targeted writes)."""
+        sk = self._storage_key(namespace, key)
+        with self._lock:
+            self._entries.pop(sk, None)
+        client = self._maybe_redis()
+        if client is not None:
+            try:
+                client.delete(f"{_REDIS_KEY_PREFIX}:entry:{sk}")
+            except Exception:
+                self._stats.redis_errors += 1
+        self._stats.invalidations += 1
+        self._publish_invalidate(namespace=namespace.value, key=key)
+
 
 shared_policy_cache = SharedPolicyCache()

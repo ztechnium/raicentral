@@ -384,3 +384,113 @@ def test_wp19_routing_api_evaluate(wp19_stack) -> None:
     with pytest.raises(RoutingError) as exc:
         svc.select("no-such-route")
     assert exc.value.code == "ROUTE_NOT_FOUND"
+
+
+@pytest.mark.asyncio
+async def test_wp19_fallback_after_upstream_429_respects_retry_after(
+    wp19_stack, make_wp19_proxy, db_session
+) -> None:
+    from rai_gateway.provider_gateway.routing.circuit_breaker import circuit_breakers
+
+    circuit_breakers.reset()
+    svc = RoutingService(db_session)
+    name = f"fb429-{wp19_stack['suffix']}"
+    svc.create_profile(
+        name=name,
+        strategy=RouteStrategy.PRIORITY,
+        circuit_failure_threshold=1,
+        candidates=[
+            {
+                "provider": "openai",
+                "model_name": wp19_stack["primary"],
+                "priority": 1,
+            },
+            {
+                "provider": "openai",
+                "model_name": wp19_stack["backup"],
+                "priority": 2,
+            },
+        ],
+    )
+
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content.decode("utf-8"))
+        model = payload.get("model")
+        seen.append(model)
+        if model == wp19_stack["primary"]:
+            return httpx.Response(
+                429,
+                headers={"Retry-After": "0"},
+                json={"error": "rate_limited"},
+            )
+        return httpx.Response(
+            200,
+            json={
+                "id": "chat-fb429",
+                "choices": [{"message": {"role": "assistant", "content": "ok"}}],
+                "usage": {
+                    "prompt_tokens": 1,
+                    "completion_tokens": 1,
+                    "total_tokens": 2,
+                },
+            },
+        )
+
+    # Even with transport retries enabled, route fallback tries primary once
+    # (max_retries=0 when another eligible candidate exists) and opens the circuit.
+    upstream = Upstream(handler)
+    client = httpx.AsyncClient(transport=httpx.MockTransport(upstream))
+    transport = UpstreamTransport(client, max_retries=2, backoff_seconds=5.0)
+    proxy = ProviderProxy(
+        AdapterRegistry([OpenAIAdapter()]),
+        transport=transport,
+        credentials=StaticResolver(),
+        mode="ENFORCE",
+        session_scope=lambda: nullcontext(db_session),
+    )
+
+    body = json.dumps(
+        {
+            "model": wp19_stack["primary"],
+            "messages": [{"role": "user", "content": "hi"}],
+        }
+    ).encode()
+    req = ProxyRequest(
+        method="POST",
+        path=CHAT_PATH,
+        headers={
+            "authorization": f"Bearer {wp19_stack['secret']}",
+            "content-type": "application/json",
+            "x-rai-route": name,
+        },
+        body=body,
+    )
+    resp = await proxy.handle(req, db=db_session)
+    assert resp.status_code == 200
+    assert seen == [wp19_stack["primary"], wp19_stack["backup"]]
+    assert (
+        circuit_breakers.state(f"openai::{wp19_stack['primary']}")
+        == CircuitState.OPEN
+    )
+
+    # Standalone retry honors numeric Retry-After: 0 without sleeping 5s.
+    attempts = {"n": 0}
+
+    def retry_handler(request: httpx.Request) -> httpx.Response:
+        attempts["n"] += 1
+        if attempts["n"] == 1:
+            return httpx.Response(
+                429, headers={"Retry-After": "0"}, json={"error": "slow down"}
+            )
+        return httpx.Response(200, json={"ok": True})
+
+    retry_client = httpx.AsyncClient(transport=httpx.MockTransport(retry_handler))
+    retry_transport = UpstreamTransport(retry_client, max_retries=1, backoff_seconds=5.0)
+    res = await retry_transport.send("POST", "https://example.invalid/v1", {}, b"{}")
+    assert res.status_code == 200
+    assert attempts["n"] == 2
+    await retry_transport.aclose()
+    await transport.aclose()
+    circuit_breakers.reset()

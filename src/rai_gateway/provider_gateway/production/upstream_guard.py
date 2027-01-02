@@ -123,8 +123,14 @@ def _reject_blocked_addresses(hostname: str) -> None:
         )
 
 
-def validate_upstream_url(url: str) -> ValidatedUpstream:
-    """Validate a gateway-controlled upstream URL and the addresses it resolves to."""
+def validate_upstream_url(
+    url: str, *, check_dns: bool = True
+) -> ValidatedUpstream:
+    """Validate a gateway-controlled upstream URL and optionally its DNS targets.
+
+    ``check_dns=False`` is safe only when the caller's HTTP transport enforces
+    :func:`address_blocked` at socket connection time (connection guard).
+    """
     parsed = urlparse(url)
     if parsed.scheme not in {"https", "http"}:
         raise errors.ProviderGatewayError(
@@ -149,7 +155,8 @@ def validate_upstream_url(url: str) -> ValidatedUpstream:
             "UPSTREAM_HOST_DENIED",
             f"Host '{host}' is not on the gateway outbound allowlist",
         )
-    _reject_blocked_addresses(host)
+    if check_dns:
+        _reject_blocked_addresses(host)
     return ValidatedUpstream(url=url, hostname=host)
 
 

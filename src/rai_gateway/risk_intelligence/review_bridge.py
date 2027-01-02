@@ -18,6 +18,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import UUID
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from rai_gateway.evaluations.domain import (
@@ -199,7 +200,7 @@ class RiskReviewBridge:
         from rai_gateway.models.risk_intelligence import RiskState
 
         state = (
-            self._db.query(RiskState)
+            self._db.query(RiskState.id, RiskState.current_level)
             .filter(
                 RiskState.scope_type == "AGENT_VERSION",
                 RiskState.scope_id == str(version.id),
@@ -223,15 +224,16 @@ class RiskReviewBridge:
         # repeated material-risk events inside the configured window
         window_start = self._utcnow() - timedelta(days=self._rules.repeat_window_days)
         min_rank = SEVERITY_RANK[self._rules.repeat_min_severity]
-        count = sum(
-            1
-            for s in self._db.query(RiskSignal)
+        qualifying = [sev for sev, rank in SEVERITY_RANK.items() if rank >= min_rank]
+        count = int(
+            self._db.query(func.count(RiskSignal.id))
             .filter(
                 RiskSignal.agent_version_id == version.id,
                 RiskSignal.occurred_at >= window_start,
+                RiskSignal.severity.in_(qualifying),
             )
-            .all()
-            if SEVERITY_RANK.get(s.severity, 0) >= min_rank
+            .scalar()
+            or 0
         )
         if count >= self._rules.repeat_threshold:
             t = self._open_or_escalate(

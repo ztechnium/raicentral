@@ -40,7 +40,11 @@ class RiskEngine:
         self._anomalies = AnomalyDetector(db)
 
     def _drain_review_bridge(self) -> None:
-        """Best-effort inline drain; failed rows stay PENDING for the reconciler."""
+        """Best-effort inline drain when enabled; otherwise handled by worker."""
+        from rai_gateway.core.config import settings
+
+        if not settings.risk_review_bridge_inline_drain:
+            return
         try:
             from rai_gateway.risk_intelligence.review_bridge import RiskReviewBridge
 
@@ -384,40 +388,43 @@ class RiskEngine:
         ai_system_id: UUID,
         runtime_identity_id: UUID,
         tool_id: UUID | None = None,
+        ai_system_status: str | None = None,
     ) -> dict[str, Any]:
         """WP4 consumes this before final allow — never replaces WP4."""
+        rid_key = ("RUNTIME_IDENTITY", str(runtime_identity_id))
+        sys_key = ("AI_SYSTEM", str(ai_system_id))
+        states = self._repo.get_risk_states_batch([rid_key, sys_key])
         effective = self._state.get_effective_risk_for_identity(
             ai_system_id=ai_system_id,
             runtime_identity_id=runtime_identity_id,
+            state=states.get(rid_key),
         )
         # Also check AI system scope require_approval
-        sys_state = self._repo.get_risk_state("AI_SYSTEM", str(ai_system_id))
+        sys_state = states.get(sys_key)
         require_approval = bool(effective.get("require_approval"))
         if sys_state and sys_state.require_approval:
             require_approval = True
 
         deny = False
         deny_reason = None
-        # Active DENY / EMERGENCY_STOP interventions for this identity or system
-        interventions = self._repo.list_interventions(
-            ai_system_id=ai_system_id, status="EXECUTED", limit=50
-        )
-        for iv in interventions:
-            if iv.effect == "EMERGENCY_STOP":
-                deny = True
-                deny_reason = iv.reason or "AI system emergency stopped"
-                break
-            if iv.scope_id == str(runtime_identity_id) and iv.effect == "DENY":
-                # Content DENY is action-scoped; only apply as soft flag for overlay
-                # Real DENY for content is applied synchronously on evaluate path.
-                pass
+        # Targeted single-row check for executed EMERGENCY_STOP interventions.
+        emergency = self._repo.get_active_emergency_stop(ai_system_id)
+        if emergency is not None:
+            deny = True
+            deny_reason = emergency.reason or "AI system emergency stopped"
 
-        # Authoritative STOPPED lifecycle also deny immediately
+        # Authoritative STOPPED lifecycle also denies immediately
         from rai_gateway.models.registry import AISystem
         from rai_gateway.registry.domain import AISystemStatus
 
-        system = self._db.query(AISystem).filter(AISystem.id == ai_system_id).first()
-        if system and system.status == AISystemStatus.STOPPED.value:
+        status = ai_system_status
+        if status is None:
+            status = (
+                self._db.query(AISystem.status)
+                .filter(AISystem.id == ai_system_id)
+                .scalar()
+            )
+        if status == AISystemStatus.STOPPED.value:
             deny = True
             deny_reason = deny_reason or "AI system is STOPPED (emergency stop)"
 

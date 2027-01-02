@@ -617,6 +617,18 @@ class RegistryService:
         self._db.add(resource)
         self._db.commit()
         self._db.refresh(resource)
+        from rai_gateway.provider_gateway.production.domain import PolicyCacheNamespace
+        from rai_gateway.provider_gateway.production.policy_cache import shared_policy_cache
+
+        shared_policy_cache.invalidate_local_key(
+            PolicyCacheNamespace.MODEL_CATALOG,
+            f"{(resource.provider or '').lower()}:{(resource.model_name or '').lower()}",
+        )
+        if resource.deployment_reference:
+            shared_policy_cache.invalidate_local_key(
+                PolicyCacheNamespace.MODEL_CATALOG,
+                f"{(resource.provider or '').lower()}:{resource.deployment_reference.lower()}",
+            )
         return resource
 
     def list_model_resources(self, *, scope: str | None = None) -> list[ModelResource]:
@@ -666,6 +678,10 @@ class RegistryService:
         )
         self._db.commit()
         self._db.refresh(resource)
+        from rai_gateway.provider_gateway.production.domain import PolicyCacheNamespace
+        from rai_gateway.provider_gateway.production.policy_cache import shared_policy_cache
+
+        shared_policy_cache.invalidate(None, f"{PolicyCacheNamespace.MODEL_CATALOG.value}:")
         return resource
 
     def create_tool_resource(
@@ -1093,6 +1109,12 @@ class RegistryService:
         apply_material_change_analysis(self._db, version)
         self._db.commit()
         self._db.refresh(dep)
+        from rai_gateway.provider_gateway.production.domain import PolicyCacheNamespace
+        from rai_gateway.provider_gateway.production.policy_cache import shared_policy_cache
+
+        shared_policy_cache.invalidate_local_key(
+            PolicyCacheNamespace.VERSION_RESOURCES, str(version_id)
+        )
         return dep
 
     def remove_version_dependency(self, version_id: UUID, dependency_id: UUID) -> None:
@@ -1132,6 +1154,12 @@ class RegistryService:
         self._db.commit()
         apply_material_change_analysis(self._db, version)
         self._db.commit()
+        from rai_gateway.provider_gateway.production.domain import PolicyCacheNamespace
+        from rai_gateway.provider_gateway.production.policy_cache import shared_policy_cache
+
+        shared_policy_cache.invalidate_local_key(
+            PolicyCacheNamespace.VERSION_RESOURCES, str(version_id)
+        )
 
     def list_version_dependencies(
         self, version_id: UUID

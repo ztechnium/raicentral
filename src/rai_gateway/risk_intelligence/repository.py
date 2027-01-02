@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import func, or_
+from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
 
 from rai_gateway.core.ai_provider import try_load_ai_config
@@ -58,16 +58,33 @@ class RiskIntelligenceRepository:
         env = self._env_evaluator_config()
         if env is not None:
             return env
+        from rai_gateway.provider_gateway.production.domain import PolicyCacheNamespace
+        from rai_gateway.provider_gateway.production.policy_cache import (
+            shared_policy_cache,
+        )
+
+        cache_key = f"eval:{ai_system_id}" if ai_system_id is not None else "eval:__org__"
+        cached = shared_policy_cache.get(PolicyCacheNamespace.CONTENT_CONFIG, cache_key)
+        if cached is not None and cached.payload.get("absent"):
+            return None
         if ai_system_id is not None:
             row = self.get_saved_evaluator_config(ai_system_id)
             if row:
                 return row
         # Platform-global / default (ai_system_id IS NULL) - runtime only
-        return (
+        row = (
             self._db.query(ContentEvaluatorConfig)
             .filter(ContentEvaluatorConfig.ai_system_id.is_(None))
             .first()
         )
+        if row is None:
+            shared_policy_cache.put(
+                PolicyCacheNamespace.CONTENT_CONFIG,
+                cache_key,
+                {"absent": True},
+                ttl_seconds=30.0,
+            )
+        return row
 
     def evaluator_ready(self, ai_system_id: UUID | None) -> bool:
         """An evaluator is on and has something to answer with."""
@@ -134,11 +151,29 @@ class RiskIntelligenceRepository:
                 if value is not None or key == "fallback_provider":
                     setattr(existing, key, value)
             self._db.flush()
+            self._invalidate_content_config_cache(ai_system_id)
             return existing
         row = ContentEvaluatorConfig(**fields)
         self._db.add(row)
         self._db.flush()
+        self._invalidate_content_config_cache(ai_system_id)
         return row
+
+    @staticmethod
+    def _invalidate_content_config_cache(ai_system_id: UUID | None) -> None:
+        from rai_gateway.provider_gateway.production.domain import PolicyCacheNamespace
+        from rai_gateway.provider_gateway.production.policy_cache import (
+            shared_policy_cache,
+        )
+
+        if ai_system_id is None:
+            shared_policy_cache.invalidate(
+                PolicyCacheNamespace.CONTENT_CONFIG, "org_content_config_update"
+            )
+        else:
+            shared_policy_cache.invalidate_local_key(
+                PolicyCacheNamespace.CONTENT_CONFIG, f"eval:{ai_system_id}"
+            )
 
     # --- Signals ----------------------------------------------------------
 
@@ -211,6 +246,34 @@ class RiskIntelligenceRepository:
         return (
             self._db.query(RiskState)
             .filter(RiskState.scope_type == scope_type, RiskState.scope_id == scope_id)
+            .first()
+        )
+
+    def get_risk_states_batch(
+        self, scopes: list[tuple[str, str]]
+    ) -> dict[tuple[str, str], RiskState]:
+        """Fetch multiple (scope_type, scope_id) RiskState rows in one SQL query."""
+        if not scopes:
+            return {}
+        clauses = [
+            and_(RiskState.scope_type == st, RiskState.scope_id == sid)
+            for st, sid in scopes
+        ]
+        rows = self._db.query(RiskState).filter(or_(*clauses)).all()
+        return {(r.scope_type, r.scope_id): r for r in rows}
+
+    def get_active_emergency_stop(
+        self, ai_system_id: UUID
+    ) -> InterventionDecision | None:
+        """Return the latest executed EMERGENCY_STOP intervention if any."""
+        return (
+            self._owned_query(InterventionDecision)
+            .filter(
+                InterventionDecision.ai_system_id == ai_system_id,
+                InterventionDecision.status == "EXECUTED",
+                InterventionDecision.effect == "EMERGENCY_STOP",
+            )
+            .order_by(InterventionDecision.created_at.desc())
             .first()
         )
 

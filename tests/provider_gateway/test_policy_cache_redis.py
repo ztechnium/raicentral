@@ -90,3 +90,51 @@ def test_shared_singleton_smoke() -> None:
     shared_policy_cache.invalidate(
         PolicyCacheNamespace.AUTHORITY_SNAPSHOT, "test-smoke"
     )
+
+
+def test_local_policy_cache_hit_and_invalidation() -> None:
+    cache = SharedPolicyCache()
+    cache.put(
+        PolicyCacheNamespace.MODEL_CATALOG,
+        "openai:gpt-test",
+        {"model_id": "11111111-1111-1111-1111-111111111111"},
+        ttl_seconds=60.0,
+    )
+    cache.put(
+        PolicyCacheNamespace.ROUTE_PROFILE,
+        "primary-route",
+        {"name": "primary-route"},
+        ttl_seconds=60.0,
+    )
+    cache.put(
+        PolicyCacheNamespace.POLICY_BUNDLE,
+        "bundle-1",
+        {"rules": []},
+        ttl_seconds=60.0,
+    )
+    assert cache.get(PolicyCacheNamespace.MODEL_CATALOG, "openai:gpt-test") is not None
+    assert cache.get(PolicyCacheNamespace.ROUTE_PROFILE, "primary-route") is not None
+    assert cache.get(PolicyCacheNamespace.POLICY_BUNDLE, "bundle-1") is not None
+
+    cache.invalidate_local_key(PolicyCacheNamespace.MODEL_CATALOG, "openai:gpt-test")
+    assert cache.get(PolicyCacheNamespace.MODEL_CATALOG, "openai:gpt-test") is None
+    assert cache.get(PolicyCacheNamespace.ROUTE_PROFILE, "primary-route") is not None
+
+    cache.clear_local()
+    assert cache.get(PolicyCacheNamespace.ROUTE_PROFILE, "primary-route") is None
+    assert cache.get(PolicyCacheNamespace.POLICY_BUNDLE, "bundle-1") is None
+
+
+def test_local_policy_cache_revocation_fail_closed() -> None:
+    cache = SharedPolicyCache()
+    rid = f"runtime-{uuid.uuid4().hex[:8]}"
+    cache.put(
+        PolicyCacheNamespace.RUNTIME_IDENTITY,
+        rid,
+        {"status": "ACTIVE"},
+        ttl_seconds=60.0,
+    )
+    cache.mark_runtime_revoked(rid, reason="credential_revoke")
+    assert cache.get(PolicyCacheNamespace.RUNTIME_IDENTITY, rid) is None
+    with pytest.raises(PolicyCacheRevocationError):
+        cache.fail_closed_if_revoked(rid)

@@ -38,20 +38,49 @@ class PolicyEvaluationService:
             self._authority.validate(authority, action)
         return self.evaluate_tool_rules(action)
 
-    def evaluate_tool_rules(self, action: ProposedAction) -> PolicyDecision:
-        """Match ToolRules only (no authority validation).
+    def _load_cached_tool_rules(
+        self, ai_system_id
+    ) -> tuple[str | None, list]:
+        """Return (collection_id_str, lightweight rule list) from cache or DB."""
+        from types import SimpleNamespace
+        from uuid import UUID
 
-        Used by ActionPolicyControlProvider when ACCESS already validated authority.
-        """
-        collection = self._collections.get_collection_for_system(action.ai_system_id)
+        from rai_gateway.provider_gateway.production.domain import PolicyCacheNamespace
+        from rai_gateway.provider_gateway.production.policy_cache import (
+            shared_policy_cache,
+        )
+
+        cache_key = f"tool_rules:{ai_system_id}"
+        cached = shared_policy_cache.get(PolicyCacheNamespace.POLICY_BUNDLE, cache_key)
+        if cached is not None:
+            payload = cached.payload
+            rules = [
+                SimpleNamespace(
+                    id=UUID(r["id"]),
+                    tool_id=UUID(r["tool_id"]),
+                    mcp_server_id=UUID(r["mcp_server_id"]) if r["mcp_server_id"] else None,
+                    title=r["title"],
+                    description=r["description"],
+                    effect=r["effect"],
+                    match_mode=r["match_mode"],
+                    required_approver_role=r["required_approver_role"],
+                    conditions=[SimpleNamespace(**c) for c in r["conditions"]],
+                )
+                for r in payload["rules"]
+            ]
+            return payload["collection_id"], rules
+
+        collection = self._collections.get_collection_for_system(ai_system_id)
         if not collection:
-            return PolicyDecision(
-                effect=PolicyEffect.ALLOW.value,
-                human_explanation="No policy collection configured; default allow after authority validation.",
-                reason_codes=["NO_POLICY_COLLECTION"],
+            shared_policy_cache.put(
+                PolicyCacheNamespace.POLICY_BUNDLE,
+                cache_key,
+                {"collection_id": None, "rules": []},
+                ttl_seconds=60.0,
             )
+            return None, []
 
-        tool_rules = (
+        orm_rules = (
             self._db.query(ToolRule)
             .options(joinedload(ToolRule.conditions))
             .filter(
@@ -61,8 +90,50 @@ class PolicyEvaluationService:
             )
             .all()
         )
+        serialized = [
+            {
+                "id": str(r.id),
+                "tool_id": str(r.tool_id),
+                "mcp_server_id": str(r.mcp_server_id) if r.mcp_server_id else None,
+                "title": r.title,
+                "description": r.description,
+                "effect": r.effect,
+                "match_mode": r.match_mode,
+                "required_approver_role": r.required_approver_role,
+                "conditions": [
+                    {
+                        "parameter_path": c.parameter_path,
+                        "operator": c.operator,
+                        "value_type": c.value_type,
+                        "value_json": c.value_json,
+                    }
+                    for c in (r.conditions or [])
+                ],
+            }
+            for r in orm_rules
+        ]
+        shared_policy_cache.put(
+            PolicyCacheNamespace.POLICY_BUNDLE,
+            cache_key,
+            {"collection_id": str(collection.id), "rules": serialized},
+            ttl_seconds=60.0,
+        )
+        return str(collection.id), orm_rules
 
-        matched_rules: list[ToolRule] = []
+    def evaluate_tool_rules(self, action: ProposedAction) -> PolicyDecision:
+        """Match ToolRules only (no authority validation).
+
+        Used by ActionPolicyControlProvider when ACCESS already validated authority.
+        """
+        collection_id, tool_rules = self._load_cached_tool_rules(action.ai_system_id)
+        if not collection_id:
+            return PolicyDecision(
+                effect=PolicyEffect.ALLOW.value,
+                human_explanation="No policy collection configured; default allow after authority validation.",
+                reason_codes=["NO_POLICY_COLLECTION"],
+            )
+
+        matched_rules: list = []
         condition_details: list[dict] = []
 
         for rule in tool_rules:
@@ -74,7 +145,7 @@ class PolicyEvaluationService:
         if not matched_rules:
             return PolicyDecision(
                 effect=PolicyEffect.ALLOW.value,
-                matched_policy_ids=[str(collection.id)],
+                matched_policy_ids=[collection_id],
                 human_explanation="No matching tool rules; default allow after authority validation.",
                 reason_codes=["NO_MATCHING_TOOL_RULE"],
             )
@@ -93,7 +164,7 @@ class PolicyEvaluationService:
 
         return PolicyDecision(
             effect=winning_effect,
-            matched_policy_ids=[str(collection.id)],
+            matched_policy_ids=[collection_id],
             matched_rule_ids=[str(r.id) for r in matched_rules],
             matched_tool_rule_ids=[str(r.id) for r in matched_rules],
             reason_codes=[f"MATCHED:{r.id}" for r in matched_rules],

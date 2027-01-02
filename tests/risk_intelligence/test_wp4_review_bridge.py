@@ -377,3 +377,48 @@ def test_recent_score_coverage_unknown_is_not_zero(stack):
     _signal(db, system, agent, v1, "LOW")
     r = recent_version_score(db, ai_system_id=system.id, agent_version_id=v1.id)
     assert r["coverage"] == "PARTIAL" and r["score"] == 8
+
+
+def test_review_bridge_sql_count_and_inline_drain_setting(stack, monkeypatch):
+    from rai_gateway.core.config import settings
+    from rai_gateway.risk_intelligence.risk_engine import RiskEngine
+
+    reg, system, agent, v1, _ = stack
+    db = reg._db
+
+    # Inline drain defaults to False: _drain_review_bridge must leave outbox PENDING.
+    monkeypatch.setattr(settings, "risk_review_bridge_inline_drain", False)
+    _signal(db, system, agent, v1, "LOW")
+    pending_before = (
+        db.query(RiskReviewOutbox)
+        .filter_by(agent_version_id=v1.id, status="PENDING")
+        .count()
+    )
+    assert pending_before == 1
+    RiskEngine(db)._drain_review_bridge()
+    assert (
+        db.query(RiskReviewOutbox)
+        .filter_by(agent_version_id=v1.id, status="PENDING")
+        .count()
+        == 1
+    )
+
+    # Four MEDIUM signals + one LOW signal (total 5 rows, only 4 qualifying):
+    # repeat_threshold=5 must NOT trigger yet.
+    for _ in range(4):
+        _signal(db, system, agent, v1, "MEDIUM")
+    bridge = RiskReviewBridge(db)
+    bridge.process_pending()
+    repeat_triggers = [
+        t for t in _open(db, v1.id) if "REPEAT" in (t.dedupe_key or "")
+    ]
+    assert repeat_triggers == []
+
+    # Fifth qualifying MEDIUM signal crosses repeat_threshold=5 via SQL COUNT(*).
+    _signal(db, system, agent, v1, "MEDIUM")
+    monkeypatch.setattr(settings, "risk_review_bridge_inline_drain", True)
+    RiskEngine(db)._drain_review_bridge()
+    repeat_triggers = [
+        t for t in _open(db, v1.id) if "REPEAT" in (t.dedupe_key or "")
+    ]
+    assert len(repeat_triggers) == 1

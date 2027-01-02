@@ -247,6 +247,7 @@ class RuntimeEnforcementService:
                 ai_system_id=agent.ai_system_id,
                 runtime_identity_id=identity.id,
                 tool_id=request.tool_id,
+                ai_system_status=getattr(authority.ai_system, "status", None),
             )
         except Exception as exc:
             from rai_gateway.core.config import settings
@@ -511,11 +512,12 @@ class RuntimeEnforcementService:
             )
             if record:
                 record.execution_status = status
-        self._db.commit()
         if succeeded:
-            self._settle_finops_from_report(receipt, meta)
+            with self._db.begin_nested():
+                self._settle_finops_from_report(receipt, meta)
             self._db.commit()
         else:
+            self._db.commit()
             self._release_finops_on_failed_gateway_execution(receipt, meta)
         if project:
             self._project_evidence(receipt.id)
@@ -1247,6 +1249,8 @@ class RuntimeEnforcementService:
                 enforcement_mode=EnforcementMode.PROXY_ENFORCED.value,
                 deployment_control=DeploymentControl.PROXY_CONTROLLED.value,
                 verification_status=VerificationStatus.VERIFIED.value,
+                authority_digest=receipt.authority_digest,
+                policy_bundle_digest=receipt.policy_bundle_digest,
             )
 
         downstream = adapter.execute(action, authority)
@@ -1319,6 +1323,8 @@ class RuntimeEnforcementService:
             enforcement_mode=EnforcementMode.PROXY_ENFORCED.value,
             deployment_control=DeploymentControl.PROXY_CONTROLLED.value,
             verification_status=VerificationStatus.VERIFIED.value,
+            authority_digest=receipt.authority_digest,
+            policy_bundle_digest=receipt.policy_bundle_digest,
         )
 
     def _tool_call_guardrails(
@@ -1475,6 +1481,9 @@ class RuntimeEnforcementService:
             agent_id=authority.agent.id,
             version_id=authority.agent_version.id,
             environment=runtime_environment(identity.environment),
+            # WP7 assurance was already verified milliseconds earlier during resolve();
+            # keep live DB lifecycle/status/material-change/delegation TOCTOU checks.
+            skip_assurance=True,
         )
         if not eligibility.eligible:
             return RuntimeEnforcementReasonCode.RUNTIME_STATE_CHANGED.value
@@ -1582,6 +1591,8 @@ class RuntimeEnforcementService:
             trace_id=receipt.trace_id,
             receipt_id=receipt.id,
             downstream_reference=receipt.downstream_reference,
+            authority_digest=receipt.authority_digest,
+            policy_bundle_digest=receipt.policy_bundle_digest,
         )
 
     def _deny(
@@ -1603,6 +1614,8 @@ class RuntimeEnforcementService:
         include_revalidation: bool = False,
     ) -> EnforcementResult:
         receipt_id = None
+        authority_digest = None
+        policy_bundle_digest = None
         if authority and action_digest:
             phase = DecisionPhase.EXECUTE.value
             controls = classify_deny_controls(
@@ -1686,6 +1699,8 @@ class RuntimeEnforcementService:
                 },
             )
             receipt_id = receipt.id
+            authority_digest = receipt.authority_digest
+            policy_bundle_digest = receipt.policy_bundle_digest
             self._db.commit()
             self._project_evidence(receipt_id)
 
@@ -1719,6 +1734,8 @@ class RuntimeEnforcementService:
             correlation_id=correlation_id,
             trace_id=trace_id,
             receipt_id=receipt_id,
+            authority_digest=authority_digest,
+            policy_bundle_digest=policy_bundle_digest,
         )
 
     def _find_budget_override(
@@ -1993,6 +2010,8 @@ class RuntimeEnforcementService:
             correlation_id=correlation_id,
             trace_id=trace_id,
             receipt_id=receipt.id,
+            authority_digest=receipt.authority_digest,
+            policy_bundle_digest=receipt.policy_bundle_digest,
         )
 
     def _allowed_without_execution(
@@ -2122,6 +2141,8 @@ class RuntimeEnforcementService:
             enforcement_mode=EnforcementMode.HOOK_ENFORCED.value,
             deployment_control=DeploymentControl.LOCAL_HOOK.value,
             verification_status=VerificationStatus.DECLARED.value,
+            authority_digest=receipt.authority_digest,
+            policy_bundle_digest=receipt.policy_bundle_digest,
         )
 
     def report_execution_result(

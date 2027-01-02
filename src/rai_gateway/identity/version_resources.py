@@ -218,10 +218,58 @@ def _mcp_from_row(row: MCPServer) -> VersionMcpResource:
     )
 
 
+def _serialize_catalog(cat: VersionResourceCatalog) -> dict[str, Any]:
+    from dataclasses import asdict
+
+    return {
+        "version_id": str(cat.version_id),
+        "models": [asdict(m) for m in cat.models],
+        "data_sources": [asdict(d) for d in cat.data_sources],
+        "mcp_servers": [asdict(m) for m in cat.mcp_servers],
+        "standalone_tools": [asdict(t) for t in cat.standalone_tools],
+        "declared_tools": [asdict(t) for t in cat.declared_tools],
+    }
+
+
+def _deserialize_catalog(payload: dict[str, Any]) -> VersionResourceCatalog:
+    def _tool(t: dict[str, Any]) -> VersionToolResource:
+        return VersionToolResource(**t)
+
+    def _mcp(m: dict[str, Any]) -> VersionMcpResource:
+        return VersionMcpResource(
+            id=m["id"],
+            server_key=m["server_key"],
+            name=m["name"],
+            tools=[_tool(t) for t in m.get("tools", [])],
+            native_aliases=list(m.get("native_aliases", [])),
+            source_type=m.get("source_type"),
+            status=m.get("status"),
+            category=m.get("category"),
+            vendor=m.get("vendor"),
+        )
+
+    return VersionResourceCatalog(
+        version_id=UUID(payload["version_id"]),
+        models=[VersionModelResource(**m) for m in payload["models"]],
+        data_sources=[VersionDataSourceResource(**d) for d in payload["data_sources"]],
+        mcp_servers=[_mcp(m) for m in payload["mcp_servers"]],
+        standalone_tools=[_tool(t) for t in payload["standalone_tools"]],
+        declared_tools=[_tool(t) for t in payload["declared_tools"]],
+    )
+
+
 def load_version_resource_catalog(
     db: Session, version_id: UUID
 ) -> VersionResourceCatalog:
     """Load authoritative resources declared on an exact agent version."""
+    from rai_gateway.provider_gateway.production.domain import PolicyCacheNamespace
+    from rai_gateway.provider_gateway.production.policy_cache import shared_policy_cache
+
+    cache_key = str(version_id)
+    cached = shared_policy_cache.get(PolicyCacheNamespace.VERSION_RESOURCES, cache_key)
+    if cached is not None:
+        return _deserialize_catalog(cached.payload)
+
     deps = (
         db.query(AgentVersionDependency)
         .filter(AgentVersionDependency.agent_version_id == version_id)
@@ -315,7 +363,7 @@ def load_version_resource_catalog(
                 declared_tool_ids.add(tool.id)
         mcp.tools = implicit_tools
     declared_tools.sort(key=lambda t: t.tool_key)
-    return VersionResourceCatalog(
+    catalog = VersionResourceCatalog(
         version_id=version_id,
         models=sorted(models, key=lambda m: m.label),
         data_sources=sorted(data_sources, key=lambda d: d.label),
@@ -323,6 +371,13 @@ def load_version_resource_catalog(
         standalone_tools=standalone_tools,
         declared_tools=declared_tools,
     )
+    shared_policy_cache.put(
+        PolicyCacheNamespace.VERSION_RESOURCES,
+        cache_key,
+        _serialize_catalog(catalog),
+        ttl_seconds=60.0,
+    )
+    return catalog
 
 
 def enrich_effective_scope(

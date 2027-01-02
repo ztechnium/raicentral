@@ -23,6 +23,20 @@ from rai_gateway.provider_gateway.production.upstream_guard import (
 
 _RETRY_STATUS = frozenset({429, 503})
 _BACKOFF_SECONDS = 0.2
+_MAX_RETRY_AFTER_SECONDS = 2.0
+
+
+def _retry_delay(
+    response: httpx.Response, attempt: int, backoff: float
+) -> float:
+    raw = response.headers.get("retry-after")
+    if raw is not None:
+        try:
+            delay = float(raw.strip())
+            return max(0.0, min(delay, _MAX_RETRY_AFTER_SECONDS))
+        except ValueError:
+            pass
+    return backoff * attempt
 
 
 @dataclass
@@ -44,6 +58,7 @@ class UpstreamTransport:
         verify: bool | str = settings.provider_gateway_verify_tls
         if settings.provider_gateway_ca_bundle_path:
             verify = settings.provider_gateway_ca_bundle_path
+        has_guard = False
         if client is None:
             client = httpx.AsyncClient(
                 timeout=httpx.Timeout(
@@ -57,7 +72,9 @@ class UpstreamTransport:
                 verify=verify,
             )
             guard_connections(client, address_blocked)
+            has_guard = True
         self._client = client
+        self._has_connection_guard = has_guard
         self._max_retries = (
             settings.provider_gateway_max_retries
             if max_retries is None
@@ -67,6 +84,10 @@ class UpstreamTransport:
             max_response_bytes or settings.provider_gateway_max_response_bytes
         )
         self._backoff = backoff_seconds
+
+    @property
+    def has_connection_guard(self) -> bool:
+        return self._has_connection_guard
 
     async def aclose(self) -> None:
         await self._client.aclose()
@@ -78,8 +99,11 @@ class UpstreamTransport:
         headers: Mapping[str, str],
         content: bytes,
         params: Mapping[str, str] | None,
+        *,
+        max_retries: int | None = None,
     ) -> httpx.Response:
         """Open a streamed response, retrying only before any bytes are consumed."""
+        retries = self._max_retries if max_retries is None else max(0, max_retries)
         attempt = 0
         while True:
             request = self._client.build_request(
@@ -95,7 +119,7 @@ class UpstreamTransport:
                     "when connecting",
                 ) from exc
             except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
-                if attempt < self._max_retries:
+                if attempt < retries:
                     attempt += 1
                     await asyncio.sleep(self._backoff * attempt)
                     continue
@@ -108,10 +132,12 @@ class UpstreamTransport:
                 raise errors.upstream_unreachable(
                     f"Upstream transport error: {type(exc).__name__}"
                 ) from exc
-            if response.status_code in _RETRY_STATUS and attempt < self._max_retries:
+            if response.status_code in _RETRY_STATUS and attempt < retries:
+                delay = _retry_delay(response, attempt + 1, self._backoff)
                 await response.aclose()
                 attempt += 1
-                await asyncio.sleep(self._backoff * attempt)
+                if delay > 0:
+                    await asyncio.sleep(delay)
                 continue
             return response
 
@@ -122,6 +148,8 @@ class UpstreamTransport:
         headers: Mapping[str, str],
         content: bytes,
         params: Mapping[str, str] | None = None,
+        *,
+        max_retries: int | None = None,
     ) -> UpstreamResult:
         """Buffered request/response with a bounded response size."""
         response = await self._open(
@@ -130,6 +158,7 @@ class UpstreamTransport:
             headers,
             content,
             params,
+            max_retries=max_retries,
         )
         try:
             chunks: list[bytes] = []
@@ -160,6 +189,8 @@ class UpstreamTransport:
         headers: Mapping[str, str],
         content: bytes,
         params: Mapping[str, str] | None = None,
+        *,
+        max_retries: int | None = None,
     ) -> httpx.Response:
         """Open a streaming response. Caller owns closing it."""
         return await self._open(
@@ -168,4 +199,5 @@ class UpstreamTransport:
             headers,
             content,
             params,
+            max_retries=max_retries,
         )

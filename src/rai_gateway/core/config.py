@@ -239,6 +239,9 @@ class Settings(BaseSettings):
     # Write evidence, risk and search records of a gateway or MCP tool call right after
     # the response instead of before it. Receipt, cost and budgets are always settled first.
     provider_gateway_defer_evidence: bool = True
+    # Drain RiskReviewOutbox inline on enforcement/risk events. False defers draining
+    # to the background runtime-events worker while keeping outbox writes durable.
+    risk_review_bridge_inline_drain: bool = False
     gateway_rollout_phase: str = "PROXY_OPTIONAL"
     provider_gateway_max_retries: int = 2
     # When true, upstream provider keys come from credential refs + grants only.
